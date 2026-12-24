@@ -40,6 +40,8 @@ A project's `deploy.json` is on the `deploy` branch of its own repo:
 
 It is a container that needs Docker's socket, the server's own network and a volume on `/state`. Only one may run at a time. It can be stopped at any point, and goes on where it was when it starts again.
 
+The Compose file it runs from on the server is in the private repo `infra`. The list is there too, so git reads it over ssh with a key. That file sets `GIT_SSH_COMMAND` for it.
+
 | Variable           | Holds                                          | Without it           |
 | ------------------ | ---------------------------------------------- | -------------------- |
 | `LIST_REPO`        | the address of the repo with the list, for git | it does not start    |
