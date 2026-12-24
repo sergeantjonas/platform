@@ -1,0 +1,197 @@
+# The starter
+
+**Status:** Plan. Agreed on 2026-12-24, nothing is built.
+
+The starter turns an idea into a running project, and a merge into a live site. The first slice is done when an empty project, created and launched with the starter, is live at its own address. The first one, `hello.vyoh.gg`, starts by hand and becomes the template. A version that fails its check must leave the site running, and one that breaks in its first minute must be replaced by the previous version.
+
+The first slice has no database, sign-in or second server. Three later parts of the platform are mentioned below. The hub passes on events and sends notifications. The devhub is a page that shows the state of every project. Keycloak handles sign-in.
+
+## The project file
+
+Every project has one `platform.jsonc` in its root:
+
+```jsonc
+{
+  "$schema": "./node_modules/@vyoh/platform/project.schema.json",
+  "name": "hello",              // a-z, 0-9 and dashes; folder, image and container
+  "address": "hello.vyoh.gg",
+  "audience": "users"           // or "me", for a personal tool
+}
+```
+
+It is plain data, so the pipeline and later the devhub can read it without running project code. A project for `me` gets a password in nginx until sign-in exists. Later, `audience` also decides whether translations are expected.
+
+Rules for growing it:
+
+- A new field is optional, and leaving it out means the project does not need it. `database`, `signIn`, `secrets`, `signals`, `libraries` and `compose` arrive this way.
+- An unknown field is an error in the project's own command, so a typo is caught. The devhub reads projects on many versions and ignores fields it does not know.
+- The installed version of `@vyoh/platform` decides what is valid. The file has no version number of its own. A renamed field is a big version of the platform, and its pull request rewrites the file.
+- The port on the server is not in this file but in the server's own list (see The deploy). Every project answers `/health` on port 3000 inside its container, with its commit and its deploy number.
+
+## What a project contains
+
+```
+platform.jsonc
+package.json
+pnpm-workspace.yaml                  pnpm's settings only
+tsconfig files, biome.json           extend the platform's settings; server and page apart
+vite.config.ts, index.html
+README.md, AGENTS.md
+.github/workflows/pipeline.yml       managed: rewritten by the starter, not edited
+src/contract/hello.ts                zod schema of the API's answer
+src/server/main.ts, hello.ts         Fastify and the example route
+src/web/                             router, example page, one button, styles
+tests/api.test.ts, page.spec.ts
+```
+
+- It is one package. Browser libraries are in `devDependencies`, because Vite bundles them and the image installs only `dependencies`.
+- Fastify serves the API and the built page, so a project is one image on one address.
+- Node 26 runs the Fastify code's TypeScript directly. Only the page has a build step.
+- `GET /api/hello` returns the name, the commit and the start time. The page shows them, so a deploy is visible in the browser.
+- pnpm blocks install scripts and waits a day before it installs a new version. Packages under `@vyoh` skip the wait.
+- The README says the project is for own use and has no support, and `package.json` says `UNLICENSED`.
+
+The tests it starts with:
+
+- **API, in Vitest:** the answer matches the contract, and an unknown path under `/api` gives a JSON 404.
+- **Page, in Playwright against the built image:** it shows the API's data, and an error with a retry when the API fails. It has no accessibility errors that axe can find and does not scroll sideways. Each test runs at phone size in WebKit, the engine of Safari, and at desktop size in Chromium.
+
+## The commands
+
+**`pnpm create @vyoh`** asks for a name, an address (`<name>.vyoh.gg` by default), one sentence about the project, and who it is for. Each answer can also be a flag. It writes the files, installs, runs the checks and makes the first commit. Nothing leaves the laptop. A project that is not launched is an experiment: it has no pipeline, so no check blocks it.
+
+**`pnpm platform launch`** puts the project online, using the laptop's `gh` sign-in. It is run twice and skips what is already done.
+
+The first run:
+
+1. Creates a public GitHub repo and pushes `main`.
+2. Requires a pull request with a green `verify` for `main`, and switches on GitHub's security alerts.
+3. Opens a pull request that adds the project to the server's list, with the next free port.
+4. Prints what is left to do by hand: the nginx entry, the certificate, and making the image public. New images on `ghcr.io` start private, so this last one waits for the pipeline's first upload. The nginx entry compresses API answers. With `audience` set to `me` it also asks for a password, except on `/health`.
+
+The second run checks the handwork: the entry is on the list, the image can be pulled without signing in, and the address has a valid certificate. It then switches deploys on with a variable on the GitHub repo, and makes the first deploy. Until then the pipeline stops after `push`, so it does not fail on a site that cannot work yet.
+
+`launch` first checks that the `gh` sign-in may change workflows, and prints the command that adds a missing right.
+
+**`pnpm platform verify`, `push` and `deploy`** are the pipeline. They also run on a laptop.
+
+## The packages
+
+| Package | Holds | In a project |
+|---|---|---|
+| `@vyoh/create` | the template and its questions | run once |
+| `@vyoh/platform` | the `platform` command, project file schema, shared settings, Dockerfile | `devDependencies` |
+| `@vyoh/server` | a Fastify plugin, described below | `dependencies` |
+
+- They live in this repo, are public on npm, and always carry the same version number.
+- They are published as JavaScript with type files, because Node refuses TypeScript inside `node_modules`.
+- The version is raised by hand in a pull request, without a changelog tool. After the merge, the pipeline uploads it to npm through trusted publishing, so no npm key is stored. The pipeline may only offer a version. The owner approves it on npm with a second factor, once for the three packages together.
+- The scope belongs to the npm account `vyoh`. An organisation is not needed.
+- Vite, Vitest, Playwright, Biome and TypeScript are listed in the project itself, because the editor and the tests look for them there. `@vyoh/platform` names the versions it works with as peer dependencies.
+
+`@vyoh/server` handles the health check, logs and a clean shutdown, and serves the page:
+
+- Files are compressed at build time (Brotli and gzip), because nginx on the server compresses only HTML.
+- Files with a hash in their name are cached for a year. The HTML is checked again on every visit.
+- A missing file gives a 404 instead of the page. An open tab that asks for a file from before a deploy then reloads itself.
+
+## The pipeline
+
+`verify` stops at the first failure:
+
+1. Formatting and lint
+2. Types
+3. API tests
+4. Build of the page and the image, printing the page's compressed size. The image build installs pnpm from npm, in the version `package.json` names.
+5. Page tests against that image, installing the browsers first where they are missing. The image runs with the same limits and health check as on the server, from one definition in this repo.
+
+A pull request runs `verify` and never uploads an image. A failure blocks the merge. After a merge, `main` runs `verify`, `push` and `deploy`, one merge at a time. The image that goes live is the one that was just tested.
+
+GitHub's file checks out the code, sets up pnpm and Node, logs in to GitHub's image registry (`ghcr.io`) and calls these commands. Each project has its own copy, so the npm package is the only platform version to follow. The file gives read rights only, except in the job that runs on `main`. Anyone who can push to a project's repo can change that file, so push rights to a repo are deploy rights for that project.
+
+The image gets one tag, the full commit hash. There is no `latest`. The deploy uses the digest, because a tag can be overwritten. The commit is also inside the image, for the health check, the example page and a label. A second label names the repo, which links the image to it at the first upload. Without that link GitHub can refuse the pipeline's uploads.
+
+The server is x86. On a Mac with an Apple chip, `verify` runs the same checks on an image for that chip, and `push` refuses to upload it. While GitHub's pipeline is down, nothing goes live unless another x86 machine runs the same commands.
+
+A known security problem in a dependency is reported and does not block a merge.
+
+## The deploy
+
+GitHub has no access to the server. The deployer, a program on the server, looks for changes every minute with `git fetch`, because GitHub's API allows only 60 requests an hour without a login.
+
+1. `platform deploy`, in the pipeline, writes `deploy.json` to a `deploy` branch in the project's own repo. GitHub's built-in token is enough for that, and it cannot write to another project.
+2. The deployer sees the change and pulls the image by its digest. A failed pull means "not yet" and is tried again every minute.
+3. It starts the new version in a separate container, without visitors and with the same settings. If that container is not healthy within 30 seconds or carries another commit, the old version keeps running and nothing is replaced.
+4. Compose replaces the old version. The site is down for about a second.
+5. For the next 60 seconds the deployer watches the new version. If it turns unhealthy, stops, restarts or could not start, the previous one comes back. After that the version no longer changes, and Docker restarts a container that crashes.
+6. `platform deploy` waits until the public address reports the new deploy number, and looks again 90 seconds later. If the number is gone by then, or has not appeared within 10 minutes, the run fails and GitHub can send an email.
+
+The deployer reads the health result and the commit label through Docker. It passes the deploy number to the container as `DEPLOY_NUMBER`, which `/health` reports. A previous version that comes back starts with its own old number. A restart counts as broken in step 5, because Docker resets the health result each time. A test version that crashed every four seconds never showed as unhealthy (Docker 29.8.2, 2026-12-24).
+
+**`deploy.json`** holds a format number, the commit, the digest, the deploy number and a hold. It is all the deployer reads from a project, so the project file can change without the server following. Every write raises the deploy number by one, also for a commit that was live before. A failed deploy number is not tried again.
+
+**`platform deploy`** has three forms, which do the same on a laptop and in the pipeline:
+
+| Command | What it does |
+|---|---|
+| `platform deploy` | Deploys the commit that is checked out, which must be on `main`. While the hold is set it fails, and says since when and how to release it. The pipeline uses this form. |
+| `platform deploy <commit>` | Deploys that commit and sets the hold, because the next merge would bring the fault back. This is how to go back. |
+| `platform deploy --release` | Removes the hold and deploys the newest commit of `main`. It refuses while that commit has no image yet, so it cannot fall back to the faulty one. |
+
+The first form refuses a commit older than the one in `deploy.json`, so repeating an old run cannot put an old version back. When two writes to the `deploy` branch collide, the second reads the file again, including the hold, before it retries. It never forces a push.
+
+**The server's list** has one entry per project with its name, address, repo and port. The deployer takes them only from there, so a project cannot take the place of another. Ports 2100 to 2199 are reserved for these projects. An entry that disappears, or a list that cannot be read, changes nothing on the server. A project is removed by hand. The list is in a private repo, which the server reads with a read-only key.
+
+**The Compose file** is written by the deployer and is the same for every project. It sets a loopback port, 256 MB of memory and one CPU to start with, and a cap on processes and logs. The container runs without root rights or extra Linux privileges, and starts again after a crash or a reboot. The deployer also sets the health check and its timing, in the check container and in the Compose file. The image has none, so an older image is checked the same way. The later `compose` field lets an unusual project add its own Compose file with a reason.
+
+**The deployer** lives in this repo under `deployer/` and runs as a container, because the server has no Node. It starts from its own Compose file in the private repo, pinned by digest, and is updated by hand. It has the same restart rule as the projects, because only the deployer can finish a swap that a reboot interrupted. It controls Docker, which equals root on the server.
+
+- It keeps two facts per project: the last version that passed its watch, and the deploy numbers that failed. Every project has its own file, written under a temporary name and then renamed, so loops cannot overwrite each other. Each container carries its deploy number as a label. Everything else it reads from Docker, every round again.
+- A restart therefore needs no special recovery. The next round removes leftover check containers. When a Compose container already carries the wanted number, its check has passed. The round then runs Compose again with that version, in case the swap was interrupted, and watches it for a full 60 seconds. A failed one makes place for the last good one.
+- It records a failure before it goes back, so a reboot in between cannot restart the broken version.
+- Each project has its own loop, so projects do not wait for each other. Within one project, a change that arrives during a watch waits until the watch ends.
+- Before it removes a failed container, it saves the last log lines, the exit code and the health output under the deploy number.
+- It adds one line per deploy to a history file, with the project, the number, the commit, the time and the result. The devhub shows these later.
+- It finds containers by their Compose label, because an interrupted swap leaves the new one under another name.
+- It pulls the previous image again when a cleanup has removed it.
+- When a first version breaks there is nothing to go back to. The deployer stops it and the run fails.
+- After a good deploy it removes that project's images except the current and the previous one. It never cleans up images of others.
+
+**Database changes** come with the next slice, and the deployer has their place from the start: between the pull and the check. A change has to work with the previous version too, so going back never touches the database. Removing or renaming a column therefore takes two deploys.
+
+The check in step 3 runs before Compose is called. Inside the Compose file, as a `depends_on` step, it takes the site down. Compose stops the old container even when the check fails (tested with Compose 5.5.0 on 2026-12-24). In the same test, coming back from an unhealthy version took 14 seconds, almost all of it waiting for the health check to give up. Build step 3 shortens that wait.
+
+`*.vyoh.gg` points to the server, so a new project needs no DNS record. A name without a project gets a 404 page over HTTP and a refused connection over HTTPS. Both are in place since 2026-12-24.
+
+## Build steps
+
+Each step fits one session and is merged on its own. The deploy comes first, because it holds most of the risk. `hello` is live after step 5, and publishing comes last. The `platform` repo starts with this document.
+
+1. **`hello` on the laptop.** Its own repo, written the way the template will look: the page, the API route, `/health`, the rules for serving files, a clean shutdown, the Dockerfile with its labels, and all tests. The checks and the upload are scripts, which later move into the packages. Done when one command runs all five checks of `verify`.
+2. **`hello` on GitHub.** The public repo, the merge rule, and a workflow that only calls those scripts. Done when a red check blocks a merge, and a merge uploads an x86 image tagged with its commit.
+3. **The deployer: one deploy.** Pull, check, swap, watch and go back, for one digest. Done when it handles five versions on a laptop: a good one, one that fails its check, one that turns unhealthy after the swap, one that keeps crashing, and a first version that breaks. The previous version is back within 10 seconds of the fault.
+4. **The deployer: running by itself.** Looking for changes, the list, a loop per project, cleaning up images, the history, and its own image. Done when it can be stopped at any point, and the next round leaves the right version running. `/health` shows the new number after a deploy and the old one after going back. The `platform` repo's pipeline uploads the deployer's x86 image.
+5. **The server.** The private repo with the list, the deployer's Compose file and the nginx catch-all. Then the deployer on the server. By hand: the nginx entry and the certificate for `hello`, and making both images public. Done when `hello.vyoh.gg` is live from a `deploy.json` written by hand, and two broken x86 images, built and uploaded by hand, leave it running. After a planned reboot of the server, `hello` and the deployer are both back.
+6. **`platform deploy`.** Its three forms, first as a script in `hello`. Done when a merge in `hello` goes live without handwork, and going back by hand holds the next merge.
+7. **`@vyoh/server`.** Taken from `hello`. Done when its tests cover `/health` with its commit and deploy number, compressed files, caching headers, the 404 for a missing file, the JSON 404 and a clean shutdown.
+8. **`@vyoh/platform`.** The project file, the shared settings, the Dockerfile, and `verify`, `push` and `deploy`, taken from `hello`. Done when a wrong project file fails with a message that says what to fix.
+9. **Template and create command.** The template is `hello` without what moved into the packages. An option of the create command copies the packages from this repo into the project, for use before a version is on npm. Done when this repo's pipeline creates a project with that option and runs `verify` on it for every pull request.
+10. **`launch`.** Done when a throwaway project, created with that option, went live through both runs of `launch` and was removed.
+11. **Publishing.** The first version of each package is uploaded by hand, because npm sets up trusted publishing only for a package that exists. The laptop's own pnpm settings also let `@vyoh` skip the one-day wait. Done when a second version went through the pipeline and was approved, `pnpm create @vyoh` works outside this repo, and `hello` runs on the published packages.
+
+## Later
+
+| What | When |
+|---|---|
+| Database, with a backup before each migration | the next slice |
+| Claude plugin, and the check that asks a reason for a library outside the default stack | after step 11 |
+| Updates that arrive as pull requests, and the command that rewrites managed files | before the second project |
+| Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |
+| Sign-in, secrets, a warning when something expected does not happen | with Keycloak and the hub |
+| A wildcard certificate, so one nginx entry serves all projects and unknown names get their 404 over HTTPS too. It needs access to the DNS settings from the server | before the third project |
+| nginx entries without handwork | when the servers are built from code |
+| Component skeleton and design brief | the first real screens |
+| Limit on page size | once a few projects show what is normal |
+| Private repos. The server then needs read access per project and a registry sign-in, and GitHub's free plan cannot block a merge on failed checks there | the first project that has to be private |
+| Old and new version side by side for zero downtime | a project that cannot miss a second |
+| Moving the packages to a self-hosted git server, or not | to be decided after the first slice |
