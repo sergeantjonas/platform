@@ -95,7 +95,10 @@ export async function removeOtherImages(keep: [string, ...string[]]): Promise<vo
   const name = keep[0].split('@')[0];
   // Compared by digest: Docker shortens the name of some registries.
   const kept = keep.map((image) => image.split('@')[1]);
-  const here = await docker(['image', 'ls', '--digests', '--format', '{{.Digest}}', `${name}`]);
+  // With --all, because they have no tag, and Docker's older image store hides
+  // such images without it.
+  const list = ['image', 'ls', '--all', '--digests', '--format', '{{.Digest}}'];
+  const here = await docker([...list, `${name}`]);
   const old = here
     .split('\n')
     .filter((digest) => digest.startsWith('sha256:') && !kept.includes(digest));
