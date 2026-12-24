@@ -121,7 +121,7 @@ The image gets one tag, the full commit hash. There is no `latest`. On a laptop 
 
 The server is x86. On a Mac with an Apple chip, `verify` runs the same checks on an image for that chip, and `push` refuses to upload it. While GitHub's pipeline is down, nothing goes live unless another x86 machine runs the same commands.
 
-A run takes about two minutes, measured on 2026-12-24 with GitHub's standard x86 machine: 1 min 42 s without caches, and 1 min 52 s and 1 min 59 s with them. `verify` itself takes 73 to 84 seconds, against 14 on the laptop. About 40 seconds go to the system libraries of the browsers, which are installed on every run, 16 to 20 to the image build, which starts without a cache, and 18 to the page tests. The caches for pnpm's store and for the browsers win nothing here: restoring each takes as long as the download it saves. There is no build cache yet.
+A run takes about two minutes, measured on 2026-12-24 with GitHub's standard x86 machine: 1 min 42 s without caches, and 1 min 52 s and 1 min 59 s with them. `verify` itself takes 73 to 84 seconds, against 14 on the laptop. About 40 seconds go to the system libraries of the browsers, which are installed on every run, 16 to 20 to the image build, which starts without a cache, and 18 to the page tests. Caches for pnpm's store and for the browsers won nothing: restoring each took as long as the download it saved, so the pipeline has none. There is no build cache either.
 
 A known security problem in a dependency is reported and does not block a merge.
 
