@@ -1,0 +1,64 @@
+# Calls the deployer's own scripts and decides nothing itself: what is checked
+# and what is uploaded is in deployer/scripts/. Actions are pinned by commit,
+# with the version they had beside it.
+name: pipeline
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Runs on main go one at a time, and each merge waits its turn: with the
+# default queue of one, a merge that waits is dropped when the next arrives,
+# and its commit would have no image. A pull request gets a group of its own,
+# so it waits for nothing.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'main' || github.run_id }}
+  queue: max
+
+env:
+  # pnpm colours its output only when asked to on a build machine.
+  FORCE_COLOR: 1
+
+defaults:
+  run:
+    working-directory: deployer
+
+jobs:
+  # The merge rule on main asks for this job by name.
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: deployer/package.json
+      - run: pnpm verify
+
+  # The image that is uploaded is the one this job just tested.
+  main:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: deployer/package.json
+      - run: pnpm verify
+      - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ github.token }}
+      - run: pnpm run push
