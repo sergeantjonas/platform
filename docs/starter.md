@@ -1,6 +1,6 @@
 # The starter
 
-**Status:** Plan, agreed on 2026-12-24. Step 1 of the eleven build steps is done: `hello` runs on the laptop, in `~/dev/hello`.
+**Status:** Plan, agreed on 2026-12-24. Steps 1 and 2 of the eleven build steps are done: `hello` runs on the laptop, in `~/dev/hello`, and its pipeline on `github.com/sergeantjonas/hello` uploads an image for every merge.
 
 The starter turns an idea into a running project, and a merge into a live site. The first slice is done when an empty project, created and launched with the starter, is live at its own address. The first one, `hello.vyoh.gg`, starts by hand and becomes the template. A version that fails its check must leave the site running, and one that breaks in its first minute must be replaced by the previous version.
 
@@ -69,8 +69,8 @@ The tests it starts with:
 
 The first run:
 
-1. Creates a public GitHub repo and pushes `main`.
-2. Requires a pull request with a green `verify` for `main`, and switches on GitHub's security alerts.
+1. Creates a public GitHub repo and pushes `main`. The remote has to be there before the push, because the image's repo label comes from it.
+2. Requires a pull request with a green `verify` for `main`, as a ruleset without exceptions, so it holds for the owner too. It is set after the first push, which it would otherwise refuse. It also switches on GitHub's alerts for known problems in dependencies, and secret scanning with its block on pushes.
 3. Opens a pull request that adds the project to the server's list, with the next free port.
 4. Prints what is left to do by hand: the nginx entry, the certificate, and making the image public. New images on `ghcr.io` start private, so this last one waits for the pipeline's first upload. The nginx entry compresses API answers. With `audience` set to `me` it also asks for a password, except on `/health`.
 
@@ -113,13 +113,15 @@ The second run checks the handwork: the entry is on the list, the image can be p
 4. Build of the page and the image, printing the page's compressed size as measured on the files inside the image. The image build takes the Node version from `package.json` and installs pnpm from npm, in the version `package.json` names. The page is built inside the image build, so nothing from the machine's own folders ends up in it.
 5. Page tests against that image, installing the browsers first where they are missing. The image runs with the same limits and health check as on the server, from one definition in this repo. The check also fails when the container does not turn healthy in 30 seconds or does not stop cleanly, and it prints the memory in use.
 
-A pull request runs `verify` and never uploads an image. A failure blocks the merge. After a merge, `main` runs `verify`, `push` and `deploy`, one merge at a time. The image that goes live is the one that was just tested.
+A pull request runs `verify` and never uploads an image. A failure blocks the merge. After a merge, `main` runs `verify`, `push` and `deploy`, one merge at a time. Every merge waits its turn (`queue: max`): by default GitHub keeps one waiting run and drops it when the next arrives, which would leave a commit without an image to go back to. The image that goes live is the one that was just tested.
 
-GitHub's file checks out the code, sets up pnpm and Node, logs in to GitHub's image registry (`ghcr.io`) and calls these commands. Each project has its own copy, so the npm package is the only platform version to follow. The file gives read rights only, except in the job that runs on `main`. Anyone who can push to a project's repo can change that file, so push rights to a repo are deploy rights for that project.
+GitHub's file checks out the code, sets up pnpm, and calls these commands. pnpm fetches Node itself, as on a laptop, so there is no Node step. Only the job on `main` logs in to GitHub's image registry (`ghcr.io`). The actions it uses are pinned by commit. Each project has its own copy, so the npm package is the only platform version to follow. The file gives read rights only, except in the job that runs on `main`. Anyone who can push to a project's repo can change that file, so push rights to a repo are deploy rights for that project.
 
 The image gets one tag, the full commit hash. There is no `latest`. On a laptop the tag ends in `-dirty` when files differ from that commit, and `push` refuses such an image. The deploy uses the digest, because a tag can be overwritten. The commit is also inside the image, for the health check, the example page and a label. A second label names the repo, which links the image to it at the first upload. Without that link GitHub can refuse the pipeline's uploads. The label comes from the clone's GitHub remote and is empty without one, and `push` refuses that too.
 
 The server is x86. On a Mac with an Apple chip, `verify` runs the same checks on an image for that chip, and `push` refuses to upload it. While GitHub's pipeline is down, nothing goes live unless another x86 machine runs the same commands.
+
+A run takes about two minutes, measured on 2026-12-24 with GitHub's standard x86 machine: 1 min 42 s without caches, and 1 min 52 s and 1 min 59 s with them. `verify` itself takes 73 to 84 seconds, against 14 on the laptop. About 40 seconds go to the system libraries of the browsers, which are installed on every run, 16 to 20 to the image build, which starts without a cache, and 18 to the page tests. The caches for pnpm's store and for the browsers win nothing here: restoring each takes as long as the download it saves. There is no build cache yet.
 
 A known security problem in a dependency is reported and does not block a merge.
 
@@ -176,7 +178,7 @@ The check in step 3 runs before Compose is called. Inside the Compose file, as a
 Each step fits one session and is merged on its own. The deploy comes first, because it holds most of the risk. `hello` is live after step 5, and publishing comes last. The `platform` repo starts with this document.
 
 1. **`hello` on the laptop.** Done on 2026-12-24. Its own repo, written the way the template will look: the page, the API route, `/health`, the rules for serving files, a clean shutdown, the Dockerfile with its labels, and all tests. The checks and the upload are scripts, which later move into the packages. Done when one command runs all five checks of `verify`.
-2. **`hello` on GitHub.** The public repo, the merge rule, and a workflow that only calls those scripts. Done when a red check blocks a merge, and a merge uploads an x86 image tagged with its commit.
+2. **`hello` on GitHub.** Done on 2026-12-24. The public repo, the merge rule, and a workflow that only calls those scripts. Done when a red check blocks a merge, and a merge uploads an x86 image tagged with its commit.
 3. **The deployer: one deploy.** Pull, check, swap, watch and go back, for one digest. Done when it handles five versions on a laptop: a good one, one that fails its check, one that turns unhealthy after the swap, one that keeps crashing, and a first version that breaks. The previous version is back within 10 seconds of the fault.
 4. **The deployer: running by itself.** Looking for changes, the list, a loop per project, cleaning up images, the history, and its own image. Done when it can be stopped at any point, and the next round leaves the right version running. `/health` shows the new number after a deploy and the old one after going back. The `platform` repo's pipeline uploads the deployer's x86 image.
 5. **The server.** The private repo with the list, the deployer's Compose file and the nginx catch-all. Then the deployer on the server. By hand: the nginx entry and the certificate for `hello`, and making both images public. Done when `hello.vyoh.gg` is live from a `deploy.json` written by hand, and two broken x86 images, built and uploaded by hand, leave it running. After a planned reboot of the server, `hello` and the deployer are both back.
