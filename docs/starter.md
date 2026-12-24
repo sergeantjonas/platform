@@ -1,6 +1,6 @@
 # The starter
 
-**Status:** Plan. Agreed on 2026-12-24, nothing is built.
+**Status:** Plan, agreed on 2026-12-24. Step 1 of the eleven build steps is done: `hello` runs on the laptop, in `~/dev/hello`.
 
 The starter turns an idea into a running project, and a merge into a live site. The first slice is done when an empty project, created and launched with the starter, is live at its own address. The first one, `hello.vyoh.gg`, starts by hand and becomes the template. A version that fails its check must leave the site running, and one that breaks in its first minute must be replaced by the previous version.
 
@@ -34,27 +34,32 @@ Rules for growing it:
 platform.jsonc
 package.json
 pnpm-workspace.yaml                  pnpm's settings only
-tsconfig files, biome.json           extend the platform's settings; server and page apart
-vite.config.ts, index.html
+tsconfig files, biome.json           extend the platform's settings; server, page and tools apart
+vite.config.ts, index.html, public/
+vitest.config.ts, playwright.config.ts
 README.md, AGENTS.md
 .github/workflows/pipeline.yml       managed: rewritten by the starter, not edited
 src/contract/hello.ts                zod schema of the API's answer
-src/server/main.ts, hello.ts         Fastify and the example route
+src/server/main.ts, app.ts, hello.ts the start, the list of routes, the example route
 src/web/                             router, example page, one button, styles
 tests/api.test.ts, page.spec.ts
 ```
 
+Until the packages exist, `hello` also holds what moves into them: `src/server/platform/` becomes `@vyoh/server`, and `scripts/`, the Dockerfile and `.dockerignore` become `@vyoh/platform`.
+
 - It is one package. Browser libraries are in `devDependencies`, because Vite bundles them and the image installs only `dependencies`.
 - Fastify serves the API and the built page, so a project is one image on one address.
-- Node 26 runs the Fastify code's TypeScript directly. Only the page has a build step.
+- Node 26 runs the Fastify code's TypeScript directly. Only the page has a build step. So server code names imported files with `.ts` and uses no enums or parameter properties.
+- `package.json` pins the exact Node version in `devEngines.runtime`. pnpm downloads it into its own store and runs every script with it, so the Node on the machine is not used. The image takes the same version from that line.
+- The contract uses `zod/mini`, because the page loads it too. The full library made the page's script 15 kB larger after compression.
 - `GET /api/hello` returns the name, the commit and the start time. The page shows them, so a deploy is visible in the browser.
-- pnpm blocks install scripts and waits a day before it installs a new version. Packages under `@vyoh` skip the wait.
+- pnpm blocks install scripts and waits a day before it installs a new version. Packages under `@vyoh` skip the wait. A fresh clone installs by itself the first time a script runs, so `pnpm verify` is the only command it needs.
 - The README says the project is for own use and has no support, and `package.json` says `UNLICENSED`.
 
 The tests it starts with:
 
 - **API, in Vitest:** the answer matches the contract, and an unknown path under `/api` gives a JSON 404.
-- **Page, in Playwright against the built image:** it shows the API's data, and an error with a retry when the API fails. It has no accessibility errors that axe can find and does not scroll sideways. Each test runs at phone size in WebKit, the engine of Safari, and at desktop size in Chromium.
+- **Page, in Playwright against the built image:** it shows the API's data, and an error with a retry when the API fails. It has no accessibility errors that axe can find, in light and in dark, and does not scroll sideways. Each test runs at phone size in WebKit, the engine of Safari, and at desktop size in Chromium.
 
 ## The commands
 
@@ -91,9 +96,12 @@ The second run checks the handwork: the entry is on the list, the image can be p
 
 `@vyoh/server` handles the health check, logs and a clean shutdown, and serves the page:
 
-- Files are compressed at build time (Brotli and gzip), because nginx on the server compresses only HTML.
-- Files with a hash in their name are cached for a year. The HTML is checked again on every visit.
-- A missing file gives a 404 instead of the page. An open tab that asks for a file from before a deploy then reloads itself.
+- The build writes a Brotli and a gzip copy beside each text file, because nginx on the server compresses only HTML. The server sends the copy the browser accepts.
+- Files under `assets/`, which all carry a hash in their name, are cached for a year. Everything else is checked again on every visit.
+- An address whose last part has no extension gets the page, and the router in the browser decides what it shows. Anything else that is not a file gets a 404, so a missing file never gets the page. An open tab that asks for a file from before a deploy then reloads itself. A page address can therefore not end in a part with a dot.
+- Each file is its own route, listed when the server starts. With one catch-all route, `/` and every folder answered 403 to a browser that accepts no compression (@fastify/static 11.0.0).
+- A `DEPLOY_NUMBER` that is set but is not a whole number above zero stops the start.
+- Once it is asked to stop, every answer closes its connection. A request in flight on a connection that stays open otherwise held the stop until the timeout of 8 seconds, with exit code 1.
 
 ## The pipeline
 
@@ -102,14 +110,14 @@ The second run checks the handwork: the entry is on the list, the image can be p
 1. Formatting and lint
 2. Types
 3. API tests
-4. Build of the page and the image, printing the page's compressed size. The image build installs pnpm from npm, in the version `package.json` names.
-5. Page tests against that image, installing the browsers first where they are missing. The image runs with the same limits and health check as on the server, from one definition in this repo.
+4. Build of the page and the image, printing the page's compressed size as measured on the files inside the image. The image build takes the Node version from `package.json` and installs pnpm from npm, in the version `package.json` names. The page is built inside the image build, so nothing from the machine's own folders ends up in it.
+5. Page tests against that image, installing the browsers first where they are missing. The image runs with the same limits and health check as on the server, from one definition in this repo. The check also fails when the container does not turn healthy in 30 seconds or does not stop cleanly, and it prints the memory in use.
 
 A pull request runs `verify` and never uploads an image. A failure blocks the merge. After a merge, `main` runs `verify`, `push` and `deploy`, one merge at a time. The image that goes live is the one that was just tested.
 
 GitHub's file checks out the code, sets up pnpm and Node, logs in to GitHub's image registry (`ghcr.io`) and calls these commands. Each project has its own copy, so the npm package is the only platform version to follow. The file gives read rights only, except in the job that runs on `main`. Anyone who can push to a project's repo can change that file, so push rights to a repo are deploy rights for that project.
 
-The image gets one tag, the full commit hash. There is no `latest`. The deploy uses the digest, because a tag can be overwritten. The commit is also inside the image, for the health check, the example page and a label. A second label names the repo, which links the image to it at the first upload. Without that link GitHub can refuse the pipeline's uploads.
+The image gets one tag, the full commit hash. There is no `latest`. On a laptop the tag ends in `-dirty` when files differ from that commit, and `push` refuses such an image. The deploy uses the digest, because a tag can be overwritten. The commit is also inside the image, for the health check, the example page and a label. A second label names the repo, which links the image to it at the first upload. Without that link GitHub can refuse the pipeline's uploads. The label comes from the clone's GitHub remote and is empty without one, and `push` refuses that too.
 
 The server is x86. On a Mac with an Apple chip, `verify` runs the same checks on an image for that chip, and `push` refuses to upload it. While GitHub's pipeline is down, nothing goes live unless another x86 machine runs the same commands.
 
@@ -142,7 +150,7 @@ The first form refuses a commit older than the one in `deploy.json`, so repeatin
 
 **The server's list** has one entry per project with its name, address, repo and port. The deployer takes them only from there, so a project cannot take the place of another. Ports 2100 to 2199 are reserved for these projects. An entry that disappears, or a list that cannot be read, changes nothing on the server. A project is removed by hand. The list is in a private repo, which the server reads with a read-only key.
 
-**The Compose file** is written by the deployer and is the same for every project. It sets a loopback port, 256 MB of memory and one CPU to start with, and a cap on processes and logs. The container runs without root rights or extra Linux privileges, and starts again after a crash or a reboot. The deployer also sets the health check and its timing, in the check container and in the Compose file. The image has none, so an older image is checked the same way. The later `compose` field lets an unusual project add its own Compose file with a reason.
+**The Compose file** is written by the deployer and is the same for every project. It sets a loopback port, 256 MB of memory and one CPU to start with, and a cap on processes and logs. The container runs without root rights or extra Linux privileges, and starts again after a crash or a reboot. The deployer also sets the health check and its timing, in the check container and in the Compose file. The image has none, so an older image is checked the same way. The check is a small Node command, because the image has no curl: it asks `/health` through `node:http`, which took half the memory and less time than `fetch` (8 against 17 MB at the peak, 57 against 71 ms). `hello` itself uses 41 MB of the 256 MB after its page tests and 61 MB while answering 11,000 requests a second. The later `compose` field lets an unusual project add its own Compose file with a reason.
 
 **The deployer** lives in this repo under `deployer/` and runs as a container, because the server has no Node. It starts from its own Compose file in the private repo, pinned by digest, and is updated by hand. It has the same restart rule as the projects, because only the deployer can finish a swap that a reboot interrupted. It controls Docker, which equals root on the server.
 
@@ -167,7 +175,7 @@ The check in step 3 runs before Compose is called. Inside the Compose file, as a
 
 Each step fits one session and is merged on its own. The deploy comes first, because it holds most of the risk. `hello` is live after step 5, and publishing comes last. The `platform` repo starts with this document.
 
-1. **`hello` on the laptop.** Its own repo, written the way the template will look: the page, the API route, `/health`, the rules for serving files, a clean shutdown, the Dockerfile with its labels, and all tests. The checks and the upload are scripts, which later move into the packages. Done when one command runs all five checks of `verify`.
+1. **`hello` on the laptop.** Done on 2026-12-24. Its own repo, written the way the template will look: the page, the API route, `/health`, the rules for serving files, a clean shutdown, the Dockerfile with its labels, and all tests. The checks and the upload are scripts, which later move into the packages. Done when one command runs all five checks of `verify`.
 2. **`hello` on GitHub.** The public repo, the merge rule, and a workflow that only calls those scripts. Done when a red check blocks a merge, and a merge uploads an x86 image tagged with its commit.
 3. **The deployer: one deploy.** Pull, check, swap, watch and go back, for one digest. Done when it handles five versions on a laptop: a good one, one that fails its check, one that turns unhealthy after the swap, one that keeps crashing, and a first version that breaks. The previous version is back within 10 seconds of the fault.
 4. **The deployer: running by itself.** Looking for changes, the list, a loop per project, cleaning up images, the history, and its own image. Done when it can be stopped at any point, and the next round leaves the right version running. `/health` shows the new number after a deploy and the old one after going back. The `platform` repo's pipeline uploads the deployer's x86 image.
