@@ -86,3 +86,19 @@ export async function commitOf(image: string): Promise<string | undefined> {
     throw error;
   }
 }
+
+/**
+ * Removes the images of one project, except the ones to keep. All of them have
+ * the same name and differ in their digest.
+ */
+export async function removeOtherImages(keep: [string, ...string[]]): Promise<void> {
+  const name = keep[0].split('@')[0];
+  // Compared by digest: Docker shortens the name of some registries.
+  const kept = keep.map((image) => image.split('@')[1]);
+  const here = await docker(['image', 'ls', '--digests', '--format', '{{.Digest}}', `${name}`]);
+  const old = here
+    .split('\n')
+    .filter((digest) => digest.startsWith('sha256:') && !kept.includes(digest));
+  if (old.length === 0) return;
+  await docker(['image', 'rm', ...new Set(old.map((digest) => `${name}@${digest}`))]);
+}

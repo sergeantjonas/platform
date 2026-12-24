@@ -4,7 +4,7 @@
   "private": true,
   "license": "UNLICENSED",
   "type": "module",
-  "packageManager": "pnpm@11.1.0",
+  "packageManager": "pnpm@11.1.0+sha512.0c44e842e5686b2c061a81adda8b2258bd8818e9704b2cf2c63d56b931a7b2e910092e085027003b96ca3911ab56a07f6df5abaed2be9925034cdd686a535b14",
   "devEngines": {
     "runtime": {
       "name": "node",
@@ -15,8 +15,10 @@
   "scripts": {
     "format": "biome check --write",
     "check": "biome check && tsc",
-    "test": "vitest run",
-    "verify": "pnpm run check && pnpm run test"
+    "build": "node scripts/build.ts",
+    "test": "pnpm run build && vitest run",
+    "verify": "pnpm run check && pnpm run test",
+    "push": "node scripts/push.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",

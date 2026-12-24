@@ -6,7 +6,7 @@ type Visit = { at: number; deployNumber: number | null };
 export function visit(port: number) {
   const visits: Visit[] = [];
   const pending = new Set<Promise<void>>();
-  const timer = setInterval(() => {
+  const go = () => {
     const visit: Visit = { at: performance.now(), deployNumber: null };
     visits.push(visit);
     const answer = ask(port).then((deployNumber) => {
@@ -14,11 +14,14 @@ export function visit(port: number) {
       pending.delete(answer);
     });
     pending.add(answer);
-  }, 50);
+  };
+  const timer = setInterval(go, 50);
 
   return {
     async stop(): Promise<void> {
       clearInterval(timer);
+      // One more, so that what runs at the end was visited at least once.
+      go();
       await Promise.all(pending);
     },
     unanswered: () => visits.filter((one) => one.deployNumber === null).length,
@@ -47,7 +50,7 @@ function secondsBetween(from: Visit | undefined, to: Visit | undefined): number 
 }
 
 /** The deploy number that answered, or `null` without a good answer. */
-function ask(port: number): Promise<number | null> {
+export function ask(port: number): Promise<number | null> {
   return new Promise((resolve) => {
     const signal = AbortSignal.timeout(1_000);
     const options = { host: '127.0.0.1', port, path: '/health', agent: false, signal };

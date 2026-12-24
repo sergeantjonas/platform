@@ -3,16 +3,18 @@ import { join } from 'node:path';
 import { beforeAll, describe, expect, inject, test } from 'vitest';
 import { deploy, type Project } from '../src/deploy.ts';
 import { containersOf } from '../src/docker.ts';
-import { PREFIX } from './versions.ts';
+import { neverUploaded, publish, removeAfterwards, versionOf } from './projects.ts';
+import { type Fault, PREFIX } from './versions.ts';
 import { visit } from './visitor.ts';
 
-const versions = inject('versions');
 const stateDirectory = inject('stateDirectory');
 
-function deployTo(project: Project, deployNumber: number, fault: keyof typeof versions) {
+function deployTo(project: Project, deployNumber: number, fault: Fault) {
   const log = (message: string) => console.log(`${project.name}: ${message}`);
-  return deploy(project, { deployNumber, ...versions[fault] }, { stateDirectory, log });
+  return deploy(project, versionOf(project, deployNumber, fault), { stateDirectory, log });
 }
+
+const quiet = { stateDirectory, log: () => {} };
 
 const running = async (project: Project) =>
   (await containersOf(project.name)).map(({ deployNumber, status }) => ({ deployNumber, status }));
@@ -21,6 +23,8 @@ describe('one project, one version after the other', () => {
   const project = { name: `${PREFIX}five`, port: 2190 };
 
   beforeAll(async () => {
+    const broken: Fault[] = ['never healthy', 'turns unhealthy', 'hangs', 'crashes'];
+    await publish(project, 'none', ...broken, 'is unreachable');
     expect(await deployTo(project, 1, 'none')).toEqual({ result: 'live', running: 1 });
   });
 
@@ -34,16 +38,16 @@ describe('one project, one version after the other', () => {
   });
 
   test('a version built from another commit is refused', async () => {
-    const wanted = { deployNumber: 3, ...versions.none, commit: 'f'.repeat(40) };
-    const outcome = await deploy(project, wanted, { stateDirectory, log: () => {} });
+    const wanted = { ...versionOf(project, 3, 'none'), commit: 'f'.repeat(40) };
+    const outcome = await deploy(project, wanted, quiet);
     expect(outcome).toMatchObject({ result: 'failed', running: 1 });
   });
 
   test.each([
-    { deployNumber: 4, fault: 'turns unhealthy' },
-    { deployNumber: 5, fault: 'hangs' },
-    { deployNumber: 6, fault: 'crashes' },
-    { deployNumber: 7, fault: 'is unreachable' },
+    { deployNumber: 5, fault: 'turns unhealthy' },
+    { deployNumber: 6, fault: 'hangs' },
+    { deployNumber: 7, fault: 'crashes' },
+    { deployNumber: 8, fault: 'is unreachable' },
   ] as const)('a version that $fault makes place for the last good one', async (broken) => {
     const visitor = visit(project.port);
     const outcome = await deployTo(project, broken.deployNumber, broken.fault);
@@ -59,18 +63,22 @@ describe('one project, one version after the other', () => {
   });
 
   test('a failed number is not tried again, and says why it failed', async () => {
-    expect(await deployTo(project, 6, 'crashes')).toEqual({ result: 'failed before', running: 1 });
-    const evidence = readFileSync(join(stateDirectory, project.name, 'failed-6.txt'), 'utf8');
+    expect(await deployTo(project, 7, 'crashes')).toEqual({ result: 'failed before', running: 1 });
+    const evidence = readFileSync(join(stateDirectory, project.name, 'failed-7.txt'), 'utf8');
     expect(evidence).toMatch(/it crashed.*crashing/s);
     // From the events, or from the container when it was not started again yet.
     expect(evidence).toMatch(/die exit code 3|"ExitCode": 3/);
   });
 
   test('an image that is not there yet changes nothing', async () => {
-    const image = `${versions.none.image.split('@')[0]}@sha256:${'0'.repeat(64)}`;
-    const wanted = { deployNumber: 8, commit: '8'.repeat(40), image };
-    const outcome = await deploy(project, wanted, { stateDirectory, log: () => {} });
+    const wanted = neverUploaded(versionOf(project, 9, 'none'));
+    const outcome = await deploy(project, wanted, quiet);
     expect(outcome).toMatchObject({ result: 'not yet', running: 1 });
+    expect(await running(project)).toEqual([{ deployNumber: 1, status: 'running' }]);
+  });
+
+  test('a number lower than one that came before is refused', async () => {
+    await expect(deployTo(project, 4, 'none')).rejects.toThrow('4 is lower than 8');
     expect(await running(project)).toEqual([{ deployNumber: 1, status: 'running' }]);
   });
 });
@@ -84,14 +92,16 @@ test.each([
 ])('a wrong %s is refused', async (what, project, version) => {
   const wanted = deploy(
     { name: `${PREFIX}refused`, port: 2191, ...project },
-    { deployNumber: 1, ...versions.none, ...version },
-    { stateDirectory, log: () => {} },
+    { ...versionOf({ name: 'refused' }, 1, 'none'), ...version },
+    quiet,
   );
   await expect(wanted).rejects.toThrow(`Cannot deploy with the ${what}`);
 });
 
-test('a first version that breaks is stopped', async () => {
+test('a first version that breaks is stopped', async ({ onTestFinished }) => {
   const project = { name: `${PREFIX}first`, port: 2191 };
+  removeAfterwards(project, onTestFinished);
+  await publish(project, 'turns unhealthy');
   const outcome = await deployTo(project, 1, 'turns unhealthy');
   expect(outcome).toMatchObject({ result: 'failed', running: null });
   expect(await running(project)).toEqual([{ deployNumber: 1, status: 'exited' }]);

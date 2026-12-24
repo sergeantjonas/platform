@@ -1,0 +1,75 @@
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { inject, type TestContext } from 'vitest';
+import { readImage } from '../scripts/lib/image.ts';
+import { docker, dockerOutput } from '../src/docker.ts';
+import type { Entry } from '../src/list.ts';
+import { OWNER, PREFIX } from './versions.ts';
+
+export function entryOf(name: string, port: number): Entry {
+  const full = `${PREFIX}${name}`;
+  return { name: full, address: `${full}.example.com`, repo: `${OWNER}/${full}`, port };
+}
+
+/** The deployer's own image as it runs on the server, but looking every second. */
+export async function deployerContainer(
+  name: string,
+  registry: string,
+  onTestFinished: TestContext['onTestFinished'],
+) {
+  const repos = await mkdtemp(join(inject('stateDirectory'), 'repos-'));
+  await mkdir(join(repos, OWNER));
+  // The repos belong to whoever runs the tests, and git asks root to say that
+  // it trusts them. Repos on GitHub do not have this.
+  await writeFile(join(repos, 'gitconfig'), '[safe]\n\tdirectory = *\n');
+  const container = `${PREFIX}${name}`;
+  await docker([
+    'create',
+    ...['--name', container, '--network', 'host'],
+    ...['--volume', '/var/run/docker.sock:/var/run/docker.sock'],
+    ...['--volume', `${container}:/state`],
+    ...['--volume', `${repos}:/repos:ro`],
+    ...['--env', 'GIT_CONFIG_GLOBAL=/repos/gitconfig'],
+    ...['--env', 'LIST_REPO=file:///repos/list.git', '--env', 'REPOS=file:///repos'],
+    ...['--env', `REGISTRY=${registry}`, '--env', 'INTERVAL_SECONDS=1'],
+    readImage().tag,
+  ]);
+  onTestFinished(async () => {
+    await docker(['rm', '--force', container]);
+  });
+
+  async function log(): Promise<string[]> {
+    const { stdout, stderr } = await dockerOutput(['logs', container]);
+    return `${stdout}${stderr}`.split('\n').filter(Boolean);
+  }
+
+  return {
+    repos,
+    log,
+    start: () => docker(['start', container]),
+    /** Asks it to stop, as an update of the deployer does. */
+    stop: () => docker(['stop', container]),
+    /** Takes it away at once, as a power cut does. */
+    kill: () => docker(['kill', container]),
+    async history(): Promise<string[]> {
+      const lines = (await docker(['exec', container, 'cat', '/state/history.jsonl'])).split('\n');
+      return lines.map((line) => {
+        const { project, deployNumber, result } = JSON.parse(line);
+        return `${project.slice(PREFIX.length)} ${deployNumber} ${result}`;
+      });
+    },
+    /** Waits until this is in the log, `times` times in all. */
+    async says(message: string, times = 1): Promise<void> {
+      const deadline = performance.now() + 100_000;
+      for (;;) {
+        const lines = await log();
+        if (lines.filter((line) => line.includes(message)).length >= times) return;
+        if (performance.now() > deadline) {
+          throw new Error(`It never said "${message}":\n${lines.join('\n')}`);
+        }
+        await sleep(100);
+      }
+    },
+  };
+}

@@ -1,9 +1,10 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { checkNameOf, removeCheck, start, startCheck } from './compose.ts';
-import { commitOf, containersOf, DockerRefused, docker } from './docker.ts';
+import { commitOf, containersOf, DockerRefused, docker, removeOtherImages } from './docker.ts';
 import { saveEvidence } from './evidence.ts';
 import { type Facts, readFacts, writeFacts } from './files.ts';
+import { addToHistory } from './history.ts';
 import { waitForAnswer, waitForCheck, watch } from './watch.ts';
 
 export type Project = {
@@ -35,12 +36,49 @@ export type Outcome = {
 };
 
 export type Options = {
-  /** Keeps a folder per project. */
+  /** Keeps a folder per project, and the history of all of them. */
   stateDirectory: string;
   log: (message: string) => void;
 };
 
 const PULL_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** What `resume` found, for the `deploy` that follows it. */
+export type Resumed = {
+  facts: Facts;
+  /** Why the last good version could not be brought back, when it could not. */
+  lost?: Error;
+};
+
+/**
+ * Finishes what an earlier call left when it was stopped: a watch, or going
+ * back. It needs nothing but Docker, so a site that is down does not wait for
+ * GitHub to answer.
+ */
+export async function resume(project: Project, options: Options): Promise<Resumed> {
+  refuseNonsense(mistakesIn(project));
+  const directory = join(options.stateDirectory, project.name);
+  await mkdir(directory, { recursive: true });
+  const facts = await readFacts(directory);
+  const job: Job = { ...options, project, directory, facts };
+
+  if ((await containersOf(checkNameOf(project))).length > 0) await removeCheck(project);
+
+  // Compose is only called for a version that passed its check, so one that has
+  // a container but no result was cut off in its swap or its watch.
+  const containers = await containersOf(project.name);
+  const unfinished = containers.find(({ deployNumber }) => !hasResult(deployNumber, facts));
+  if (unfinished) await swapAndWatch(job, unfinished);
+
+  try {
+    await settle(job);
+  } catch (error) {
+    const lost = error as Error;
+    job.log(lost.message);
+    return { facts, lost };
+  }
+  return { facts };
+}
 
 /**
  * Brings one version live, or leaves the last good one running.
@@ -54,37 +92,27 @@ export async function deploy(
   project: Project,
   wanted: Version,
   options: Options,
+  resumed?: Resumed,
 ): Promise<Outcome> {
-  refuseNonsense(project, wanted);
+  refuseNonsense([...mistakesIn(project), ...mistakesInVersion(wanted)]);
+  const { facts, lost } = resumed ?? (await resume(project, options));
   const directory = join(options.stateDirectory, project.name);
-  await mkdir(directory, { recursive: true });
-  const facts = await readFacts(directory);
-  const job: Job = { project, directory, facts, log: options.log };
+  const job: Job = { ...options, project, directory, facts };
 
-  if ((await containersOf(checkNameOf(project))).length > 0) await removeCheck(project);
-
-  // Compose is only called for a version that passed its check, so one that has
-  // a container but no result was cut off in its swap or its watch.
-  const containers = await containersOf(project.name);
-  const unfinished = containers.find(({ deployNumber }) => !hasResult(deployNumber, facts));
-  if (unfinished?.deployNumber === wanted.deployNumber) return swapAndWatch(job, wanted);
-  if (unfinished) await swapAndWatch(job, unfinished);
-
-  // Going back can have been cut off too, and must not wait for a newer version.
-  let lost = false;
-  try {
-    await settle(job);
-  } catch (error) {
-    // When the last good one is lost, a new version is the only way up.
-    if (hasResult(wanted.deployNumber, facts)) throw error;
-    job.log(String(error));
-    lost = true;
-  }
+  // When the last good one is lost, a new version is the only way up.
+  if (lost && hasResult(wanted.deployNumber, facts)) throw lost;
   if (wanted.deployNumber === facts.lastGood?.deployNumber) return outcome(job, 'already live');
   if (facts.failed.includes(wanted.deployNumber)) return outcome(job, 'failed before');
+  const newest = Math.max(facts.lastGood?.deployNumber ?? 0, ...facts.failed);
+  if (wanted.deployNumber < newest) {
+    throw new Error(
+      `Deploy number ${wanted.deployNumber} is lower than ${newest}, which came before.`,
+    );
+  }
 
   const missing = await pull(job, wanted);
   if (missing) {
+    job.log(`cannot pull ${wanted.deployNumber} yet: ${missing}`);
     const notYet = outcome(job, 'not yet', missing);
     return lost ? { ...notYet, running: null } : notYet;
   }
@@ -94,20 +122,33 @@ export async function deploy(
   return swapAndWatch(job, wanted);
 }
 
-/** The name becomes a folder and a Compose project, and the rest is compared later. */
-function refuseNonsense({ name, port }: Project, { deployNumber, commit, image }: Version): void {
-  const mistakes = [
-    /^[a-z0-9][a-z0-9-]*$/.test(name) || `the name "${name}"`,
+/** The name becomes a folder and a Compose project. */
+export function mistakesIn({ name, port }: Project): string[] {
+  return [
+    matches(name, /^[a-z0-9][a-z0-9-]*$/) || `the name "${name}"`,
     (Number.isInteger(port) && port > 0 && port < 65536) || `the port ${port}`,
+  ].filter((mistake) => mistake !== true);
+}
+
+function mistakesInVersion({ deployNumber, commit, image }: Version): string[] {
+  return [
     (Number.isSafeInteger(deployNumber) && deployNumber > 0) || `the deploy number ${deployNumber}`,
-    /^[0-9a-f]{40}$/.test(commit) || `the commit "${commit}"`,
+    matches(commit, /^[0-9a-f]{40}$/) || `the commit "${commit}"`,
     // By digest only: a tag can be moved to another image.
     /^[a-z0-9][\w.:/-]*@sha256:[0-9a-f]{64}$/.test(image) || `the image "${image}"`,
   ].filter((mistake) => mistake !== true);
+}
+
+// They come from JSON, and `test` turns a missing one into the text "undefined".
+function matches(value: unknown, pattern: RegExp): boolean {
+  return typeof value === 'string' && pattern.test(value);
+}
+
+function refuseNonsense(mistakes: string[]): void {
   if (mistakes.length > 0) throw new Error(`Cannot deploy with ${mistakes.join(' and ')}.`);
 }
 
-type Job = Pick<Options, 'log'> & { project: Project; directory: string; facts: Facts };
+type Job = Options & { project: Project; directory: string; facts: Facts };
 
 function outcome(job: Job, result: Outcome['result'], reason?: string): Outcome {
   const running = job.facts.lastGood?.deployNumber ?? null;
@@ -157,18 +198,39 @@ async function swapAndWatch(job: Job, version: Version): Promise<Outcome> {
   }
   if (fault) return fail(job, version, fault, job.project.name);
 
+  await record(job, version, 'live');
+  const previous = job.facts.lastGood;
   job.facts.lastGood = { deployNumber, commit, image };
   await writeFacts(job.directory, job.facts);
   job.log(`${deployNumber} is live`);
+  try {
+    await removeOtherImages(previous ? [image, previous.image] : [image]);
+  } catch (error) {
+    // They only take room, and the next good deploy tries again.
+    job.log(`could not remove old images: ${error}`);
+  }
   return outcome(job, 'live');
+}
+
+/**
+ * Adds a deploy to the history. Before the facts are written: stopped in
+ * between, the version is watched again, and the same line is not added twice.
+ */
+async function record(job: Job, version: Version, result: 'live' | 'failed'): Promise<void> {
+  try {
+    await addToHistory(job.stateDirectory, job.project.name, version, result);
+  } catch (error) {
+    job.log(`could not add ${version.deployNumber} to the history: ${error}`);
+  }
 }
 
 async function fail(
   job: Job,
-  { deployNumber }: Version,
+  version: Version,
   reason: string,
   composeProject: string,
 ): Promise<Outcome> {
+  const { deployNumber } = version;
   job.log(`${deployNumber} failed: ${reason}`);
   const containers = await containersOf(composeProject);
   const broken = containers.find((one) => one.deployNumber === deployNumber);
@@ -178,6 +240,7 @@ async function fail(
     // Bringing the site back matters more than knowing why it broke.
     job.log(`could not save why ${deployNumber} failed: ${error}`);
   }
+  await record(job, version, 'failed');
   // Before anything changes, so it is not watched again after a reboot from here on.
   job.facts.failed.push(deployNumber);
   await writeFacts(job.directory, job.facts);
@@ -209,10 +272,10 @@ async function settle({ project, directory, facts, log }: Job): Promise<void> {
   log(`going back to ${lastGood.deployNumber}`);
   // Killed and not stopped: a version that hangs would take ten seconds to go.
   if (others.length > 0) await docker(['rm', '--force', ...others.map((one) => one.id)]);
-  const fault = await start(project, lastGood, directory);
-  if (fault) throw new Error(`Could not go back to ${lastGood.deployNumber}: ${fault}`);
-  if (!(await waitForAnswer(project))) {
-    throw new Error(`Went back to ${lastGood.deployNumber}, but it does not answer.`);
+  const fault = await start(project, lastGood, directory).catch(String);
+  if (fault || !(await waitForAnswer(project))) {
+    const why = fault ?? 'it does not answer';
+    throw new Error(`The site is down. ${lastGood.deployNumber} did not come back: ${why}`);
   }
   log(`${lastGood.deployNumber} is back`);
 }
