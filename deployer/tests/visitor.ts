@@ -1,0 +1,61 @@
+import { get } from 'node:http';
+
+type Visit = { at: number; deployNumber: number | null };
+
+/** Visits a project every 50 ms, whether or not the visits before got an answer. */
+export function visit(port: number) {
+  const visits: Visit[] = [];
+  const pending = new Set<Promise<void>>();
+  const timer = setInterval(() => {
+    const visit: Visit = { at: performance.now(), deployNumber: null };
+    visits.push(visit);
+    const answer = ask(port).then((deployNumber) => {
+      visit.deployNumber = deployNumber;
+      pending.delete(answer);
+    });
+    pending.add(answer);
+  }, 50);
+
+  return {
+    async stop(): Promise<void> {
+      clearInterval(timer);
+      await Promise.all(pending);
+    },
+    unanswered: () => visits.filter((one) => one.deployNumber === null).length,
+    /** Seconds without an answer before this version gave its first. */
+    swapTime(to: number): number {
+      const next = visits.findIndex((one) => one.deployNumber === to);
+      const last = visits.findLastIndex((one, at) => at < next && one.deployNumber !== null);
+      return secondsBetween(visits[last], visits[next]);
+    },
+    /**
+     * Seconds from the first visit a broken version left unanswered to the first
+     * answer of the other. One that crashes answers again in between, and one
+     * that never answered is counted from the start of the swap.
+     */
+    timeBack(broken: number, other: number): number {
+      const live = visits.findIndex((one) => one.deployNumber === broken);
+      const fault = visits.findIndex((one, at) => at > live && one.deployNumber === null);
+      const back = visits.find((one, at) => at > fault && one.deployNumber === other);
+      return secondsBetween(visits[fault], back);
+    },
+  };
+}
+
+function secondsBetween(from: Visit | undefined, to: Visit | undefined): number {
+  return from && to ? Number(((to.at - from.at) / 1000).toFixed(1)) : Number.NaN;
+}
+
+/** The deploy number that answered, or `null` without a good answer. */
+function ask(port: number): Promise<number | null> {
+  return new Promise((resolve) => {
+    const signal = AbortSignal.timeout(1_000);
+    const options = { host: '127.0.0.1', port, path: '/health', agent: false, signal };
+    const request = get(options, async (response) => {
+      const chunks = await response.toArray().catch(() => []);
+      const complete = response.statusCode === 200 && response.complete;
+      resolve(complete ? JSON.parse(Buffer.concat(chunks).toString()).deployNumber : null);
+    });
+    request.on('error', () => resolve(null));
+  });
+}

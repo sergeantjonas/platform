@@ -1,0 +1,20 @@
+node_modules/
+
+.env
+.env.*
+!.env.example
+
+.DS_Store
+*.log
+
+.claude/
+CLAUDE.md
+
+# Tracked on purpose: an install script that writes one of these then shows up
+# in git status instead of hiding under an ignore rule.
+!.cursorrules
+!.cursor/
+!.windsurfrules
+!.aider.conf.yml
+!.github/copilot-instructions.md
+!.vscode/setup.mjs
