@@ -2,7 +2,6 @@ import { isUtf8 } from 'node:buffer';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, join, relative } from 'node:path';
-import { CheckFailed } from '../../platform/src/lib/run.ts';
 import type { Answers } from './answers.ts';
 
 /** Where a project gets the two packages from, as its package.json says it. */
@@ -17,12 +16,7 @@ export const LEFT_BEHIND =
 
 /** Both packages in the version of this one, because the three are released together. */
 export function publishedPackages(): Packages {
-  const { version, private: unpublished } = JSON.parse(readFileSync(MANIFEST, 'utf8'));
-  if (unpublished) {
-    throw new CheckFailed(
-      'The packages are not on npm yet. Give --packages with a checkout of the platform repo.',
-    );
-  }
+  const { version } = JSON.parse(readFileSync(MANIFEST, 'utf8'));
   return { '@vyoh/platform': version, '@vyoh/server': version };
 }
 

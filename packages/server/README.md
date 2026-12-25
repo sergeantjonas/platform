@@ -1,6 +1,6 @@
 # @vyoh/server
 
-The Fastify server that every project on `vyoh.gg` runs on. It answers `/health`, serves the built page, holds routes to their schemas, writes the logs and stops cleanly. The reasons are in [`docs/starter.md`](https://github.com/sergeantjonas/platform/blob/main/docs/starter.md), under "The packages" and "Contracts".
+The Fastify server that every project on `vyoh.gg` runs on. It answers `/health`, serves the built page, holds routes to their schemas, writes the logs and stops cleanly. The reasons are in [`docs/starter.md`](https://github.com/sergeantjonas/platform/blob/main/docs/starter.md), under "The packages" and "Contracts". It is made for my own projects: there is no license to use it, and no support.
 
 ```ts
 // src/server/app.ts

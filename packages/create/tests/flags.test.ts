@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { parseProjectFile } from '../../platform/src/lib/project-file.ts';
-import { isEnough, readFlags, withoutAsking } from '../src/flags.ts';
+import { isEnough, neededAnswers, readFlags, withoutAsking } from '../src/flags.ts';
 import { answers } from './answers.ts';
 
 const flags = (given: Record<string, string>) =>
@@ -8,16 +8,16 @@ const flags = (given: Record<string, string>) =>
 
 test('every answer can be a flag, and then nothing is asked', () => {
   const { given, packages } = readFlags(flags({ ...answers, packages: '../platform' }));
-  expect(isEnough(given)).toBe(true);
-  expect(withoutAsking(given)).toEqual(answers);
+  expect(isEnough(given, neededAnswers(true))).toBe(true);
+  expect(withoutAsking(given, neededAnswers(true))).toEqual(answers);
   expect(packages).toBe('../platform');
 });
 
 test('an address that is left out follows from the name', () => {
   const { address: _, ...rest } = answers;
   const { given } = readFlags(flags(rest));
-  expect(isEnough(given)).toBe(true);
-  expect(withoutAsking(given).address).toBe('reading-list.vyoh.gg');
+  expect(isEnough(given, neededAnswers(true))).toBe(true);
+  expect(withoutAsking(given, neededAnswers(true)).address).toBe('reading-list.vyoh.gg');
 });
 
 test('a wrong answer is refused in the words of `platform verify`', () => {
@@ -35,11 +35,21 @@ test('a wrong answer is refused in the words of `platform verify`', () => {
 
 test('what is missing is asked, or named when nobody can be asked', () => {
   const { given } = readFlags(['--audience', 'me']);
-  expect(isEnough(given)).toBe(false);
-  const refused = failureOf(() => withoutAsking(given));
+  expect(isEnough(given, neededAnswers(true))).toBe(false);
+  const refused = failureOf(() => withoutAsking(given, neededAnswers(true)));
   expect(refused).toContain('"name" is missing.');
   expect(refused).toContain('"description" is missing.');
   expect(refused).not.toMatch(/audience|address/);
+});
+
+test('a mail address is only needed when git has none', () => {
+  const needed = neededAnswers(false);
+  expect(isEnough(answers, needed)).toBe(false);
+  expect(failureOf(() => withoutAsking(answers, needed))).toContain('"email" is missing.');
+  const { given } = readFlags(flags({ ...answers, email: 'me@example.com' }));
+  expect(isEnough(given, needed)).toBe(true);
+  expect(withoutAsking(given, needed)).toEqual({ ...answers, email: 'me@example.com' });
+  expect(failureOf(() => readFlags(['--email', 'me']))).toContain('"email" is "me".');
 });
 
 test('space around an answer does not count', () => {

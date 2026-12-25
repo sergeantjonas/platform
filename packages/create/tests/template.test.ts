@@ -56,8 +56,25 @@ test('files that cannot have their own name in the template get it back', () => 
   expect(files.filter((file) => /(^|\/)_|node_modules/.test(file))).toEqual([]);
 });
 
-test('without packages on npm, it says where to get them', () => {
-  expect(publishedPackages).toThrow('--packages');
+// A project gets the two others in the version of the command that makes it.
+test('the three packages are released together, from this repo', () => {
+  const versions = ['create', 'platform', 'server'].map((name) => {
+    const file = readFileSync(join(REPO, 'packages', name, 'package.json'), 'utf8');
+    const { version, private: hidden, repository } = JSON.parse(file);
+    // npm takes a version from the pipeline only when it names the pipeline's repo.
+    expect(repository).toEqual({
+      type: 'git',
+      url: 'git+https://github.com/sergeantjonas/platform.git',
+      directory: `packages/${name}`,
+    });
+    expect(hidden).toBeUndefined();
+    return version;
+  });
+  expect(new Set(versions).size).toBe(1);
+  expect(publishedPackages()).toEqual({
+    '@vyoh/platform': versions[0],
+    '@vyoh/server': versions[0],
+  });
 });
 
 // A new project starts with what the packages were tested with.

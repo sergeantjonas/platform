@@ -9,6 +9,7 @@ pnpm create @vyoh --name hello …  does not ask what is given
   --address      where it will be online; <name>.vyoh.gg when left out
   --description  one sentence about the project
   --audience     "users", or "me" for a personal tool
+  --email        the mail address for its commits, needed when git has none
   --packages     a checkout of the platform repo, to copy its packages into the
                  project instead of installing them from npm`;
 
@@ -35,6 +36,7 @@ function parse(args: string[]) {
     address: text,
     description: text,
     audience: text,
+    email: text,
     packages: text,
     help: { type: 'boolean', short: 'h' },
   } as const;
@@ -46,19 +48,23 @@ function parse(args: string[]) {
   }
 }
 
-/** Whether there is nothing left to ask. An address alone is no reason to. */
-export function isEnough(given: Partial<Answers>): given is Omit<Answers, 'address'> {
-  return ['name', 'description', 'audience'].every((question) => question in given);
+/** What a project cannot do without. An address is not on it, because it has a usual one. */
+export function neededAnswers(gitHasEmail: boolean): (keyof Answers)[] {
+  return ['name', 'description', 'audience', ...(gitHasEmail ? [] : ['email' as const])];
+}
+
+/** Whether there is nothing left to ask. */
+export function isEnough(given: Partial<Answers>, needed: (keyof Answers)[]): boolean {
+  return needed.every((question) => question in given);
 }
 
 /** The answers when nobody is asked, which fails with everything that is missing. */
-export function withoutAsking(given: Partial<Answers>): Answers {
-  const { name, description, audience } = given;
-  const missing = Object.entries({ name, description, audience })
-    .filter(([, value]) => value === undefined)
-    .flatMap(([question]) => mistakesInAnswer(question as keyof Answers, undefined));
+export function withoutAsking(given: Partial<Answers>, needed: (keyof Answers)[]): Answers {
+  const missing = needed
+    .filter((question) => given[question] === undefined)
+    .flatMap((question) => mistakesInAnswer(question, undefined));
   if (missing.length > 0) {
     throw new WrongUse(`${missing.join('\n')}\nGive each as a flag. --help lists them.`);
   }
-  return { address: usualAddress(name ?? ''), ...given } as Answers;
+  return { address: usualAddress(given.name ?? ''), ...given } as Answers;
 }

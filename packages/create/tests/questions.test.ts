@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, expect, test } from 'vitest';
 import type { Answers } from '../src/answers.ts';
+import { neededAnswers } from '../src/flags.ts';
 import { ask, Stopped } from '../src/questions.ts';
 import { answers } from './answers.ts';
 
@@ -11,7 +12,11 @@ const start = process.cwd();
 afterEach(() => process.chdir(start));
 
 /** Types one line at each question, and ends the input when there are none left. */
-async function talk(given: Partial<Answers>, ...lines: string[]) {
+function talk(given: Partial<Answers>, ...lines: string[]) {
+  return talkWith(true, given, ...lines);
+}
+
+async function talkWith(gitHasEmail: boolean, given: Partial<Answers>, ...lines: string[]) {
   const input = new PassThrough();
   const output = new PassThrough().setEncoding('utf8');
   let said = '';
@@ -22,7 +27,9 @@ async function talk(given: Partial<Answers>, ...lines: string[]) {
     if (line === undefined) input.end();
     else input.write(`${line}\n`);
   });
-  const result = await ask(given, input, output).catch((error: unknown) => error);
+  const result = await ask(given, neededAnswers(gitHasEmail), input, output).catch(
+    (error: unknown) => error,
+  );
   return { result, said };
 }
 
@@ -37,6 +44,15 @@ test('it does not ask for what is given', async () => {
   const { result, said } = await talk({ name, audience }, rest.address, rest.description);
   expect(result).toEqual(answers);
   expect(said).not.toMatch(/called|for,/);
+});
+
+test('it asks for a mail address when git has none, unless it is given', async () => {
+  const asked = await talkWith(false, answers, 'me', 'me@example.com');
+  expect(asked.result).toEqual({ ...answers, email: 'me@example.com' });
+  expect(asked.said).toContain('"email" is "me". It has to be a mail address');
+  const given = { ...answers, email: 'me@example.com' };
+  expect(await talkWith(false, given)).toEqual({ result: given, said: '' });
+  expect((await talk(answers)).said).toBe('');
 });
 
 test('it says what is wrong with an answer, and asks again', async () => {
