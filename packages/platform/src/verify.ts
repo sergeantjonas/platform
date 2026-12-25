@@ -1,5 +1,6 @@
 import { api } from './checks/api.ts';
 import { build } from './checks/build.ts';
+import { contract } from './checks/contract.ts';
 import { format } from './checks/format.ts';
 import { page } from './checks/page.ts';
 import { types } from './checks/types.ts';
@@ -9,6 +10,7 @@ import { CheckFailed, WrongUse } from './lib/run.ts';
 const checks = [
   { name: 'format', title: 'Formatting and lint', run: format },
   { name: 'types', title: 'Types', run: types },
+  { name: 'contract', title: 'The contract', run: contract },
   { name: 'api', title: 'API tests', run: api },
   { name: 'build', title: 'Build of the page and the image', run: build },
   { name: 'page', title: 'Page tests against the image', run: page },

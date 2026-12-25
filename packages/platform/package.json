@@ -21,18 +21,21 @@
     "project.schema.json"
   ],
   "scripts": {
-    "build": "rm -rf dist && tsc && node scripts/write-project-schema.ts",
+    "build": "pnpm --filter @vyoh/server run build && rm -rf dist && tsc && node scripts/write-project-schema.ts",
     "test": "vitest run",
     "verify": "pnpm run build && tsc -p tests && vitest run",
     "prepack": "pnpm run build"
   },
   "dependencies": {
+    "@fastify/swagger": "^9.10.0",
+    "@oasdiff/oasdiff": "^1.46.0",
     "jsonc-parser": "^3.3.1",
     "zod": "^4.6.7"
   },
   "peerDependencies": {
     "@biomejs/biome": "^2.6.12",
     "@playwright/test": "^1.66.1",
+    "@vyoh/server": "workspace:*",
     "typescript": "^7.1.2",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
