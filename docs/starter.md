@@ -1,6 +1,6 @@
 # The starter
 
-**Status:** Plan, agreed on 2026-12-24. Steps 1 to 6 of the eleven build steps are done: `hello` is live at `hello.vyoh.gg`, and every merge in `github.com/sergeantjonas/hello` goes live by itself. The deployer from `deployer/` in this repo runs on the server and follows the list in the private repo `github.com/sergeantjonas/infra`. Next is the design session about contracts, between steps 6 and 7.
+**Status:** Plan, agreed on 2026-12-24. Steps 1 to 6 of the eleven build steps are done: `hello` is live at `hello.vyoh.gg`, and every merge in `github.com/sergeantjonas/hello` goes live by itself. The deployer from `deployer/` in this repo runs on the server and follows the list in the private repo `github.com/sergeantjonas/infra`. How projects share contracts was decided on 2026-12-25 (see Contracts). Next is step 7.
 
 The starter turns an idea into a running project, and a merge into a live site. The first slice is done when an empty project, created and launched with the starter, is live at its own address. The first one, `hello.vyoh.gg`, starts by hand and becomes the template. A version that fails its check must leave the site running, and one that breaks in its first minute must be replaced by the previous version.
 
@@ -32,6 +32,7 @@ Rules for growing it:
 
 ```
 platform.jsonc
+contract.json                        what other projects may use, written by a command
 package.json
 pnpm-workspace.yaml                  pnpm's settings only
 tsconfig files, biome.json           extend the platform's settings; server, page and tools apart
@@ -51,7 +52,6 @@ Until the packages exist, `hello` also holds what moves into them: `src/server/p
 - Fastify serves the API and the built page, so a project is one image on one address. The API lives under `/api` in every project. That is a fixed rule and not a setting, like `/health` and the port.
 - Node 26 runs the Fastify code's TypeScript directly. Only the page has a build step. So server code names imported files with `.ts` and uses no enums or parameter properties.
 - `package.json` pins the exact Node version in `devEngines.runtime`. pnpm downloads it into its own store and runs every script with it, so the Node on the machine is not used. The image takes the same version from that line.
-- The contract uses `zod/mini`, because the page loads it too. The full library made the page's script 15 kB larger after compression.
 - `GET /api/hello` returns the name, the commit and the start time. The page shows them, so a deploy is visible in the browser.
 - pnpm blocks install scripts and waits a day before it installs a new version. Packages under `@vyoh` skip the wait. A fresh clone installs by itself the first time a script runs, so `pnpm verify` is the only command it needs.
 - The README says the project is for own use and has no support, and `package.json` says `UNLICENSED`.
@@ -71,13 +71,15 @@ The tests it starts with:
 The first run:
 
 1. Creates a public GitHub repo and pushes `main`. The remote has to be there before the push, because the image's repo label comes from it.
-2. Requires a pull request with a green `verify` for `main`, as a ruleset without exceptions, so it holds for the owner too. It is set after the first push, which it would otherwise refuse. It also switches on GitHub's alerts for known problems in dependencies, and secret scanning with its block on pushes.
+2. Requires a pull request with a green `verify` for `main`, as a ruleset without exceptions, so it holds for the owner too. It is set after the first push, which it would otherwise refuse. A second ruleset, also without exceptions, blocks deleting the `deploy` branch and forced pushes to it (see The deploy). This step also switches on GitHub's alerts for known problems in dependencies, and secret scanning with its block on pushes.
 3. Opens a pull request that adds the project to the server's list, with the next free port.
 4. Prints what is left to do by hand: making the image public, and adding the project to the status page once it is live. New images on `ghcr.io` start private, so the first waits for the pipeline's first upload. The nginx entry and the certificate are shared by all projects (see Build steps, between 9 and 10). The nginx entry compresses API answers. For a project with `audience` set to `me` it also asks for a password, except on `/health`. How it does that is still open, in the same place.
 
 The second run checks that the project can go live: the entry is on the list, the image can be pulled without signing in, and the address has a valid certificate. It then switches deploys on with a variable on the GitHub repo, and makes the first deploy. Until then the pipeline stops after `push`, so it does not fail on a site that cannot work yet.
 
 `launch` first checks that the `gh` sign-in may change workflows, and prints the command that adds a missing right.
+
+**`pnpm platform contract`** writes `contract.json` from the project's routes (see Contracts).
 
 **`pnpm platform verify`, `push` and `deploy`** are the pipeline. They also run on a laptop.
 
@@ -95,7 +97,7 @@ The second run checks that the project can go live: the entry is on the list, th
 - The scope belongs to the npm account `vyoh`. An organisation is not needed.
 - Vite, Vitest, Playwright, Biome and TypeScript are listed in the project itself, because the editor and the tests look for them there. `@vyoh/platform` names the versions it works with as peer dependencies.
 
-`@vyoh/server` handles the health check, logs and a clean shutdown, and serves the page:
+`@vyoh/server` handles the health check, logs and a clean shutdown, checks requests and shapes answers by their contract (see Contracts), and serves the page:
 
 - The build writes a Brotli and a gzip copy beside each text file, because nginx on the server compresses only HTML. The server sends the copy the browser accepts.
 - Files under `assets/`, which all carry a hash in their name, are cached for a year. Everything else is checked again on every visit. The libraries are in a file of their own, so a change of the page leaves them in the browser's cache: a first visit to `hello` is 98.7 kB compressed, and a change of the page costs a returning visitor 2 kB.
@@ -104,15 +106,57 @@ The second run checks that the project can go live: the entry is on the list, th
 - A `DEPLOY_NUMBER` that is set but is not a whole number above zero stops the start.
 - Once it is asked to stop, every answer closes its connection. A request in flight on a connection that stays open otherwise held the stop until the timeout of 8 seconds, with exit code 1.
 
+## Contracts
+
+A contract says what others can count on when they use a project's data. It has four parts: the shape of the data, who uses it, how often to expect it, and what a caller does when it is down. It lives in the project that owns the data, first in the code and then in one OpenAPI 3.1 file that is written from it. OpenAPI was chosen because it is the established standard and is not tied to a library: Fastify and NestJS both have an official module that writes it. An npm package per contract would add a release and an approval to every change. A copied TypeScript file would tie every caller to zod.
+
+All numbers and tests in this section are from 2026-12-25, on the laptop, in a copy of `hello`.
+
+**In the code,** a route names the schema of its answer, and of its request when it takes input. The schemas are in `src/contract`. A route that others use also says the other three parts. A sketch, from the trial:
+
+```ts
+app.get('/hello', {
+  config: { contract: { users: ['devhub'], expect: 'asked when its page opens', whenDown: 'shows the project as unknown' } },
+  schema: { response: { 200: helloSchema } },
+}, handler);
+```
+
+- Schemas are written in `zod/mini`, because the page checks answers against them too. Checking with it makes the first visit 4.0 kB larger after compression, against 18.9 kB for the full zod and 1.1 kB for valibot, the lightest. zod was chosen over valibot because it is far more widely used and writes JSON Schema itself. Tools and scripts use the full zod.
+- A request that does not fit gets a 400 that names the field. `zod/mini` on its own only says "Invalid input", so a server that takes input loads zod's English texts.
+- An answer goes through Fastify's own serializer, with the JSON Schema of its contract. That leaves out every field the contract does not have, which the type check does not notice, and gives a 500 when a required one is missing. It does not check the rest: a number where text belongs is sent as text, and a wrong date passes. An answer of 200 rows takes 44 µs this way, 25 without a schema, and 95 when zod checks every value.
+- `@vyoh/server`, whose `createServer` makes the Fastify server, does not know zod. It accepts any schema that follows Standard Schema, an agreement between validation libraries on how to check a value and pass on its type. A project can then change library without a new version of the package. Standard Schema does not cover JSON Schema, so the project gives `createServer` the converter of its library, in one line. For zod that line has to ask for the input form (`io: 'input'`). The default form forbids unknown fields, and every new field in an answer would then count as breaking.
+- A project's server now loads zod when it starts, where `hello` only used the type. It starts in 94 ms instead of 75, and uses about 9 MB more memory.
+
+**`contract.json`** holds only the routes that say who uses them. The type check fails when a route names its users and leaves out one of the other parts. A route that only the project's own page uses stays out, and can change freely. `/health` is in it in every project, because `platform deploy`, the deployer and the status page ask for it while projects run different versions of `@vyoh/server`. When a new version adds a field there, its update has to write the file again. The command leaves out what a library adds by itself, such as a pattern beside a date format. Without that, a change of library looked like three breaking changes. The shared Biome settings skip the file, because a command writes it.
+
+The command finds the routes in one fixed place: `src/server/app.ts` exports `buildApp(options)`, which passes the options on to `createServer`. It starts that app without listening, so building the app must not need a database. `createServer` lets the command in before the first route exists, because Fastify's official module `@fastify/swagger` only sees routes that come after it. The module comes with `@vyoh/platform`, so it does not reach the image.
+
+**A breaking change fails `verify` in the project that owns the contract, before the merge.** `verify` compares the file with the one from before the change, using oasdiff, which takes 0.2 seconds. It also fails when the committed file no longer fits the routes. A new field in an answer is free, and so is a new optional field or a higher limit in a request. It refuses:
+
+- a field of an answer that is removed, renamed, made optional, or given another type or a new possible value;
+- a field of a request that becomes required, gets a lower limit, or is removed while the route refuses unknown fields;
+- a route that is removed.
+
+Adding `deployNumber` to `/api/hello` passed. Renaming `startedAt` to `started` failed with "removed the required property `startedAt` from the response with the `200` status".
+
+Renaming or removing therefore takes two merges. The first adds the new field beside the old one and marks the old one `deprecated`. The second removes it, which the check only allows because it was marked. With an end date (`x-sunset`) it also refuses to remove it earlier. The check does not see a change of meaning with the same shape, such as minutes that become seconds. It also cannot see whether a caller still uses the old field, so look at the users in the contract before the second merge.
+
+"Before the change" is the first parent of the commit on GitHub, for a pull request and for a run on `main`, so the pipeline checks out two commits. On a laptop it is the last commit shared with `origin/main`, so commits that are not pushed yet are compared too. An experiment has no `origin/main` and compares with its own `main`. The newest `main` would be wrong: when a second merge has already added a field, the run of the first one would fail on it and leave no image. The check asks GitHub nothing. When there is no earlier commit, or that commit has no contract, only the fit with the routes is checked. When the pipeline cannot find the earlier commit at all, the check fails, so it cannot switch itself off.
+
+**A caller** will commit a copy that names the commit it came from, and generate its types from that. `json-schema-to-typescript` 16.0.0 makes types from the schemas in the file, also with TypeScript 7. The two best-known generators for OpenAPI, `openapi-typescript` 7.13.0 and `@hey-api/openapi-ts` 0.99.0, crash on it. The facts that a project announces, such as "episode ready", fit in the same file, under `webhooks`. There the project sends the request, and oasdiff takes that into account: a new field is free, and a removed one is refused. Both wait for the first project that needs them (see Later).
+
+vyoh.gg can join without a rewrite. NestJS writes the same kind of file, tested with version 11 and one of its request classes. An answer that is typed with only an interface came out empty, so each route in the file needs a schema. NestJS 12 accepts Standard Schema.
+
 ## The pipeline
 
 `verify` stops at the first failure:
 
 1. Formatting and lint
 2. Types
-3. API tests
-4. Build of the page and the image, printing the page's compressed size as measured on the files inside the image. The image build takes the Node version from `package.json` and installs pnpm from npm, in the version `package.json` names. The page is built inside the image build, so nothing from the machine's own folders ends up in it.
-5. Page tests against that image, installing the browsers first where they are missing. The image runs with the same limits and health check as on the server, from one definition in this repo. The check also fails when the container does not turn healthy in 30 seconds or does not stop cleanly, and it prints the memory in use.
+3. The contract: `contract.json` fits the routes, and breaks nothing that was in it before the change
+4. API tests
+5. Build of the page and the image, printing the page's compressed size as measured on the files inside the image. The image build takes the Node version from `package.json` and installs pnpm from npm, in the version `package.json` names. The page is built inside the image build, so nothing from the machine's own folders ends up in it.
+6. Page tests against that image, installing the browsers first where they are missing. The image runs with the same limits and health check as on the server, from one definition in this repo. The check also fails when the container does not turn healthy in 30 seconds or does not stop cleanly, and it prints the memory in use.
 
 A pull request runs `verify` and never uploads an image. It does check whether its image could be uploaded, so a fault there shows before the merge. A failure blocks the merge. After a merge, `main` runs `verify`, `push` and `deploy`, one merge at a time. Every merge waits its turn (`queue: max`): by default GitHub keeps one waiting run and drops it when the next arrives, which would leave a commit without an image to go back to. The image that goes live is the one that was just tested.
 
@@ -155,7 +199,7 @@ The deployer passes the deploy number to the container as `DEPLOY_NUMBER`, which
 | `platform deploy <commit>` | Deploys that commit and sets the hold, because the next merge would bring the fault back. This is how to go back. |
 | `platform deploy --release` | Removes the hold and deploys the newest commit of `main`. It refuses while that commit has no image yet, so it cannot fall back to the faulty one. |
 
-Only a commit of `main` that has an image can be deployed. The command asks the registry for the digest without signing in, because the server pulls without signing in too. The first form refuses a commit older than the one in `deploy.json`, so repeating an old run cannot put an old version back. Going back a second time during a hold keeps the time of the first. When two writes to the `deploy` branch collide, the second reads the file again, including the hold, before it retries. It never forces a push. In the pipeline it signs in with GitHub's own token. On a laptop it uses the git sign-in that is there.
+Only a commit of `main` that has an image can be deployed. The command asks the registry for the digest without signing in, because the server pulls without signing in too. The first form refuses a commit older than that of the deploy that counts, so repeating an old run cannot put an old version back. The deploy that counts is the one with the highest number in the whole history of the `deploy` branch. What someone commits there by hand and the server would refuse is passed over. Going back a second time during a hold keeps the time of the first. When two writes to the `deploy` branch collide, the second reads the file again, including the hold, before it retries. It never forces a push. GitHub refuses forced pushes to that branch, and refuses deleting it, because either one starts the deploy numbers again too low and the server then refuses new deploys. In the pipeline it signs in with GitHub's own token. On a laptop it uses the git sign-in that is there.
 
 A version that fails its check never shows its number. The deployer knows it after 30 seconds, but nothing outside the server does, so the run waits its full 10 minutes and the next merge waits with it. That is accepted for now: `verify` has tested the same image with the same limits, so it should be rare, and visitors keep the old version. If the deployer's history can be read from outside one day, for example through the devhub, the command could ask there and stop sooner.
 
@@ -193,18 +237,18 @@ The check in step 3 runs before the project's own Compose file is used. Inside t
 
 Each step fits one session and is merged on its own. The deploy comes first, because it holds most of the risk. `hello` is live after step 5, and publishing comes last. The `platform` repo starts with this document.
 
-1. **`hello` on the laptop.** Done on 2026-12-24. Its own repo, written the way the template will look: the page, the API route, `/health`, the rules for serving files, a clean shutdown, the Dockerfile with its labels, and all tests. The checks and the upload are scripts, which later move into the packages. Done when one command runs all five checks of `verify`.
+1. **`hello` on the laptop.** Done on 2026-12-24. Its own repo, written the way the template will look: the page, the API route, `/health`, the rules for serving files, a clean shutdown, the Dockerfile with its labels, and all tests. The checks and the upload are scripts, which later move into the packages. Done when one command runs all five checks that `verify` had then.
 2. **`hello` on GitHub.** Done on 2026-12-24. The public repo, the merge rule, and a workflow that only calls those scripts. Done when a red check blocks a merge, and a merge uploads an x86 image tagged with its commit.
 3. **The deployer: one deploy.** Done on 2026-12-24. Pull, check, swap, watch and go back, for one digest. Done when it handles five versions on a laptop: a good one, one that fails its check, one that turns unhealthy after the swap, one that keeps crashing, and a first version that breaks. The previous version is back within 10 seconds of the fault.
 4. **The deployer: running by itself.** Done on 2026-12-24. Looking for changes, the list, a loop per project, cleaning up images, the history, and its own image. Done when it can be stopped at any point, and the next round leaves the right version running. `/health` shows the new number after a deploy and the old one after going back. The `platform` repo's pipeline uploads the deployer's x86 image.
 5. **The server.** Done on 2026-12-24. The private repo `infra` with the list, the deployer's Compose file and the nginx files, and the deployer on the server. By hand: the nginx entry and the certificate for `hello`. Both images are public. Done when `hello.vyoh.gg` is live from a `deploy.json` written by hand, and two broken x86 images, built and uploaded by hand, leave it running. After a planned reboot of the server, `hello` and the deployer are both back. It is also known whether one project's container can reach another's there.
 6. **`platform deploy`.** Done on 2026-12-25. Its three forms, first as a script in `hello`. Done when a merge in `hello` goes live without handwork, and going back by hand holds the next merge.
 
-   **Between steps 6 and 7: decide on contracts.** This is a design session, before anything becomes a package. It settles how a contract and its types reach another project, and how a breaking change is noticed. It also settles the validation library: zod, which `hello` uses as `zod/mini`, or an alternative, and whether contracts lean on Standard Schema so that the library can change later. Until then, zod is imported only in `src/contract`. Steps 7 and 8 start when this is decided.
+   **Between steps 6 and 7: contracts.** Decided on 2026-12-25, in a design session. The outcome is under Contracts. `hello` does not have to change before step 7.
 
-7. **`@vyoh/server`.** Taken from `hello`. Done when its tests cover `/health` with its commit and deploy number, compressed files, caching headers, the 404 for a missing file, the JSON 404 and a clean shutdown.
-8. **`@vyoh/platform`.** The project file, the shared settings, the Dockerfile, and `verify`, `push` and `deploy`, taken from `hello`. Done when a wrong project file fails with a message that says what to fix.
-9. **Template and create command.** The template is `hello` without what moved into the packages. An option of the create command copies the packages from this repo into the project, for use before a version is on npm. The template's pipeline gets the switch that keeps deploys off until `launch` turns them on. `hello` has no such switch, so it is turned on there by hand when `hello` takes over that pipeline. Done when this repo's pipeline creates a project with that option and runs `verify` on it for every pull request.
+7. **`@vyoh/server`.** Taken from `hello`, with the schemas on routes added as described under Contracts. Done when its tests cover `/health` with its commit and deploy number, compressed files, caching headers, the 404 for a missing file, the JSON 404 and a clean shutdown. They also cover a request that is refused with the name of the field, and an answer that loses a field its contract does not have. The same routes pass with schemas from zod and from another library. One more test compares `/health` with the shape it has now: a new field passes, and one that is renamed or removed fails. `createServer` also offers what `platform contract` needs in step 8: a moment before the first route, and the project's converter.
+8. **`@vyoh/platform`.** The project file, the shared settings, the Dockerfile, and `verify`, `push` and `deploy`, taken from `hello`. New are `platform contract` and its check in `verify`. The rules of the project file are written once, in the full zod: the messages and the `project.schema.json` for the editor both come from them. Done when a wrong project file fails with a message that says what to fix, and when `verify` refuses a renamed field in a contract and accepts a new one. A checkout that lacks the earlier commit fails, and a first commit passes.
+9. **Template and create command.** The template is `hello` without what moved into the packages, with a schema on its example route. That route names no users, so `/health` is the only one in the template's `contract.json`. The create command writes that file, and `hello` gets its own when it takes over the packages in step 11. An option of the create command copies the packages from this repo into the project, for use before a version is on npm. The template's pipeline gets the switch that keeps deploys off until `launch` turns them on. `hello` has no such switch, so it is turned on there by hand when `hello` takes over that pipeline. Done when this repo's pipeline creates a project with that option and runs `verify` on it for every pull request.
 
    **Between steps 9 and 10: one nginx entry for all projects.** A wildcard certificate for `*.vyoh.gg` and a single nginx entry replace the entry and the certificate that are made by hand for each project, so `launch` does not list them as handwork. Unknown names then get their 404 over HTTPS too. Let's Encrypt gives such a certificate only after a check through DNS, so the server needs access to the DNS settings. Still to decide: how narrow that access can be, how nginx learns which address belongs to which port, and how a project with `audience` set to `me` gets its password there. The server's list holds the address and the port, but not the audience. Done when a new project on the list is reachable over HTTPS without a change to nginx or a new certificate, and the certificate has renewed itself once in a test.
 
@@ -217,7 +261,9 @@ Each step fits one session and is merged on its own. The deploy comes first, bec
 |---|---|
 | Database, with a backup before each migration | the next slice |
 | Claude plugin, and the check that asks a reason for a library outside the default stack | after step 11 |
-| Updates that arrive as pull requests, and the command that rewrites managed files | before the second project |
+| Updates that arrive as pull requests, and the command that rewrites managed files and `contract.json` | before the second project |
+| A caller's copy of a contract with generated types, compared with the owner's current file so that a field marked `deprecated` is noticed, and announced facts in the contract | the first project that uses another's data |
+| The devhub keeps the record of what should be live, and replaces the `deploy` branches | once the devhub has a database and sign-in |
 | Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |
 | Sign-in, secrets, a warning when something expected does not happen | with Keycloak and the hub |
 | Component skeleton and design brief | the first real screens |
