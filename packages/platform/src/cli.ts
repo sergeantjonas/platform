@@ -3,6 +3,7 @@ import { CheckFailed, WrongUse } from './lib/run.ts';
 
 // Each loads only what it needs: `compress` also runs inside the image build.
 const commands: Record<string, () => Promise<(args: string[]) => void | Promise<void>>> = {
+  launch: async () => (await import('./launch.ts')).launch,
   contract: async () => (await import('./contract.ts')).contract,
   verify: async () => (await import('./verify.ts')).verify,
   push: async () => (await import('./push.ts')).push,
@@ -10,7 +11,8 @@ const commands: Record<string, () => Promise<(args: string[]) => void | Promise<
   compress: async () => (await import('./compress.ts')).compress,
 };
 
-const USAGE = `pnpm platform contract            writes contract.json from the routes
+const USAGE = `pnpm platform launch              puts the project online, in two runs
+pnpm platform contract            writes contract.json from the routes
 pnpm platform verify              every check a change has to pass
 pnpm platform verify build page   only these checks, in their own order
 pnpm platform push                uploads the image that verify built

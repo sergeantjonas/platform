@@ -1,6 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { short, type Wanted, writeDeploy } from './lib/deploy-branch.ts';
-import { readProject } from './lib/project.ts';
+import { type Project, readProject } from './lib/project.ts';
 import { findDigest, imageName } from './lib/registry.ts';
 import { CheckFailed, WrongUse } from './lib/run.ts';
 import { waitUntilLive } from './lib/wait.ts';
@@ -14,9 +14,18 @@ export async function deploy(args: string[]): Promise<void> {
   if (args.length > 1 || (given && !/^(--release|[0-9a-f]{7,40})$/.test(given))) {
     throw new WrongUse('Give nothing, the hash of a commit, or --release.');
   }
+  await report((project) => wantedBy(given, project.commit));
+}
+
+/** The same for a commit of main, whatever is checked out. */
+export async function deployCommit(commit: string): Promise<void> {
+  await report(() => ({ form: 'checked out', commit }));
+}
+
+async function report(choose: (project: Project) => Wanted): Promise<void> {
   let title = 'Deploy stopped';
   try {
-    const message = await bringLive(given, (deployNumber) => {
+    const message = await bringLive(choose, (deployNumber) => {
       title = `Deploy ${deployNumber} failed`;
     });
     console.log(`\n✓ ${message}`);
@@ -29,7 +38,7 @@ export async function deploy(args: string[]): Promise<void> {
 }
 
 async function bringLive(
-  given: string | undefined,
+  choose: (project: Project) => Wanted,
   onWritten: (deployNumber: number) => void,
 ): Promise<string> {
   const project = readProject();
@@ -38,7 +47,7 @@ async function bringLive(
     throw new CheckFailed('this clone has no GitHub remote called origin.');
   }
 
-  const written = await writeDeploy(wantedBy(given, project.commit), {
+  const written = await writeDeploy(choose(project), {
     directory: '.',
     findDigest: (commit) => findDigest(image, commit),
     token: process.env.DEPLOY_TOKEN,

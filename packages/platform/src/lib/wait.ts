@@ -1,7 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CheckFailed } from './run.ts';
-
-const DEPLOYER = 'platform_deployer-deployer-1';
+import { deployerLog, inDeployer } from './server.ts';
 
 // The server looks for a change every minute, tries again every minute while it
 // cannot pull, and gives a new version 30 seconds for its check. After the swap
@@ -122,9 +121,9 @@ async function askVersion(url: string): Promise<Version | undefined> {
 function reason({ name }: Site, deployNumber: number): string {
   return [
     'What the server did:',
-    `  ssh vyoh 'docker logs --tail 20 ${DEPLOYER}'`,
+    `  ${deployerLog}`,
     'Why the version failed, when it got that far:',
-    `  ssh vyoh 'docker exec ${DEPLOYER} cat /state/${name}/failed-${deployNumber}.txt'`,
+    `  ${inDeployer(`cat /state/${name}/failed-${deployNumber}.txt`)}`,
   ].join('\n');
 }
 

@@ -6,7 +6,7 @@ Makes a new project for `vyoh.gg`: a page, an API route, and the checks, the ima
 pnpm create @vyoh
 ```
 
-It asks for a name, an address, one sentence about the project, and who it is for. Then it writes the project in a new folder with that name, installs it, runs `pnpm verify` and makes the first commit. Nothing leaves the machine. It needs Docker, git, and Node 22 or newer. The project then gets a Node of its own.
+It asks for a name, an address, one sentence about the project, and who it is for. Then it writes the project in a new folder with that name, installs it, runs `pnpm verify` and makes the first commit. Nothing leaves the machine: `pnpm platform launch` puts the project online, when it is time for that. It needs Docker, git, and Node 22 or newer. The project then gets a Node of its own.
 
 An answer that is given as a flag is not asked. With these three it asks nothing, and the address is `<name>.vyoh.gg`. Without a terminal they are the least it needs:
 

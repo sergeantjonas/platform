@@ -59,7 +59,12 @@ The Compose file it runs from on the server is in the private repo `infra`. The 
 | `INTERVAL_SECONDS` | the time between two looks at a repo           | 60                   |
 | `STATE_DIRECTORY`  | where it keeps what is below                   | `/state`             |
 
-To remove a project, take it off the list first. The deployer then says in its log that it leaves the project as it is, and its containers and its folder can go.
+To remove a project, take it off the list first. The deployer then says in its log that it leaves the project as it is, and its containers and its folder can go. The folder holds the deploy numbers it has had, so a new project with the same name would have its first deploys refused:
+
+```sh
+docker compose --project-name <name> down
+docker exec platform_deployer-deployer-1 rm -r /state/<name>
+```
 
 ## What it keeps
 
