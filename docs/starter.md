@@ -105,7 +105,7 @@ When the second run is stopped while it waits for the first deploy, the next one
 
 - They live in this repo, are public on npm, and always carry the same version number. The repo is one pnpm workspace, so they can use each other before a version is on npm. The deployer is in it too, because it uses the same tools.
 - They are published as JavaScript with type files, because Node refuses TypeScript inside `node_modules`.
-- The version is raised by hand in a pull request, without a changelog tool. After the merge, the pipeline uploads it to npm through trusted publishing, so no npm key is stored. The pipeline may only offer a version. The owner approves it on npm with a second factor, once for the three packages together.
+- The version is raised by hand in a pull request, without a changelog tool. After the merge, the pipeline uploads it to npm through trusted publishing, so no npm key is stored. The pipeline may only offer a version. The owner approves it with a second factor, once for the three packages together, with `pnpm stage approve` or on npm's website. npm looks at the repo and the workflow file, not at the branch. So the job runs in an environment that GitHub opens to `main` only, and npm asks for that too. The pipeline offers a version only after a merge that raised it, because it may not see which ones wait already. The README of this repo has the steps and the settings.
 - The scope belongs to the npm account `vyoh`. An organisation is not needed.
 - Vite, Vitest, Playwright, Biome and TypeScript are listed in the project itself, because the editor and the tests look for them there. `@vyoh/platform` names the versions it works with as peer dependencies.
 - The project lists Fastify itself too, as a peer dependency of `@vyoh/server`. The package adds to Fastify's types, and with a second copy of Fastify the type check of a project fails (tested with 5.12.9 beside 5.12.10).
@@ -190,7 +190,7 @@ The server is x86. On a Mac with an Apple chip, `verify` runs the same checks on
 
 A known security problem in a dependency is reported and does not block a merge.
 
-This repo has the same merge rule and the same jobs without `deploy`, for the deployer's image. A run takes about five minutes. The deployer's tests need three of them, because they watch good versions for the full minute. Making a project from the packages and checking it takes 80 seconds (2026-12-25). Both are in one job, one after the other, because the deployer's tests are sensitive to load.
+This repo has the same merge rule and the same jobs, for the deployer's image, with `release` in the place of `deploy`. That job offers the packages to npm. A run takes about five minutes. The deployer's tests need three of them, because they watch good versions for the full minute. Making a project from the packages and checking it takes 80 seconds (2026-12-25). Both are in one job, one after the other, because the deployer's tests are sensitive to load.
 
 ## The deploy
 

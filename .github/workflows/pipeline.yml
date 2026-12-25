@@ -1,7 +1,7 @@
 # Calls the repo's own scripts and decides nothing itself: what is checked is in
 # the `verify` script of each package.json, and what is uploaded in
-# deployer/scripts/. Actions are pinned by commit, with the version they had
-# beside it.
+# deployer/scripts/ and packages/create/scripts/release.ts. Actions are pinned
+# by commit, with the version they had beside it.
 name: pipeline
 
 on:
@@ -55,3 +55,26 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
       - run: pnpm --filter deployer run push
+
+  # Offers the packages to npm when the merge raised their version. A job of its
+  # own, because every step of a job can use its rights. npm knows this repo, the
+  # name of this file and the environment, so no key is stored. Its settings take
+  # a version from here only as an offer, which the owner approves there.
+  release:
+    needs: main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # GitHub gives it to main only. npm does not look at the branch, so without
+    # it a branch that changes this file could offer code that was never merged.
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # tells npm which repo, file and environment this is
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The version is compared with the commit before this one.
+          fetch-depth: 2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm --filter @vyoh/create run release
