@@ -1,0 +1,9 @@
+{
+  // Three parts with different surroundings: Node, the browser, and the tools.
+  "files": [],
+  "references": [
+    { "path": "./tsconfig.server.json" },
+    { "path": "./tsconfig.web.json" },
+    { "path": "./tsconfig.tools.json" }
+  ]
+}

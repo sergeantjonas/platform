@@ -1,0 +1,4 @@
+{
+  "extends": "@vyoh/platform/tsconfig/web",
+  "include": ["src/web", "src/contract"]
+}

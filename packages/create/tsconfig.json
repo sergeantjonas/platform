@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": false,
+    // The rules of the project file are in @vyoh/platform, and only there. They
+    // are built along from here, because installing that package would bring its
+    // tools too.
+    "rootDir": "..",
+    "outDir": "dist",
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src"]
+}
