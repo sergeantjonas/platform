@@ -1,9 +1,16 @@
 {
   "name": "@vyoh/platform",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "What every project on vyoh.gg is checked, built and deployed with.",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sergeantjonas/platform.git",
+    "directory": "packages/platform"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": {
     "platform": "./dist/cli.js"

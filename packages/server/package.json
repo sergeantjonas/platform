@@ -1,9 +1,16 @@
 {
   "name": "@vyoh/server",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "The Fastify server that every project on vyoh.gg runs on.",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sergeantjonas/platform.git",
+    "directory": "packages/server"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "exports": {
     ".": {

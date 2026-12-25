@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { CheckFailed, WrongUse } from '../../platform/src/lib/run.ts';
-import { create, needEverything } from './create.ts';
-import { isEnough, readFlags, USAGE, withoutAsking } from './flags.ts';
+import { create, gitHasEmail, needEverything } from './create.ts';
+import { isEnough, neededAnswers, readFlags, USAGE, withoutAsking } from './flags.ts';
 import { ask, Stopped } from './questions.ts';
 
 try {
@@ -12,11 +12,12 @@ try {
     process.exit(0);
   }
   const repo = packages === undefined ? undefined : resolve(packages);
-  const asks = process.stdin.isTTY && process.stdout.isTTY && !isEnough(given);
-  const answers = asks ? undefined : withoutAsking(given);
+  const needed = neededAnswers(gitHasEmail());
+  const asks = process.stdin.isTTY && process.stdout.isTTY && !isEnough(given, needed);
+  const answers = asks ? undefined : withoutAsking(given, needed);
   // Before the questions, so nobody answers them for nothing.
   needEverything(repo);
-  create(answers ?? (await ask(given, process.stdin, process.stdout)), repo);
+  create(answers ?? (await ask(given, needed, process.stdin, process.stdout)), repo);
 } catch (error) {
   if (error instanceof Stopped) {
     console.error('\nStopped. Nothing was written.');

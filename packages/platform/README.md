@@ -1,6 +1,6 @@
 # @vyoh/platform
 
-What every project on `vyoh.gg` is checked, built and deployed with. It goes in a project's `devDependencies`, so nothing of it reaches the image. The reasons are in [`docs/starter.md`](https://github.com/sergeantjonas/platform/blob/main/docs/starter.md).
+What every project on `vyoh.gg` is checked, built and deployed with. It goes in a project's `devDependencies`, so nothing of it reaches the image. The reasons are in [`docs/starter.md`](https://github.com/sergeantjonas/platform/blob/main/docs/starter.md). It is made for my own projects: there is no license to use it, and no support.
 
 ## The project file
 

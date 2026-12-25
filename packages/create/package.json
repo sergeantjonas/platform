@@ -1,9 +1,16 @@
 {
   "name": "@vyoh/create",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Makes a new project for vyoh.gg.",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sergeantjonas/platform.git",
+    "directory": "packages/create"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "bin": "./dist/create/src/cli.js",
   "exports": {

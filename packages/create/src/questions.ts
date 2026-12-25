@@ -4,9 +4,13 @@ import { type Answers, mistakesInAnswer, usualAddress } from './answers.ts';
 /** Whoever was asked ended it, with Ctrl-C or Ctrl-D. */
 export class Stopped extends Error {}
 
-/** Asks for each answer that is not given, and asks again until it is right. */
+/**
+ * Asks for each answer that is not given, and asks again until it is right. The
+ * mail address is only asked when it is needed.
+ */
 export async function ask(
   given: Partial<Answers>,
+  needed: (keyof Answers)[],
   input: NodeJS.ReadableStream,
   output: NodeJS.WritableStream,
 ): Promise<Answers> {
@@ -39,7 +43,12 @@ export async function ask(
     const address = await answerTo('address', 'Where will it be online?', usualAddress(name));
     const description = await answerTo('description', 'What is it, in one sentence?');
     const audience = await answerTo('audience', 'Who is it for, "users" or "me"?');
-    return { name, address, description, audience } as Answers;
+    const answers = { ...given, name, address, description, audience } as Answers;
+    if (needed.includes('email')) {
+      const why = 'git has no mail address for a new project.';
+      answers.email = await answerTo('email', `${why} Which one goes in its commits?`);
+    }
+    return answers;
   } finally {
     terminal.close();
   }

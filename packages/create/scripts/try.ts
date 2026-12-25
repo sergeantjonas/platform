@@ -25,12 +25,15 @@ const env = {
     .filter((path) => !path.startsWith(REPO + sep))
     .join(delimiter),
   // A build machine has no name for git, and nobody's own settings should count.
+  // Without a mail address, as where git picks one by the remote.
   GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_AUTHOR_NAME: 'try',
-  GIT_AUTHOR_EMAIL: 'try@example.com',
-  GIT_COMMITTER_NAME: 'try',
-  GIT_COMMITTER_EMAIL: 'try@example.com',
+  GIT_CONFIG_COUNT: '2',
+  GIT_CONFIG_KEY_0: 'user.useConfigOnly',
+  GIT_CONFIG_VALUE_0: 'true',
+  GIT_CONFIG_KEY_1: 'user.name',
+  GIT_CONFIG_VALUE_1: 'try',
 };
+const EMAIL = 'try@example.com';
 
 function run(command: string, args: string[], cwd: string): void {
   const { status } = spawnSync(command, args, { cwd, env, stdio: 'inherit' });
@@ -51,7 +54,16 @@ try {
   // one line of code.
   const description =
     'Keeps "notes" & <lists> for {me}, costs $& nothing, and says so in a sentence that has to be broken in two.';
-  const answers = ['--name', NAME, '--description', description, '--audience', 'me'];
+  const answers = [
+    '--name',
+    NAME,
+    '--description',
+    description,
+    '--audience',
+    'me',
+    '--email',
+    EMAIL,
+  ];
   run('pnpm', ['dlx', `file:${join(folder, packed)}`, ...answers, '--packages', REPO], folder);
 
   // npm can leave a file out, and the checks of a project do not need them all.
@@ -67,6 +79,7 @@ try {
   assert.equal(git(project, 'status', '--porcelain'), '', 'Something is not in the first commit.');
   assert.equal(git(project, 'rev-list', '--count', 'main'), '1', 'There is not one commit.');
   assert.equal(git(project, 'remote'), '', 'The project has a remote.');
+  assert.equal(git(project, 'log', '--format=%ae %ce'), `${EMAIL} ${EMAIL}`);
 } catch (error) {
   console.error(`\n✗ No good project came out: ${(error as Error).message}`);
   process.exitCode = 1;

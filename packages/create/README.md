@@ -1,14 +1,14 @@
 # @vyoh/create
 
-Makes a new project for `vyoh.gg`: a page, an API route, and the checks, the image and the pipeline that every project has. The reasons are in [`docs/starter.md`](https://github.com/sergeantjonas/platform/blob/main/docs/starter.md).
+Makes a new project for `vyoh.gg`: a page, an API route, and the checks, the image and the pipeline that every project has. The reasons are in [`docs/starter.md`](https://github.com/sergeantjonas/platform/blob/main/docs/starter.md). It is made for my own projects: there is no license to use it, and no support.
 
 ```sh
 pnpm create @vyoh
 ```
 
-It asks for a name, an address, one sentence about the project, and who it is for. Then it writes the project in a new folder with that name, installs it, runs `pnpm verify` and makes the first commit. Nothing leaves the machine: `pnpm platform launch` puts the project online, when it is time for that. It needs Docker, git, and Node 22 or newer. The project then gets a Node of its own.
+It asks for a name, an address, one sentence about the project, and who it is for. When git has no mail address for a new project, for example because it picks one by the remote, it asks for that too, and keeps it in that project's own git settings. Then it writes the project in a new folder with that name, installs it, runs `pnpm verify` and makes the first commit. Nothing leaves the machine: `pnpm platform launch` puts the project online, when it is time for that. It needs Docker, git, and Node 22 or newer. The project then gets a Node of its own.
 
-An answer that is given as a flag is not asked. With these three it asks nothing, and the address is `<name>.vyoh.gg`. Without a terminal they are the least it needs:
+An answer that is given as a flag is not asked. With these three it asks nothing, and the address is `<name>.vyoh.gg`. Without a terminal they are the least it needs. When git has no mail address, `--email` belongs beside them in both cases:
 
 ```sh
 pnpm create @vyoh --name reading-list --description "Keeps track of my books." --audience me
@@ -20,13 +20,22 @@ pnpm create @vyoh --name reading-list --description "Keeps track of my books." -
 | `--address`     | where it will be online; `<name>.vyoh.gg` when left out |
 | `--description` | one sentence about the project                          |
 | `--audience`    | `users`, or `me` for a personal tool                    |
+| `--email`       | for its commits; only needed when git has none          |
 | `--packages`    | a checkout of this repo, see below                      |
 
 The rules for the name, the address and the audience are those of the project file, in `@vyoh/platform`.
 
-## Before the packages are on npm
+The project gets `@vyoh/platform` and `@vyoh/server` from npm, in the version of this package.
 
-`--packages` packs `@vyoh/platform` and `@vyoh/server` from a checkout of this repo and puts both files in the project, which commits them:
+pnpm waits a day before it installs a new version. A project skips that wait for these packages. On a machine that runs `pnpm create @vyoh` right after a release, pnpm's own settings have to do the same:
+
+```sh
+pnpm config set --location=global --json minimumReleaseAgeExclude '["@vyoh/*"]'
+```
+
+## With packages that are not on npm
+
+To try a change in the packages, `--packages` packs both from a checkout of this repo and puts the files in the project, which commits them:
 
 ```sh
 pnpm --dir ~/dev/platform/packages/create run build
