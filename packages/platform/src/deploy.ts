@@ -1,0 +1,77 @@
+import { appendFileSync } from 'node:fs';
+import { short, type Wanted, writeDeploy } from './lib/deploy-branch.ts';
+import { readProject } from './lib/project.ts';
+import { findDigest, imageName } from './lib/registry.ts';
+import { CheckFailed, WrongUse } from './lib/run.ts';
+import { waitUntilLive } from './lib/wait.ts';
+
+/**
+ * Brings a commit live. It writes the commit and its image to the `deploy`
+ * branch, which the server follows, and waits until the site runs it.
+ */
+export async function deploy(args: string[]): Promise<void> {
+  const [given] = args;
+  if (args.length > 1 || (given && !/^(--release|[0-9a-f]{7,40})$/.test(given))) {
+    throw new WrongUse('Give nothing, the hash of a commit, or --release.');
+  }
+  let title = 'Deploy stopped';
+  try {
+    const message = await bringLive(given, (deployNumber) => {
+      title = `Deploy ${deployNumber} failed`;
+    });
+    console.log(`\n✓ ${message}`);
+    showOnRun(`✓ ${message}`);
+  } catch (error) {
+    if (!(error instanceof CheckFailed)) throw error;
+    showOnRun(`✗ ${title}: ${error.message}`);
+    throw new CheckFailed(`${title}: ${error.message}`);
+  }
+}
+
+async function bringLive(
+  given: string | undefined,
+  onWritten: (deployNumber: number) => void,
+): Promise<string> {
+  const project = readProject();
+  const image = imageName(project.repo, project.name);
+  if (image === undefined) {
+    throw new CheckFailed('this clone has no GitHub remote called origin.');
+  }
+
+  const written = await writeDeploy(wantedBy(given, project.commit), {
+    directory: '.',
+    findDigest: (commit) => findDigest(image, commit),
+    token: process.env.DEPLOY_TOKEN,
+  });
+  const { deployNumber, commit, hold } = written;
+  onWritten(deployNumber);
+  console.log(`Deploy ${deployNumber} is written: commit ${short(commit)}, ${written.digest}.`);
+  if (hold) {
+    console.log('Merges are on hold from now on, until `pnpm platform deploy --release`.');
+  }
+
+  const url = `https://${project.address}`;
+  console.log(`Waiting for ${url}. The server looks for a new deploy every minute.`);
+  console.log('Stopping this command does not stop the deploy.');
+  const live = await waitUntilLive({ name: project.name, url }, written);
+  return live === deployNumber
+    ? `Deploy ${deployNumber} is live at ${url}, with commit ${short(commit)}.`
+    : `Deploy ${deployNumber} was live at ${url}, and deploy ${live} has already followed it.`;
+}
+
+function wantedBy(given: string | undefined, checkedOut: string): Wanted {
+  if (given === '--release') return { form: 'release' };
+  if (given !== undefined) return { form: 'go back', commit: given };
+  if (!/^[0-9a-f]{40}$/.test(checkedOut)) {
+    throw new CheckFailed(
+      'files differ from the last commit, and only a merged commit can be deployed. Commit or undo the changes.',
+    );
+  }
+  return { form: 'checked out', commit: checkedOut };
+}
+
+/** On GitHub, how it ended is also on the page of the run. */
+function showOnRun(message: string): void {
+  const page = process.env.GITHUB_STEP_SUMMARY;
+  if (page) appendFileSync(page, `\`\`\`text\n${message}\n\`\`\`\n`);
+}

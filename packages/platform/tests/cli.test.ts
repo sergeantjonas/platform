@@ -1,0 +1,51 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, expect, test } from 'vitest';
+
+const CLI = join(import.meta.dirname, '../dist/cli.js');
+const project = mkdtempSync(join(tmpdir(), 'cli-'));
+afterAll(() => rmSync(project, { recursive: true }));
+
+function platform(...args: string[]) {
+  const { status, stderr } = spawnSync(process.execPath, [CLI, ...args], {
+    cwd: project,
+    encoding: 'utf8',
+  });
+  return { status, stderr };
+}
+
+test('a command it does not know ends with the ones there are', () => {
+  for (const args of [[], ['lauch'], ['toString']]) {
+    expect(platform(...args)).toEqual({
+      status: 2,
+      stderr: expect.stringContaining('pnpm platform deploy --release'),
+    });
+  }
+  expect(platform('verify', 'pages')).toEqual({
+    status: 2,
+    stderr: expect.stringContaining('No check is called pages. There are: format, types,'),
+  });
+});
+
+test.each([
+  [['push', 'now'], 'push takes nothing'],
+  [['deploy', 'main'], 'Give nothing, the hash of a commit, or --release.'],
+  [['compress'], 'Give the folder to compress'],
+])('platform %j is refused', (args, reason) => {
+  expect(platform(...args)).toEqual({ status: 2, stderr: expect.stringContaining(reason) });
+});
+
+test('verify fails on a wrong project file before it checks anything', () => {
+  expect(platform('verify')).toEqual({
+    status: 1,
+    stderr: '\n✗ platform.jsonc is missing. Run this in the root of a project.\n',
+  });
+
+  writeFileSync(join(project, 'platform.jsonc'), '{ "name": "hello", "audience": "users" }');
+  expect(platform('verify')).toEqual({
+    status: 1,
+    stderr: expect.stringContaining('"address" is missing. It has to be a host name'),
+  });
+});

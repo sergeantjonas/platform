@@ -1,0 +1,272 @@
+// The `deploy` branch has one commit per deploy, and each holds only
+// `deploy.json`. The deployer on the server follows that file. It is written
+// with git's own building blocks, so the checked-out files are never touched.
+
+import { spawnSync } from 'node:child_process';
+import { CheckFailed } from './run.ts';
+
+const MAIN = 'refs/remotes/origin/main';
+const DEPLOY = 'refs/remotes/origin/deploy';
+const FILE = 'deploy.json';
+const FORMAT = 1;
+const ATTEMPTS = 5;
+
+export type Deploy = {
+  format: typeof FORMAT;
+  commit: string;
+  digest: string;
+  /** Rises with every write, also for a commit that was live before. */
+  deployNumber: number;
+  /** Set by going back by hand. Merges do not go live until it is released. */
+  hold: { since: string } | null;
+};
+
+export type Wanted =
+  | { form: 'checked out'; commit: string }
+  | { form: 'go back'; commit: string }
+  | { form: 'release' };
+
+type Options = {
+  /** The clone to work in. */
+  directory: string;
+  /** Gives the digest of a commit's image, or `undefined` when it has none. */
+  findDigest: (commit: string) => Promise<string | undefined>;
+  /** Signs in to GitHub. Without it, git uses what the machine is set up with. */
+  token?: string | undefined;
+};
+
+/** What the branch can hold: a newer version of this command may write another format. */
+type Found = Omit<Deploy, 'format'> & { format: number };
+
+type Git = (
+  args: string[],
+  input?: string,
+  encoding?: BufferEncoding,
+) => { ok: boolean; out: string; errors: string };
+
+/** Writes the next deploy to the `deploy` branch on GitHub, and returns it. */
+export async function writeDeploy(wanted: Wanted, options: Options): Promise<Deploy> {
+  const git = gitIn(options.directory, options.token);
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
+    fetchBranches(git);
+    const tip = hashOf(git, DEPLOY);
+    const last = tip === undefined ? undefined : lastDeploy(git, tip);
+    const { commit, hold } = choose(git, wanted, last);
+    const digest = await options.findDigest(commit);
+    if (digest === undefined) {
+      throw new CheckFailed(
+        `commit ${short(commit)} has no image. The pipeline uploads one after each merge, so look at the run of that commit on GitHub, and try again when it is there.`,
+      );
+    }
+    const deployNumber = (last?.deployNumber ?? 0) + 1;
+    const next: Deploy = { format: FORMAT, commit, digest, deployNumber, hold };
+    const written = commitDeploy(git, next, tip, last?.hold ?? null);
+
+    // Never forced: git refuses it when another deploy came in between.
+    const pushed = git(['push', '--quiet', 'origin', `${written}:refs/heads/deploy`]);
+    if (pushed.ok) return next;
+    // The connection can also break after GitHub took the push.
+    try {
+      fetchBranches(git);
+    } catch (error) {
+      throw new CheckFailed(
+        `git could not push to the deploy branch, and could not ask whether the push arrived after all. Look at that branch before you try again.\n${pushed.errors}\n${(error as Error).message}`,
+      );
+    }
+    const now = hashOf(git, DEPLOY);
+    if (now !== undefined && isAncestor(git, written, now)) return next;
+    if (now === tip) {
+      throw new CheckFailed(`git could not push to the deploy branch.\n${pushed.errors}`);
+    }
+    console.log('Another deploy was written at the same moment. Reading the file again.');
+  }
+  throw new CheckFailed(`another deploy came in between ${ATTEMPTS} times in a row. Try again.`);
+}
+
+/** Decides which commit goes live, and refuses what must not. */
+function choose(
+  git: Git,
+  wanted: Wanted,
+  last: Deploy | undefined,
+): { commit: string; hold: Deploy['hold'] } {
+  const newest = must(git, ['rev-parse', MAIN]);
+  if (wanted.form === 'release') return { commit: newest, hold: null };
+
+  const commit = wanted.form === 'go back' ? fullHash(git, wanted.commit) : wanted.commit;
+  if (!isAncestor(git, commit, newest)) {
+    throw new CheckFailed(
+      `commit ${short(commit)} is not on main. Only a merged commit can be deployed.`,
+    );
+  }
+  if (wanted.form === 'go back') {
+    return { commit, hold: last?.hold ?? { since: new Date().toISOString() } };
+  }
+
+  if (last?.hold) {
+    const since = `${new Date(last.hold.since).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+    throw new CheckFailed(
+      `deploys are on hold since ${since}, when someone went back by hand. Deploy ${last.deployNumber} keeps commit ${short(last.commit)} live. To release the hold and bring the newest commit of main live, run \`pnpm platform deploy --release\`.`,
+    );
+  }
+  if (last && !isAncestor(git, last.commit, commit)) {
+    throw new CheckFailed(
+      `commit ${short(commit)} is not newer than ${short(last.commit)}, the commit of deploy ${last.deployNumber}. Repeating an old run never puts an old version back. To go back on purpose, run \`pnpm platform deploy ${short(commit)}\`.`,
+    );
+  }
+  return { commit, hold: null };
+}
+
+function fetchBranches(git: Git): void {
+  // GitHub's checkout has one commit, and which of two is older then has no answer.
+  const shallow = must(git, ['rev-parse', '--is-shallow-repository']) === 'true';
+  must(git, [
+    ...['fetch', '--quiet', '--no-tags', '--prune', ...(shallow ? ['--unshallow'] : []), 'origin'],
+    `+refs/heads/main:${MAIN}`,
+    // With the star it is no error that the branch does not exist yet.
+    `+refs/heads/deploy*:${DEPLOY}*`,
+  ]);
+}
+
+function commitDeploy(
+  git: Git,
+  next: Deploy,
+  parent: string | undefined,
+  holdBefore: Deploy['hold'],
+): string {
+  const blob = must(git, ['hash-object', '-w', '--stdin'], `${JSON.stringify(next, null, 2)}\n`);
+  const tree = must(git, ['mktree'], `100644 blob ${blob}\t${FILE}\n`);
+  const about = next.hold ? ', on hold' : holdBefore ? ', hold released' : '';
+  const message = `chore: deploy ${next.deployNumber}, commit ${short(next.commit)}${about}`;
+  const onTop = parent === undefined ? [] : ['-p', parent];
+  return must(git, ['commit-tree', tree, ...onTop, '-m', message]);
+}
+
+/**
+ * The deploy that counts is the one with the highest number, and of two with the
+ * same number the first, because the server passes over a number it has had.
+ * Someone can also commit to the branch by hand, and what the server would refuse
+ * is passed over here too.
+ */
+function lastDeploy(git: Git, tip: string): Deploy | undefined {
+  const files = everyFile(git, tip).map(parseDeploy);
+  let last: Found | undefined;
+  for (const file of files) {
+    if (file && file.deployNumber >= (last?.deployNumber ?? 0)) last = file;
+  }
+  if (last !== undefined && !isKnown(last)) {
+    throw new CheckFailed(
+      `deploy ${last.deployNumber} on the deploy branch is in format ${last.format}, and this command knows format ${FORMAT}. Use the newest version of this command.`,
+    );
+  }
+  if (last !== files[0]) {
+    console.log(
+      `The newest commit on the deploy branch is passed over: it holds no usable deploy, or a number that was used before. Going on from deploy ${last?.deployNumber}.`,
+    );
+  }
+  return last;
+}
+
+/** The file as it was in every commit, the newest first, and empty where it was missing. */
+function everyFile(git: Git, tip: string): string[] {
+  const commits = must(git, ['rev-list', tip]).split('\n');
+  const names = commits.map((commit) => `${commit}:${FILE}\n`).join('');
+  // With one character per byte, the sizes that git gives fit the text.
+  const answer = must(git, ['cat-file', '--batch'], names, 'latin1');
+  let at = 0;
+  return commits.map(() => {
+    const start = answer.indexOf('\n', at) + 1;
+    const size = /^\w+ \w+ (\d+)$/.exec(answer.slice(at, start - 1))?.[1];
+    at = start + (size === undefined ? 0 : Number(size) + 1);
+    return size === undefined ? '' : answer.slice(start, at - 1);
+  });
+}
+
+/** Gives nothing for a file that the server would refuse. */
+function parseDeploy(text: string): Found | undefined {
+  let file: Partial<Record<keyof Deploy, unknown>> | null;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+  const { format, commit, digest, deployNumber, hold } = file ?? {};
+  if (!Number.isSafeInteger(deployNumber) || Number(deployNumber) < 1) return undefined;
+  // The rest of a newer format is unknown, but its number still counts.
+  const newer = Number.isSafeInteger(format) && Number(format) > FORMAT;
+  const usable =
+    format === FORMAT &&
+    typeof commit === 'string' &&
+    /^[0-9a-f]{40}$/.test(commit) &&
+    // As text, because the server puts it in the image's name.
+    /^sha256:[0-9a-f]{64}$/.test(String(digest)) &&
+    (hold === null || !Number.isNaN(Date.parse((hold as Deploy['hold'])?.since ?? '')));
+  return newer || usable ? (file as Found) : undefined;
+}
+
+const isKnown = (file: Found): file is Deploy => file.format === FORMAT;
+
+function fullHash(git: Git, given: string): string {
+  const { out } = git([
+    'rev-parse',
+    '--verify',
+    '--quiet',
+    '--end-of-options',
+    `${given}^{commit}`,
+  ]);
+  // A branch can be called like the start of a hash, and git would take that.
+  if (!out.startsWith(given)) {
+    throw new CheckFailed(`there is no commit ${given}, or more than one starts like that.`);
+  }
+  return out;
+}
+
+function hashOf(git: Git, ref: string): string | undefined {
+  return git(['rev-parse', '--verify', '--quiet', ref]).out || undefined;
+}
+
+/** Also true for a commit and itself. A commit that this clone does not know is no ancestor. */
+function isAncestor(git: Git, older: string, newer: string): boolean {
+  return git(['merge-base', '--is-ancestor', older, newer]).ok;
+}
+
+function must(git: Git, args: string[], input?: string, encoding?: BufferEncoding): string {
+  const { ok, out, errors } = git(args, input, encoding);
+  if (!ok) throw new CheckFailed(`git ${args[0]} failed.\n${errors}`);
+  return out;
+}
+
+function gitIn(directory: string, token: string | undefined): Git {
+  const env = { ...process.env, ...(token ? asPipeline(token) : {}) };
+  return (args, input = '', encoding = 'utf8') => {
+    const result = spawnSync('git', args, {
+      cwd: directory,
+      env,
+      input,
+      encoding,
+      // Without this, git is cut off after 1 MB, and the history of deploys grows.
+      maxBuffer: Number.POSITIVE_INFINITY,
+    });
+    if (result.error) throw new CheckFailed(`Could not start git: ${result.error.message}`);
+    // Sizes in bytes only fit an answer that is whole.
+    const out = encoding === 'latin1' ? result.stdout : result.stdout.trim();
+    return { ok: result.status === 0, out, errors: result.stderr.trim() };
+  };
+}
+
+/** The token goes to git through its environment, so it is in no file and no command line. */
+function asPipeline(token: string): NodeJS.ProcessEnv {
+  const name = 'github-actions[bot]';
+  const email = '41898282+github-actions[bot]@users.noreply.github.com';
+  const login = Buffer.from(`x-access-token:${token}`).toString('base64');
+  return {
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
+    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${login}`,
+    GIT_AUTHOR_NAME: name,
+    GIT_AUTHOR_EMAIL: email,
+    GIT_COMMITTER_NAME: name,
+    GIT_COMMITTER_EMAIL: email,
+  };
+}
+
+export const short = (commit: string) => commit.slice(0, 7);

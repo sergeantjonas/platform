@@ -1,6 +1,7 @@
 import { get } from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { checkNameOf, HEALTHY_WITHIN_SECONDS } from './compose.ts';
+import { HEALTHY_WITHIN_SECONDS } from '../../packages/platform/src/lib/service.ts';
+import { checkNameOf } from './compose.ts';
 import type { Project, Version } from './deploy.ts';
 import { type Container, containersOf } from './docker.ts';
 

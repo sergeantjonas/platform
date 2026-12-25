@@ -10,11 +10,12 @@ script(() => {
   const before = read('docker', ['image', 'inspect', '--format', '{{.Id}}', image.tag]);
   run('docker', [
     'build',
+    ...['--file', 'Dockerfile'],
     ...['--build-arg', `NODE_VERSION=${image.nodeVersion}`],
     ...['--build-arg', `COMMIT=${image.commit}`],
     ...['--build-arg', `REPO=${image.repo}`],
     ...['--tag', image.tag],
-    '.',
+    '..',
   ]);
   const format = '{{.Id}} {{.Size}} {{.Os}}/{{.Architecture}}';
   const built = read('docker', ['image', 'inspect', '--format', format, image.tag]) ?? '';

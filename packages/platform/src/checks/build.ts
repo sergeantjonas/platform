@@ -1,0 +1,80 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { builtNow, readProject } from '../lib/project.ts';
+import { CheckFailed, kB, MB, needDocker, read, run } from '../lib/run.ts';
+import { uploadName } from '../lib/upload.ts';
+
+// From dist/checks. Docker finds the list of files it may read beside it, as
+// Dockerfile.dockerignore.
+const DOCKERFILE = join(import.meta.dirname, '../../Dockerfile');
+
+export function build(): void {
+  needDocker();
+  const project = readProject();
+  const before = read('docker', ['image', 'inspect', '--format', '{{.Id}}', project.image]);
+
+  run('docker', [
+    'build',
+    ...['--file', DOCKERFILE],
+    ...['--build-arg', `NODE_VERSION=${project.nodeVersion}`],
+    ...['--build-arg', `COMMIT=${project.commit}`],
+    ...['--build-arg', `REPO=${project.repo}`],
+    ...['--tag', project.image],
+    '.',
+  ]);
+
+  const [id, size, platform] = (
+    read('docker', [
+      'image',
+      'inspect',
+      '--format',
+      '{{.Id}} {{.Size}} {{.Os}}/{{.Architecture}}',
+      project.image,
+    ]) ?? ''
+  ).split(' ');
+  if (!id) throw new CheckFailed(`The build left no image called ${project.image}.`);
+  builtNow.add(project.image);
+  // The same tag is built again while files change, which would pile up images.
+  if (before !== undefined && before !== id) read('docker', ['image', 'rm', before]);
+
+  console.log(`\nImage ${project.image}, ${MB(Number(size))}, for ${platform}`);
+  if (project.repo === '') {
+    console.log(
+      'It names no repo: this clone has no GitHub remote. It cannot be uploaded like this.',
+    );
+  }
+  printPageSize(project.image);
+  // A pull request never uploads. Asking here shows a fault before the merge.
+  if (process.env.CI) console.log(`Can be uploaded to ${uploadName(project)}`);
+}
+
+/** Prints what a first visit downloads, measured on the files inside the image. */
+function printPageSize(image: string): void {
+  const container = read('docker', ['create', image], 'show');
+  if (container === undefined) throw new CheckFailed(`Could not read the page out of ${image}.`);
+  const folder = mkdtempSync(join(tmpdir(), 'page-'));
+  try {
+    run('docker', ['cp', '--quiet', `${container}:/app/dist/web`, folder]);
+    const web = join(folder, 'web');
+    const html = readFileSync(join(web, 'index.html'), 'utf8');
+    const files = ['index.html'];
+    for (const [, address] of html.matchAll(/(?:src|href)="\/([^"]+)"/g)) {
+      if (address && existsSync(join(web, address)) && !files.includes(address)) {
+        files.push(address);
+      }
+    }
+    const sizes = files.map((file) => {
+      const path = join(web, file);
+      const raw = statSync(path).size;
+      return { file, raw, sent: existsSync(`${path}.br`) ? statSync(`${path}.br`).size : raw };
+    });
+    const total = sizes.reduce((sum, size) => sum + size.sent, 0);
+    const raw = sizes.reduce((sum, size) => sum + size.raw, 0);
+    console.log(`Page, first visit: ${kB(total)} compressed, ${kB(raw)} unpacked`);
+    for (const size of sizes) console.log(`  ${kB(size.sent).padStart(9)}  ${size.file}`);
+  } finally {
+    read('docker', ['rm', container]);
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
