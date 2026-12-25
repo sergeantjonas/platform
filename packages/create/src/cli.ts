@@ -1,13 +1,27 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
 import { CheckFailed, WrongUse } from '../../platform/src/lib/run.ts';
-import { create } from './create.ts';
-import { readFlags } from './flags.ts';
+import { create, needEverything } from './create.ts';
+import { isEnough, readFlags, USAGE, withoutAsking } from './flags.ts';
+import { ask, Stopped } from './questions.ts';
 
 try {
-  const { answers, packages } = readFlags(process.argv.slice(2));
-  create(answers, packages === undefined ? undefined : resolve(packages));
+  const { given, packages, help } = readFlags(process.argv.slice(2));
+  if (help) {
+    console.log(USAGE);
+    process.exit(0);
+  }
+  const repo = packages === undefined ? undefined : resolve(packages);
+  const asks = process.stdin.isTTY && process.stdout.isTTY && !isEnough(given);
+  const answers = asks ? undefined : withoutAsking(given);
+  // Before the questions, so nobody answers them for nothing.
+  needEverything(repo);
+  create(answers ?? (await ask(given, process.stdin, process.stdout)), repo);
 } catch (error) {
+  if (error instanceof Stopped) {
+    console.error('\nStopped. Nothing was written.');
+    process.exit(130);
+  }
   if (error instanceof WrongUse) {
     console.error(error.message);
     process.exit(2);

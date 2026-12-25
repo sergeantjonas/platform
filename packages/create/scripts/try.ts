@@ -59,7 +59,7 @@ try {
   const wanted = template
     .split('\n')
     .filter((file) => !LEFT_BEHIND.test(file))
-    .map((file) => file.replace(/(^|\/)_/, '$1'));
+    .map((file) => file.replace(/(^|\/)_([^/]*)$/, '$1$2'));
   wanted.push('contract.json', 'pnpm-lock.yaml', 'vyoh-platform-….tgz', 'vyoh-server-….tgz');
   const project = join(folder, NAME);
   const committed = git(project, 'ls-files').replace(/-[0-9a-f]{10}\.tgz$/gm, '-….tgz');

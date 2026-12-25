@@ -2,8 +2,19 @@ import { existsSync, mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { readProject } from '../../platform/src/lib/project.ts';
 import { CheckFailed, needDocker, read, run } from '../../platform/src/lib/run.ts';
+import type { Answers } from './answers.ts';
 import { copyPackages, needPackages } from './packages.ts';
-import { type Answers, publishedPackages, writeTemplate } from './template.ts';
+import { publishedPackages, writeTemplate } from './template.ts';
+
+/** Fails on what would otherwise show only when the project is half made. */
+export function needEverything(repo: string | undefined): void {
+  if (repo === undefined) publishedPackages();
+  else needPackages(repo);
+  needDocker();
+  if (read('git', ['var', 'GIT_COMMITTER_IDENT'], 'show') === undefined) {
+    throw new CheckFailed('git does not know who you are, so it cannot make the first commit.');
+  }
+}
 
 /**
  * Makes a project in a new folder with its name: the files, the libraries, a run
@@ -11,15 +22,7 @@ import { type Answers, publishedPackages, writeTemplate } from './template.ts';
  */
 export function create(answers: Answers, repo: string | undefined): void {
   const folder = resolve(answers.name);
-  // Everything that can be known before there is a half-made project.
   if (existsSync(folder)) throw new CheckFailed(`${folder} is already there.`);
-  if (repo === undefined) publishedPackages();
-  else needPackages(repo);
-  needDocker();
-  if (read('git', ['var', 'GIT_COMMITTER_IDENT'], 'show') === undefined) {
-    throw new CheckFailed('git does not know who you are, so it cannot make the first commit.');
-  }
-
   mkdirSync(folder);
   try {
     const packages = repo === undefined ? publishedPackages() : copyPackages(repo, folder);
@@ -37,7 +40,9 @@ export function create(answers: Answers, repo: string | undefined): void {
       `${error.message}\nThe project is in ${folder}, without a commit. Remove the folder to start again, or correct it there: what is left is \`pnpm verify\` and the first commit.`,
     );
   }
-  console.log(`\n✓ ${answers.name} is in ${folder}, with its first commit. Nothing is online yet.`);
+  console.log(
+    `\n✓ ${answers.name} is in ${folder}, with its first commit. Nothing is online yet.\nStart it there with \`pnpm dev\`.`,
+  );
 }
 
 /** From the files of a project to its first commit, in the current folder. */
