@@ -1,0 +1,46 @@
+import { createInterface } from 'node:readline';
+import { type Answers, mistakesInAnswer, usualAddress } from './answers.ts';
+
+/** Whoever was asked ended it, with Ctrl-C or Ctrl-D. */
+export class Stopped extends Error {}
+
+/** Asks for each answer that is not given, and asks again until it is right. */
+export async function ask(
+  given: Partial<Answers>,
+  input: NodeJS.ReadableStream,
+  output: NodeJS.WritableStream,
+): Promise<Answers> {
+  const terminal = createInterface({ input, output });
+  let ended = false;
+  terminal.once('close', () => {
+    ended = true;
+  });
+  // Keeps every line until it is asked for. `terminal.question` drops the rest
+  // of a text that is pasted in one go.
+  const lines = terminal[Symbol.asyncIterator]();
+
+  const answerTo = async (question: keyof Answers, text: string, usual = ''): Promise<string> => {
+    const known = given[question];
+    if (known !== undefined) return known;
+    for (;;) {
+      terminal.setPrompt(usual ? `${text} (${usual}) ` : `${text} `);
+      if (!ended) terminal.prompt();
+      const line = await lines.next();
+      if (line.done) throw new Stopped();
+      const answer = line.value.trim() || usual;
+      const mistakes = mistakesInAnswer(question, answer);
+      if (mistakes.length === 0) return answer;
+      output.write(`${mistakes.join('\n')}\n`);
+    }
+  };
+
+  try {
+    const name = await answerTo('name', 'What is it called?');
+    const address = await answerTo('address', 'Where will it be online?', usualAddress(name));
+    const description = await answerTo('description', 'What is it, in one sentence?');
+    const audience = await answerTo('audience', 'Who is it for, "users" or "me"?');
+    return { name, address, description, audience } as Answers;
+  } finally {
+    terminal.close();
+  }
+}

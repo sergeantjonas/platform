@@ -1,4 +1,4 @@
-import type { Answers } from '../src/template.ts';
+import type { Answers } from '../src/answers.ts';
 
 export const answers: Answers = {
   name: 'reading-list',

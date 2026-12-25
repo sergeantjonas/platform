@@ -2,13 +2,8 @@ import { isUtf8 } from 'node:buffer';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, extname, join, relative } from 'node:path';
-import type { ProjectFile } from '../../platform/src/lib/project-file.ts';
 import { CheckFailed } from '../../platform/src/lib/run.ts';
-
-export type Answers = Pick<ProjectFile, 'name' | 'address' | 'audience'> & {
-  /** One sentence about the project. */
-  description: string;
-};
+import type { Answers } from './answers.ts';
 
 /** Where a project gets the two packages from, as its package.json says it. */
 export type Packages = Record<'@vyoh/platform' | '@vyoh/server', string>;

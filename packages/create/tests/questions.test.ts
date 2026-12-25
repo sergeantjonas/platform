@@ -1,0 +1,72 @@
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { afterEach, expect, test } from 'vitest';
+import type { Answers } from '../src/answers.ts';
+import { ask, Stopped } from '../src/questions.ts';
+import { answers } from './answers.ts';
+
+const start = process.cwd();
+afterEach(() => process.chdir(start));
+
+/** Types one line at each question, and ends the input when there are none left. */
+async function talk(given: Partial<Answers>, ...lines: string[]) {
+  const input = new PassThrough();
+  const output = new PassThrough().setEncoding('utf8');
+  let said = '';
+  output.on('data', (text: string) => {
+    said += text;
+    if (!/[?)] $/.test(text)) return;
+    const line = lines.shift();
+    if (line === undefined) input.end();
+    else input.write(`${line}\n`);
+  });
+  const result = await ask(given, input, output).catch((error: unknown) => error);
+  return { result, said };
+}
+
+test('it asks for everything, and proposes the usual address', async () => {
+  const { result, said } = await talk({}, answers.name, '', answers.description, 'me');
+  expect(result).toEqual({ ...answers, address: 'reading-list.vyoh.gg' });
+  expect(said).toContain('online? (reading-list.vyoh.gg)');
+});
+
+test('it does not ask for what is given', async () => {
+  const { name, audience, ...rest } = answers;
+  const { result, said } = await talk({ name, audience }, rest.address, rest.description);
+  expect(result).toEqual(answers);
+  expect(said).not.toMatch(/called|for,/);
+});
+
+test('it says what is wrong with an answer, and asks again', async () => {
+  const lines = ['My list', answers.name, 'http://x', '', '', answers.description, 'all', 'users'];
+  const { result, said } = await talk({}, ...lines);
+  expect(result).toMatchObject({ address: 'reading-list.vyoh.gg', audience: 'users' });
+  expect(said).toContain('"name" is "My list". It has to be made of a-z');
+  expect(said).toContain('"address" is "http://x". It has to be a host name');
+  expect(said).toContain('"description" is "". It has to be one sentence');
+  expect(said).toContain('"audience" is "all". It has to be "users", or "me"');
+});
+
+test('a name whose folder is there already is refused before the other questions', async () => {
+  const folder = mkdtempSync(join(tmpdir(), 'taken-'));
+  mkdirSync(join(folder, 'taken'));
+  process.chdir(folder);
+  const { said } = await talk({}, 'taken');
+  process.chdir(start);
+  rmSync(folder, { recursive: true });
+  expect(said).toContain('taken is already there.');
+  expect(said).not.toContain('online?');
+});
+
+test('a text that is pasted in one go loses no line', async () => {
+  const pasted = `${answers.name}\n${answers.address}\nTwo\nlines.`;
+  const { result, said } = await talk({}, pasted, 'me');
+  expect(result).toEqual({ ...answers, description: 'Two' });
+  expect(said).toContain('"audience" is "lines."');
+});
+
+test('ending the input stops it', async () => {
+  expect((await talk({}, answers.name)).result).toBeInstanceOf(Stopped);
+});

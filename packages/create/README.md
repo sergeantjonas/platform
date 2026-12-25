@@ -3,10 +3,16 @@
 Makes a new project for `vyoh.gg`: a page, an API route, and the checks, the image and the pipeline that every project has. The reasons are in [`docs/starter.md`](https://github.com/sergeantjonas/platform/blob/main/docs/starter.md).
 
 ```sh
-pnpm create @vyoh --name reading-list --description "Keeps track of my books." --audience me
+pnpm create @vyoh
 ```
 
-It needs Docker, git, and Node 22 or newer. The project then gets a Node of its own. The command writes the project in a new folder with that name, installs it, runs `pnpm verify` and makes the first commit. Nothing leaves the machine.
+It asks for a name, an address, one sentence about the project, and who it is for. Then it writes the project in a new folder with that name, installs it, runs `pnpm verify` and makes the first commit. Nothing leaves the machine. It needs Docker, git, and Node 22 or newer. The project then gets a Node of its own.
+
+An answer that is given as a flag is not asked. With these three it asks nothing, and the address is `<name>.vyoh.gg`. Without a terminal they are the least it needs:
+
+```sh
+pnpm create @vyoh --name reading-list --description "Keeps track of my books." --audience me
+```
 
 | Flag            | What                                                    |
 | --------------- | ------------------------------------------------------- |
@@ -24,7 +30,7 @@ The rules for the name, the address and the audience are those of the project fi
 
 ```sh
 pnpm --dir ~/dev/platform/packages/create run build
-node ~/dev/platform/packages/create/dist/create/src/cli.js --packages ~/dev/platform --name …
+node ~/dev/platform/packages/create/dist/create/src/cli.js --packages ~/dev/platform
 ```
 
 Each file has a part of its hash in its name, because pnpm does not notice one that changed and kept its name.

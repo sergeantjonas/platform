@@ -1,21 +1,23 @@
 import { expect, test } from 'vitest';
 import { parseProjectFile } from '../../platform/src/lib/project-file.ts';
-import { readFlags } from '../src/flags.ts';
+import { isEnough, readFlags, withoutAsking } from '../src/flags.ts';
 import { answers } from './answers.ts';
 
 const flags = (given: Record<string, string>) =>
   Object.entries(given).flatMap(([name, value]) => [`--${name}`, value]);
 
-test('every answer can be a flag', () => {
-  expect(readFlags(flags({ ...answers, packages: '../platform' }))).toEqual({
-    answers,
-    packages: '../platform',
-  });
+test('every answer can be a flag, and then nothing is asked', () => {
+  const { given, packages } = readFlags(flags({ ...answers, packages: '../platform' }));
+  expect(isEnough(given)).toBe(true);
+  expect(withoutAsking(given)).toEqual(answers);
+  expect(packages).toBe('../platform');
 });
 
-test('the address follows from the name when it is left out', () => {
+test('an address that is left out follows from the name', () => {
   const { address: _, ...rest } = answers;
-  expect(readFlags(flags(rest)).answers.address).toBe('reading-list.vyoh.gg');
+  const { given } = readFlags(flags(rest));
+  expect(isEnough(given)).toBe(true);
+  expect(withoutAsking(given).address).toBe('reading-list.vyoh.gg');
 });
 
 test('a wrong answer is refused in the words of `platform verify`', () => {
@@ -25,16 +27,26 @@ test('a wrong answer is refused in the words of `platform verify`', () => {
   expect(mistakes).toHaveLength(3);
 
   const refused = failureOf(() => readFlags(flags({ ...wrong, description: 'Two\nlines.' })));
-  for (const mistake of mistakes) expect(refused).toContain(mistake);
-  expect(refused).toContain('"description" is "Two\\nlines.". It has to be one sentence');
+  expect(refused.split('\n')).toEqual([
+    ...mistakes,
+    '"description" is "Two\\nlines.". It has to be one sentence, on one line.',
+  ]);
 });
 
-test('what is missing is named, and so is a flag that does not exist', () => {
-  const nothing = failureOf(() => readFlags([]));
-  for (const flag of ['name', 'description', 'audience']) {
-    expect(nothing).toContain(`"${flag}" is missing.`);
-  }
-  expect(nothing).not.toContain('"address"');
+test('what is missing is asked, or named when nobody can be asked', () => {
+  const { given } = readFlags(['--audience', 'me']);
+  expect(isEnough(given)).toBe(false);
+  const refused = failureOf(() => withoutAsking(given));
+  expect(refused).toContain('"name" is missing.');
+  expect(refused).toContain('"description" is missing.');
+  expect(refused).not.toMatch(/audience|address/);
+});
+
+test('space around an answer does not count', () => {
+  expect(readFlags(['--description', ' Says hello. ']).given.description).toBe('Says hello.');
+});
+
+test('a flag that does not exist is named', () => {
   expect(failureOf(() => readFlags(['--adress', 'x']))).toContain('--adress');
 });
 
