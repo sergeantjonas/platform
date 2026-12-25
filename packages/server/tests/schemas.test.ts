@@ -44,6 +44,10 @@ const libraries: Library[] = [
 describe.each(libraries)('with schemas from $name', (library) => {
   const { toJsonSchema, note, search, address, person } = library;
   const app = createServer({ name: 'test', logger: false, toJsonSchema });
+  let said = '';
+  app.addHook('onError', async (_request, _reply, error) => {
+    said = error.message;
+  });
   app.register(async (api: Server) => {
     api.post('/notes', { schema: { body: note } }, async ({ body }) => ({ got: body.title }));
     api.get('/search', { schema: { querystring: search } }, async ({ query }) => query);
@@ -125,7 +129,7 @@ describe.each(libraries)('with schemas from $name', (library) => {
     const response = await app.inject('/half');
 
     expect(response.statusCode).toBe(500);
-    expect(response.json().message).toContain('team');
+    expect(said).toBe('"team" is required!');
   });
 });
 
@@ -147,9 +151,14 @@ describe('other schemas', () => {
       api.post('/', { schema: { body } }, async () => 'let through');
     });
 
+    let said = '';
+    app.addHook('onError', async (_request, _reply, error) => {
+      said = error.message;
+    });
+
     const response = await app.inject({ method: 'POST', url: '/', payload: { name: 'a' } });
     expect(response.statusCode).toBe(500);
-    expect(response.json().message).toContain('may not be asynchronous');
+    expect(said).toBe('The schema for the body of POST / may not be asynchronous.');
   });
 
   test('nor does one with a promise of its own making', async () => {

@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
+import { hideServerErrors } from './errors.ts';
 import platform from './plugin.ts';
 import { type Server, type ToJsonSchema, useSchemas } from './schemas.ts';
 
@@ -38,6 +39,9 @@ export function createServer(options: ServerOptions): Server {
   const app = Fastify({
     logger: logger && { level: process.env.LOG_LEVEL || 'info', name: options.name },
   });
+  // Here and not in the plugin below, because a route keeps the error handler
+  // that was set when its own plugin loaded.
+  hideServerErrors(app);
   refuseRoutesOutsidePlugins(app);
   const converter = useSchemas(app, toJsonSchema);
   beforeRoutes?.(app, converter);

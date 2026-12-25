@@ -46,6 +46,7 @@ export async function notes(app: Server): Promise<void> {
 - **Schemas** can come from any library that follows Standard Schema, such as zod or valibot. The handler gets its types from them.
 - **A request** that does not fit gets a 400 that names the field, such as `querystring.limit`. Values in an address arrive as text, so use `z.coerce.number()` for a number. Names of headers arrive in lowercase, so write them that way in the schema. A body has one schema, not one per content type, and no schema of a request may be asynchronous.
 - **An answer** loses the fields its schema does not have, and becomes a 500 when a required one is missing. The rest is not checked.
+- **An error that nobody catches** gives a 500 without its text, which is only in the log. An error that has a `statusCode` or `status` keeps that. Below 500 its text is sent too. That is right for a 404 that you throw yourself, but a library can do the same, so catch its errors. To say something with a 503, send that answer instead of throwing it.
 - **`contract`** is for a route that others use. It says who they are, how often to expect the data, and what a caller does when it is down: all three, or none.
 - **Put every route in a plugin.** `createServer` refuses one that is added to the app directly, because whatever reads the routes would miss it.
 

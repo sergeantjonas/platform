@@ -105,6 +105,7 @@ The second run checks that the project can go live: the entry is on the list, th
 - An address whose last part has no extension gets the page, and the router in the browser decides what it shows. Anything else that is not a file gets a 404, so a missing file never gets the page. An open tab that asks for a file from before a deploy then reloads itself. A page address can therefore not end in a part with a dot.
 - Each file is its own route, listed when the server starts. With one catch-all route, `/` and every folder answered 403 to a browser that accepts no compression (@fastify/static 11.0.0).
 - A `DEPLOY_NUMBER` that is set but is not a whole number above zero stops the start.
+- An error that nobody catches is answered without its own text, unless the error itself has a status below 500. Fastify sends that text by default, and it can hold anything, such as the address of a database. The log has it in full.
 - Once it is asked to stop, every answer closes its connection. A request in flight on a connection that stays open otherwise held the stop until the timeout of 8 seconds, with exit code 1.
 
 ## Contracts
