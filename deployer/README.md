@@ -18,10 +18,18 @@ The server's list is `projects.json` on the `main` branch of a repo of its own. 
 ```json
 {
   "projects": [
-    { "name": "hello", "address": "hello.vyoh.gg", "repo": "sergeantjonas/hello", "port": 2100 }
+    {
+      "name": "hello",
+      "address": "hello.vyoh.gg",
+      "repo": "sergeantjonas/hello",
+      "port": 2100,
+      "audience": "users"
+    }
   ]
 }
 ```
+
+`audience` is `users`, or `me` for a project behind a password. The deployer refuses anything else, and does nothing more with it. The script in `infra` that tells nginx about the projects reads it, from the copy of the list in the deployer's `/state`.
 
 A project's `deploy.json` is on the `deploy` branch of its own repo:
 

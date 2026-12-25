@@ -5,6 +5,8 @@ export type Entry = Project & {
   address: string;
   /** On GitHub: `<owner>/<name>`. */
   repo: string;
+  /** Not used here: nginx asks for a password when it is "me". */
+  audience: 'users' | 'me';
 };
 
 const FORMAT = 1;
@@ -32,10 +34,11 @@ export function parseList(text: string): Entry[] {
 
 function mistakesInEntry(entry: Entry): string[] {
   const mistakes = mistakesIn(entry);
-  const { address, repo, port } = entry;
+  const { address, repo, port, audience } = entry;
   if (port < PORTS.first || port > PORTS.last) mistakes.push(`the port ${port}`);
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(address)) mistakes.push(`the address "${address}"`);
   if (!/^[\w-]+\/[\w.-]+$/.test(repo)) mistakes.push(`the repo "${repo}"`);
+  if (audience !== 'users' && audience !== 'me') mistakes.push(`the audience "${audience}"`);
   return mistakes;
 }
 

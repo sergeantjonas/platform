@@ -9,7 +9,13 @@ import { OWNER, PREFIX } from './versions.ts';
 
 export function entryOf(name: string, port: number): Entry {
   const full = `${PREFIX}${name}`;
-  return { name: full, address: `${full}.example.com`, repo: `${OWNER}/${full}`, port };
+  return {
+    name: full,
+    address: `${full}.example.com`,
+    repo: `${OWNER}/${full}`,
+    port,
+    audience: 'users',
+  };
 }
 
 /** The deployer's own image as it runs on the server, but looking every second. */

@@ -6,8 +6,15 @@ const hello: Entry = {
   address: 'hello.example.com',
   repo: 'Someone/hello-repo',
   port: 2100,
+  audience: 'users',
 };
-const other: Entry = { name: 'other', address: 'o.example.com', repo: 'someone/o', port: 2101 };
+const other: Entry = {
+  name: 'other',
+  address: 'o.example.com',
+  repo: 'someone/o',
+  port: 2101,
+  audience: 'me',
+};
 const listOf = (...projects: unknown[]) => JSON.stringify({ projects });
 
 describe("the server's list", () => {
@@ -25,6 +32,8 @@ describe("the server's list", () => {
     ['a missing name', listOf(hello, { ...other, name: undefined }), 'the name "undefined"'],
     ['a wrong name', listOf({ ...hello, name: '../hello' }), 'the name "../hello"'],
     ['a wrong repo', listOf({ ...hello, repo: 'hello' }), 'the repo "hello"'],
+    ['a missing audience', listOf({ ...hello, audience: undefined }), 'the audience "undefined"'],
+    ['a wrong audience', listOf({ ...hello, audience: 'user' }), 'the audience "user" in entry 1'],
     ['an empty entry', listOf(null), 'in entry 1'],
   ])('with %s is refused', (_what, text, message) => {
     expect(() => parseList(text)).toThrow(message);
