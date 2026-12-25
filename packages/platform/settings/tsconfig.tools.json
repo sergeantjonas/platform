@@ -1,0 +1,11 @@
+{
+  // The page tests and the settings of the tools. The page tests hand functions
+  // to the browser, so they need its types too.
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom"],
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "types": ["node"]
+  }
+}

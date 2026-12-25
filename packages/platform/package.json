@@ -1,0 +1,28 @@
+{
+  "name": "@vyoh/platform",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What every project on vyoh.gg is checked, built and deployed with.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    "./biome": "./settings/biome.shared.json",
+    "./tsconfig/*": "./settings/tsconfig.*.json",
+    "./project.schema.json": "./project.schema.json"
+  },
+  "files": [
+    "dist",
+    "settings",
+    "project.schema.json"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc && node scripts/write-project-schema.ts",
+    "test": "vitest run",
+    "verify": "pnpm run build && tsc -p tests && vitest run",
+    "prepack": "pnpm run build"
+  },
+  "dependencies": {
+    "jsonc-parser": "^3.3.1",
+    "zod": "^4.6.7"
+  }
+}
