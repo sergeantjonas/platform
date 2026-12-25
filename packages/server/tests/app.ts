@@ -1,4 +1,4 @@
-// The app that `shutdown.test.ts` starts as a process of its own and stops.
+// The app that `start-app.ts` starts as a process of its own.
 import { setTimeout as wait } from 'node:timers/promises';
 import { createServer, type Server, start } from '@vyoh/server';
 
@@ -13,6 +13,9 @@ app.register(async (api: Server) => {
     await wait(500);
     reply.raw.end('last');
     return reply;
+  });
+  api.get('/broken', async () => {
+    throw new Error('no answer from 10.0.0.4:5432');
   });
   api.get('/never', () => new Promise(() => {}));
 });
