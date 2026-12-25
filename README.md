@@ -1,6 +1,6 @@
 # platform
 
-What every project on `vyoh.gg` shares. How it fits together, and what is still to be built, is in [`docs/starter.md`](docs/starter.md).
+What every project on `vyoh.gg` shares. How it fits together, and what comes later, is in [`docs/starter.md`](docs/starter.md).
 
 | Folder                                     | Holds                                                              |
 | ------------------------------------------ | ------------------------------------------------------------------ |
@@ -18,7 +18,7 @@ It is one pnpm workspace. The versions of Node, pnpm and the tools are in the `p
 
 ## A new version of the packages
 
-The three carry one version number. Raise it in their `package.json` files, in the pull request that needs it, and squash that when merging: the pipeline looks at the last commit only. After the merge the pipeline offers them to npm, where they wait. Look at them and approve the three together, in a terminal in this repo:
+The three carry one version number. Raise it in their `package.json` files, in the pull request that needs it, and squash that when merging: the pipeline looks at the last commit only. After the merge the pipeline offers them to npm, where they wait. Look at them and approve them, in a terminal in this repo:
 
 ```sh
 pnpm login
@@ -26,7 +26,7 @@ pnpm stage list
 pnpm stage approve
 ```
 
-`approve` lets you choose, and npm asks for the second factor once. What is approved can never be replaced.
+`approve` lets you choose, and asks for the second factor. What is approved can never be replaced. With a passkey, choose one package each time, because pnpm accepts the passkey for the first one it approves and wants a typed code for the next. If it asks for that code, stop it and run `approve` again for what is left. Approve `create` last: a project that it makes asks for the two others in the same version.
 
 - **Nothing waits after a merge that raised the version:** the run of that merge failed before its job `release`. Repeat its failed jobs on GitHub.
 - **`release` itself failed:** turn down what waits already with `pnpm stage reject`, because npm refuses a number that already waits. Then repeat the job.

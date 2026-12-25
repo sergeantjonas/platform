@@ -58,7 +58,7 @@ how to release the hold.
 | `src/server/`    | the API                                                      |
 | `src/web/`       | the page                                                     |
 | `tests/`         | API tests (`*.test.ts`), page and image tests (`*.spec.ts`)  |
-| `.github/`       | the pipeline, which only calls the commands above            |
+| `.github/`       | the pipeline, the same in every project                      |
 
 The server is `@vyoh/server`: it answers `/health` with the commit and the
 deploy number, and serves the built page. The checks, the image and the deploy
