@@ -156,7 +156,11 @@ test('a schema that has a name or repeats itself is compared like any other', ()
 test('a schema that repeats itself through a named one can be used on every route', () => {
   const project = newProject();
   project.writeRoutes(`
-    const author = z.object({ name: z.string(), get posts() { return z.array(post); } });
+    const author = z.object({
+      name: z.string(),
+      get posts() { return z.array(post); },
+      get last() { return z.optional(post).register(z.globalRegistry, { description: 'The newest.' }); },
+    });
     author.register(z.globalRegistry, { id: 'Author' });
     const post = z.object({ title: z.string(), by: author });
     const answer = (path, schema) =>

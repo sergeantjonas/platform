@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { CheckFailed } from './run.ts';
 
 export type Json = { [key: string]: unknown };
@@ -109,7 +110,8 @@ function settle(root: Json, place: string, shared: Json): Json {
 
   const settled = settlePart(WHOLE, place);
   for (const [name, schema] of Object.entries(moved)) {
-    if (Object.hasOwn(shared, name) && JSON.stringify(shared[name]) !== JSON.stringify(schema)) {
+    // Not as text: zod puts a description in another place where it points at a schema.
+    if (Object.hasOwn(shared, name) && !isDeepStrictEqual(shared[name], schema)) {
       throw new CheckFailed(
         `two schemas are called "${name}". Give one of them another name. If they are the same one, give a name to the part of it that repeats itself.`,
       );
