@@ -18,7 +18,7 @@ const notes = {
 test('two runs, with the work of a person in between, put a project online', async () => {
   await launch();
   expect(said()).toMatch(
-    /1\. Merge https:\/\/github\.com\/me\/infra\/pull\/5\..*\n2\. Make the image public.*packages\/container\/notes\/settings\n3\. Run `pnpm platform launch` again/,
+    /1\. Merge https:\/\/github\.com\/me\/infra\/pull\/5\..*\n2\. Wait until the pipeline has uploaded the image: .*runs\/7\n3\. Run `pnpm platform launch` again/,
   );
   expect(state.rulesets.map(({ name }) => name)).toEqual(['main', 'deploy']);
   expect(state).toMatchObject({ alerts: true, scanning: 'enabled', variables: {}, deployed: [] });
@@ -46,6 +46,20 @@ test('a run that is stopped after any change goes on where it was', async () => 
     const { changes: _, stopAfter: __, ...now } = state;
     expect(inOneGo, `stopped after change ${stop}`).toMatchObject(now);
   }
+});
+
+test('a second run that is stopped makes the first deploy the next time', async () => {
+  await launch();
+  byHand();
+  state.changes = 0;
+  state.stopAfter = 1;
+  await expect(launch()).rejects.toThrow('stopped');
+  expect(state).toMatchObject({ variables: { DEPLOYS: 'on' }, deployed: [] });
+  await launch();
+  // Stopped while it waited, and the server has not started the deploy yet.
+  await launch();
+  expect(state.changes).toBe(1);
+  expect(state.deployed).toHaveLength(2);
 });
 
 test('a push that failed is tried again', async () => {
@@ -201,20 +215,23 @@ test('a second run says what still has to be done', async () => {
   await launch();
   const { pulls } = structuredClone(state);
   byHand();
-  state.image = 'private';
-  state.pipeline = { status: 'in_progress', conclusion: '' };
   said();
+  // As GitHub's documentation says that every new image is.
+  state.image = 'private';
   await launch();
-  expect(said()).toMatch(/1\. Wait until the pipeline.*runs\/7\n2\. Make the image public/);
+  expect(said()).toMatch(
+    /1\. Make the image public.*users\/me\/packages\/container\/notes\/settings\n2\. Run/,
+  );
 
-  state.pipeline = { status: 'completed', conclusion: 'failure' };
+  state.pipeline.conclusion = 'failure';
   await launch();
-  expect(said()).toMatch(/1\..*gh run rerun 7 --repo me\/notes\n2\. Make the image public/);
+  expect(said()).toMatch(/1\..*gh run rerun 7 --repo me\/notes\n2\. Run/);
 
-  // The image is public, and that of the newest commit is not there yet.
+  // An older commit has one that is public, and the newest is still on its way.
   state.image = 'missing';
+  state.pipeline.status = 'in_progress';
   await launch();
-  expect(said()).not.toContain('Make the image public');
+  expect(said()).toMatch(/1\. Wait until the pipeline.*\n2\. Run/);
 
   state.image = 'public';
   state.pulls = pulls;

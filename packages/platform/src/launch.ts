@@ -57,9 +57,9 @@ export type World = {
 };
 
 /**
- * Puts the project in this folder online. It takes two runs, because a new image
- * starts private and only the website of GitHub can make it public. Every run
- * looks at what is there and does the rest, so it can be stopped at any point.
+ * Puts the project in this folder online. It takes two runs, because someone has
+ * to merge the change to the server's list in between. Every run looks at what is
+ * there and does the rest, so it can be stopped at any point.
  */
 export async function launch(args: string[]): Promise<void> {
   if (args.length > 0) {
@@ -107,7 +107,7 @@ export async function putOnline(project: Project, world: World): Promise<void> {
     );
     if (world.api<{ value: string }>(deploysOf(repo))?.value !== 'on') {
       console.log(
-        'The variable DEPLOYS of the repo is not "on", so a merge does not go live by itself.',
+        'The variable DEPLOYS of the repo is not "on". The template\'s pipeline deploys a merge only when it is.',
       );
     }
     sayStatusPage(project.address);
@@ -355,27 +355,29 @@ async function imageToDo(
   { api, findDigest }: World,
 ): Promise<string[]> {
   const image = imageName(`https://github.com/${repo}`, name) ?? '';
-  let isPublic = true;
+  let isPrivate = false;
   try {
     if ((await findDigest(image, commit)) !== undefined) return [];
   } catch (error) {
     if (!(error instanceof NotPublic)) throw error;
-    isPublic = false;
+    isPrivate = true;
   }
   type Run = { id: number; html_url: string; status: string; conclusion: string | null };
   const runs = `repos/${repo}/actions/runs?event=push&branch=main&head_sha=${commit}&per_page=1`;
   const [pipeline] = mustHave<{ workflow_runs: Run[] }>(api, runs).workflow_runs;
-  const [owner] = repo.split('/');
-  const settings = `https://github.com/users/${owner}/packages/container/${name}/settings`;
-  const open = isPublic ? [] : [`Make the image public, under "Change visibility" on ${settings}`];
   if (pipeline?.status !== 'completed') {
     const where = pipeline?.html_url ?? `https://github.com/${repo}/actions`;
-    return [`Wait until the pipeline has uploaded the image: ${where}`, ...open];
+    return [`Wait until the pipeline has uploaded the image: ${where}`];
   }
-  if (pipeline.conclusion === 'success' && !isPublic) return open;
+  // GitHub made the first image of a public repo public by itself on 2026-12-25,
+  // and its documentation says that a new one is private.
+  if (pipeline.conclusion === 'success' && isPrivate) {
+    const [owner] = repo.split('/');
+    const settings = `https://github.com/users/${owner}/packages/container/${name}/settings`;
+    return [`Make the image public, under "Change visibility" on ${settings}`];
+  }
   return [
     `The pipeline ended without an image of commit ${short(commit)}: ${pipeline.html_url}. To try it again: gh run rerun ${pipeline.id} --repo ${repo}`,
-    ...open,
   ];
 }
 

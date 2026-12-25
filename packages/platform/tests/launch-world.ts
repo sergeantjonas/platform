@@ -42,7 +42,7 @@ export function standIn() {
     list: '',
     branches: {} as Record<string, string>,
     pulls: [] as Pull[],
-    pipeline: { status: 'completed', conclusion: 'success' },
+    pipeline: { status: 'in_progress', conclusion: '' },
     /** What the registry says of the newest commit. */
     image: 'private' as 'private' | 'missing' | 'public',
     inUse: { names: ['hello'], folders: ['hello'], ports: [2100] } as InUse,
@@ -243,10 +243,11 @@ export function standIn() {
       newProject();
     },
     launch: () => putOnline(readProject(), world),
-    /** Merges the pull request, and makes the image public: what a person does in between. */
+    /** What happens in between: someone merges the pull request, and the pipeline is done. */
     byHand(): void {
       const pull = state.pulls.pop();
       if (pull) state.list = state.branches[pull.branch] ?? '';
+      state.pipeline = { status: 'completed', conclusion: 'success' };
       state.image = 'public';
       state.answers = ['nothing here', 'not running'];
     },

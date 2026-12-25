@@ -46,9 +46,9 @@ The tools are the project's own, so it lists them in its `devDependencies`. The 
 
 ## Going online
 
-`launch` puts a project on GitHub and on the server. It needs `gh` with a sign-in, and `ssh vyoh`. It takes two runs, because a new image starts private and only GitHub's website can make it public.
+`launch` puts a project on GitHub and on the server. It needs `gh` with a sign-in, and `ssh vyoh`. It takes two runs, because someone has to merge the change to the server's list in between.
 
-1. The first run makes the public repo, pushes `main`, sets the merge rules and the alerts, and opens a pull request that adds the project to the server's list. It ends with what is left to do: merge that pull request, and make the image public.
+1. The first run makes the public repo, pushes `main`, sets the merge rules and the alerts, and opens a pull request that adds the project to the server's list. It ends with what is left to do: merge that pull request, and wait until the pipeline has uploaded the image.
 2. The second run checks both, switches on the deploy after every merge, and makes the first deploy.
 
 A run does only what is not there yet, so it can be stopped at any point and started again. What cannot work, such as a name that is in use on the server, is refused before anything is made. On a project that is live, a run only puts back what is missing from the first one.
