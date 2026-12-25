@@ -1,0 +1,38 @@
+{
+  "name": "@vyoh/server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Fastify server that every project on vyoh.gg runs on.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc",
+    "test": "vitest run",
+    "verify": "pnpm run build && tsc -p tests && vitest run",
+    "prepack": "pnpm run build"
+  },
+  "dependencies": {
+    "@fastify/static": "^11.0.0",
+    "@standard-schema/spec": "^1.1.0",
+    "fastify-plugin": "^6.0.1"
+  },
+  "peerDependencies": {
+    "fastify": "^5.12.10"
+  },
+  "devDependencies": {
+    "@fastify/swagger": "9.10.0",
+    "@valibot/to-json-schema": "1.8.1",
+    "fastify": "5.12.10",
+    "valibot": "1.6.0",
+    "zod": "4.6.7"
+  }
+}

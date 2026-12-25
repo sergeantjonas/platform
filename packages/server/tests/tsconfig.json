@@ -1,0 +1,5 @@
+{
+  // Apart from the source, so the tests see only the types that a project gets.
+  "extends": "../../../tsconfig.base.json",
+  "include": [".", "../vitest.config.ts"]
+}

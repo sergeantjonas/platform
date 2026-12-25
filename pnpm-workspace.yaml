@@ -1,6 +1,7 @@
 # The deployer is no package for others, but it shares the tools and their
 # versions, which are listed once in the root's package.json.
 packages:
+  - packages/*
   - deployer
 
 # No dependency may run a script while it installs. One that asks to stops the

@@ -1,0 +1,113 @@
+import { existsSync } from 'node:fs';
+import { relative, sep } from 'node:path';
+import fastifyStatic from '@fastify/static';
+import type { FastifyInstance } from 'fastify';
+import fp from 'fastify-plugin';
+import { readDeployment } from './deployment.ts';
+import type { Contract } from './schemas.ts';
+
+const A_YEAR = 'public, max-age=31536000, immutable';
+
+const healthContract: Contract = {
+  users: ['platform deploy', 'the deployer', 'the status page'],
+  expect: 'Always. The deployer asks every second during a deploy.',
+  whenDown: 'A deploy goes back to the previous version, and the status page shows it as down.',
+};
+
+// Projects run different versions of this package while the same tools ask them
+// all. So a field may be added here, and never renamed or removed. In plain JSON
+// Schema, because this package knows no library.
+const healthSchema = {
+  type: 'object',
+  properties: {
+    status: { type: 'string', const: 'ok' },
+    commit: { type: 'string' },
+    deployNumber: { type: ['integer', 'null'] },
+  },
+  required: ['status', 'commit', 'deployNumber'],
+};
+
+async function platform(
+  app: FastifyInstance,
+  options: { name: string; webRoot?: string },
+): Promise<void> {
+  const deployment = readDeployment(options.name);
+  app.decorate('deployment', deployment);
+
+  // Asked every few seconds by Docker, so its requests stay out of the logs.
+  app.get(
+    '/health',
+    {
+      logLevel: 'warn',
+      config: { contract: healthContract },
+      schema: { response: { 200: healthSchema } },
+    },
+    async (_request, reply) => {
+      reply.header('cache-control', 'no-store');
+      return { status: 'ok', commit: deployment.commit, deployNumber: deployment.deployNumber };
+    },
+  );
+
+  const webRoot = findWebRoot(app, options.webRoot);
+  if (webRoot !== undefined) {
+    await app.register(fastifyStatic, {
+      root: webRoot,
+      // The build wrote a .br and a .gz beside each file; nothing is compressed per request.
+      preCompressed: true,
+      // One route per file, listed at the start. A folder or a missing file is
+      // then no route at all and ends in the handler below, like `/` does.
+      wildcard: false,
+      index: false,
+      cacheControl: false,
+      setHeaders: (reply, path) => {
+        // Vite puts a content hash in every name under assets/, so those never
+        // change. Everything else is checked again on each visit.
+        const hashed = relative(webRoot, path).startsWith(`assets${sep}`);
+        reply.header('cache-control', hashed ? A_YEAR : 'no-cache');
+      },
+    });
+  }
+
+  app.setNotFoundHandler((request, reply) => {
+    const path = request.url.split('?', 1)[0] ?? '';
+
+    if (path === '/api' || path.startsWith('/api/')) {
+      return reply.code(404).send({
+        statusCode: 404,
+        error: 'Not Found',
+        message: `Route ${request.method}:${path} not found`,
+      });
+    }
+
+    if (webRoot !== undefined && isPageAddress(request.method, path)) {
+      // The router in the browser decides what the address shows.
+      return reply.code(200).sendFile('index.html');
+    }
+
+    // A missing file must not get the page: a tab from before a deploy would
+    // run HTML as script, and a cache could keep it under the file's name.
+    return reply
+      .code(404)
+      .header('cache-control', 'no-store')
+      .type('text/plain; charset=utf-8')
+      .send('Not found\n');
+  });
+}
+
+function findWebRoot(app: FastifyInstance, webRoot: string | undefined): string | undefined {
+  if (webRoot === undefined || existsSync(webRoot)) return webRoot;
+  // In an image this is a broken build, and failing here keeps it from going live.
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(`The built page is missing: ${webRoot} does not exist.`);
+  }
+  app.log.warn({ webRoot }, 'no built page, serving the API only');
+  return undefined;
+}
+
+/** An address the page's router handles: a GET for a path whose last part has no extension. */
+function isPageAddress(method: string, path: string): boolean {
+  if (method !== 'GET' && method !== 'HEAD') return false;
+  return !path.slice(path.lastIndexOf('/') + 1).includes('.');
+}
+
+export default fp(platform, { name: 'platform', fastify: '5.x' });
