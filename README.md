@@ -15,3 +15,25 @@ pnpm run format  # fixes the formatting
 ```
 
 It is one pnpm workspace. The versions of Node, pnpm and the tools are in the `package.json` here, and only the template repeats them, because a project needs its own. A test keeps the two the same. pnpm downloads that Node by itself, so run everything through `pnpm`.
+
+## A new version of the packages
+
+The three carry one version number. Raise it in their `package.json` files, in the pull request that needs it, and squash that when merging: the pipeline looks at the last commit only. After the merge the pipeline offers them to npm, where they wait. Look at them and approve the three together, in a terminal in this repo:
+
+```sh
+pnpm login
+pnpm stage list
+pnpm stage approve
+```
+
+`approve` lets you choose, and npm asks for the second factor once. What is approved can never be replaced.
+
+- **Nothing waits after a merge that raised the version:** the run of that merge failed before its job `release`. Repeat its failed jobs on GitHub.
+- **`release` itself failed:** turn down what waits already with `pnpm stage reject`, because npm refuses a number that already waits. Then repeat the job.
+
+npm accepts a version only from the job `release` on `main`, and only as an offer. Each package has these settings on npmjs.com, and a new package needs them too, after a first upload by hand (`pnpm publish --recursive`):
+
+- Trusted Publisher: GitHub Actions, `sergeantjonas`, `platform`, `pipeline.yml`, environment `npm`, and only `npm stage publish` allowed
+- Publishing access: two-factor authentication, and no tokens
+
+The environment `npm` is in the settings of this repo on GitHub, and is open to `main` only.

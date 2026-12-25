@@ -1,6 +1,6 @@
 {
   "name": "@vyoh/platform",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "What every project on vyoh.gg is checked, built and deployed with.",
   "license": "UNLICENSED",
   "repository": {
