@@ -50,6 +50,17 @@ export async function notes(app: Server): Promise<void> {
 - **`contract`** is for a route that others use. It says who they are, how often to expect the data, and what a caller does when it is down: all three, or none. A route that will go gets `deprecated: true` in its `schema` first.
 - **Put every route in a plugin.** `createServer` refuses one that is added to the app directly, because whatever reads the routes would miss it.
 
+## In the page
+
+```ts
+// src/web/main.tsx
+import { reloadAfterDeploy } from '@vyoh/server/page';
+
+reloadAfterDeploy();
+```
+
+After a deploy, a tab that was already open asks for files that are gone, and the server answers 404. This reloads the page then, once a minute at most. It needs a browser that allows storage, because it could go on forever without. Vite bundles this part, and it loads nothing of the server.
+
 ## For tools
 
 `beforeRoutes(app, toJsonSchema)` in the options is called before the first route exists. A plugin or hook that is added there sees every route, also `/health`. The schemas of an answer are JSON Schema by then, and `toJsonSchema` converts those of a request.

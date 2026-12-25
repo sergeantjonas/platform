@@ -1,0 +1,12 @@
+{
+  "extends": "../../platform/settings/tsconfig.web.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": ".",
+    "outDir": "../dist/page",
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true,
+    "types": []
+  },
+  "include": ["."]
+}
