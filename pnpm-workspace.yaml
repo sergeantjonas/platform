@@ -1,7 +1,10 @@
 # The deployer is no package for others, but it shares the tools and their
-# versions, which are listed once in the root's package.json.
+# versions, which are listed once in the root's package.json. The template is
+# here so that the editor finds its libraries. Its own checks run in a project
+# that is made from it.
 packages:
   - packages/*
+  - packages/create/template
   - deployer
 
 # No dependency may run a script while it installs. One that asks to stops the

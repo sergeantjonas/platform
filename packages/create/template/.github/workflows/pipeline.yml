@@ -1,0 +1,87 @@
+# The same in every project, so change it for all of them in the template of
+# @vyoh/create. It calls @vyoh/platform and decides nothing itself. Actions are
+# pinned by commit, with the version they had beside it.
+#
+# Nothing is cached: restoring pnpm's store or the browsers took as long as
+# the downloads it saved.
+name: pipeline
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Runs on main go one at a time, and each merge waits its turn: with the
+# default queue of one, a merge that waits is dropped when the next arrives,
+# and its commit would have no image to go back to. A pull request gets a
+# group of its own, so it waits for nothing.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'main' || github.run_id }}
+  queue: max
+
+env:
+  # pnpm colours its output only when asked to on a build machine.
+  FORCE_COLOR: 1
+
+jobs:
+  # The merge rule on main asks for this job by name.
+  verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The contract is compared with the commit before this one.
+          fetch-depth: 2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm verify
+
+  # The image that is uploaded is the one this job just tested.
+  main:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The contract is compared with the commit before this one.
+          fetch-depth: 2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm verify
+      - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+        env:
+          TOKEN: ${{ github.token }}
+      - run: pnpm run push
+
+  # A job of its own, because every step of a job can get at its token. The one
+  # that can write to the repo stays away from the build and the upload this way,
+  # and a deploy that failed can be repeated alone.
+  deploy:
+    needs: main
+    # Off until the server knows the project. A variable of the repo on GitHub
+    # turns it on.
+    if: vars.DEPLOYS == 'on'
+    runs-on: ubuntu-24.04
+    # The command gives up after 12 minutes, and has to be able to say why.
+    timeout-minutes: 20
+    permissions:
+      contents: write # for the deploy branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # On its own, so nothing is installed while the token is there.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run deploy
+        env:
+          DEPLOY_TOKEN: ${{ github.token }}

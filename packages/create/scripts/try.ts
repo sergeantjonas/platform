@@ -1,0 +1,77 @@
+// Makes a project the way a person does: with this package as npm would send it,
+// and with the two others from this commit. That runs every check of the project,
+// so a fault in one of the three packages, or in how they fit, shows here.
+
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join, sep } from 'node:path';
+import { LEFT_BEHIND } from '../src/template.ts';
+
+// Two runs at the same time must not share an image.
+const NAME = `create-try-${process.pid}`;
+const REPO = join(import.meta.dirname, '../../..');
+const TEMPLATE = join(import.meta.dirname, '../template');
+const folder = mkdtempSync(join(tmpdir(), 'create-'));
+
+// What `pnpm run` adds for this repo would hide what the project itself lacks.
+// Only this repo's folders, because on GitHub pnpm is in a node_modules too.
+const added = /^(npm_|pnpm_config_|pnpm_script)/i;
+const outside = Object.entries(process.env).filter(([name]) => !added.test(name));
+const env = {
+  ...Object.fromEntries(outside),
+  PATH: process.env.PATH?.split(delimiter)
+    .filter((path) => !path.startsWith(REPO + sep))
+    .join(delimiter),
+  // A build machine has no name for git, and nobody's own settings should count.
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_AUTHOR_NAME: 'try',
+  GIT_AUTHOR_EMAIL: 'try@example.com',
+  GIT_COMMITTER_NAME: 'try',
+  GIT_COMMITTER_EMAIL: 'try@example.com',
+};
+
+function run(command: string, args: string[], cwd: string): void {
+  const { status } = spawnSync(command, args, { cwd, env, stdio: 'inherit' });
+  if (status !== 0) throw new Error(`${command} ${args[0]} failed. The reason is above.`);
+}
+const git = (cwd: string, ...args: string[]) =>
+  execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim();
+
+try {
+  run('pnpm', ['pack', '--pack-destination', folder], join(import.meta.dirname, '..'));
+  const [packed = ''] = readdirSync(folder);
+  if (process.env.CI) {
+    // The project's own check leaves these out, because it runs as on a laptop.
+    const libraries = ['exec', 'playwright', 'install-deps', 'webkit', 'chromium'];
+    run('pnpm', libraries, TEMPLATE);
+  }
+  // With every character that has a meaning in one of the files, and too long for
+  // one line of code.
+  const description =
+    'Keeps "notes" & <lists> for {me}, costs $& nothing, and says so in a sentence that has to be broken in two.';
+  const answers = ['--name', NAME, '--description', description, '--audience', 'me'];
+  run('pnpm', ['dlx', `file:${join(folder, packed)}`, ...answers, '--packages', REPO], folder);
+
+  // npm can leave a file out, and the checks of a project do not need them all.
+  const template = git(TEMPLATE, 'ls-files', '--cached', '--others', '--exclude-standard');
+  const wanted = template
+    .split('\n')
+    .filter((file) => !LEFT_BEHIND.test(file))
+    .map((file) => file.replace(/(^|\/)_/, '$1'));
+  wanted.push('contract.json', 'pnpm-lock.yaml', 'vyoh-platform-….tgz', 'vyoh-server-….tgz');
+  const project = join(folder, NAME);
+  const committed = git(project, 'ls-files').replace(/-[0-9a-f]{10}\.tgz$/gm, '-….tgz');
+  assert.deepEqual(committed.split('\n').sort(), wanted.sort());
+  assert.equal(git(project, 'status', '--porcelain'), '', 'Something is not in the first commit.');
+  assert.equal(git(project, 'rev-list', '--count', 'main'), '1', 'There is not one commit.');
+  assert.equal(git(project, 'remote'), '', 'The project has a remote.');
+} catch (error) {
+  console.error(`\n✗ No good project came out: ${(error as Error).message}`);
+  process.exitCode = 1;
+} finally {
+  rmSync(folder, { recursive: true, force: true });
+  // Only there when the project did not get to its first commit.
+  spawnSync('docker', ['image', 'rm', '--force', `${NAME}:uncommitted`], { stdio: 'ignore' });
+}

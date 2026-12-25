@@ -49,6 +49,13 @@ export function parseProjectFile(content: string): ProjectFile {
   throw new CheckFailed(`${PROJECT_FILE} has to be corrected:\n  ${mistakes.join('\n  ')}`);
 }
 
+/** What is wrong with the value of one field, in the same words as above. */
+export function mistakesIn(field: keyof ProjectFile, value: unknown): string[] {
+  const result = projectFileSchema.safeParse({ [field]: value }, { reportInput: true });
+  const issues = result.error?.issues ?? [];
+  return issues.filter((issue) => issue.path[0] === field).flatMap(describe);
+}
+
 function describe(issue: z.core.$ZodIssue): string | string[] {
   if (issue.code === 'unrecognized_keys') {
     const known = Object.keys(projectFileSchema.shape).join(', ');
