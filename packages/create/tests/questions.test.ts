@@ -44,7 +44,7 @@ test('it says what is wrong with an answer, and asks again', async () => {
   const { result, said } = await talk({}, ...lines);
   expect(result).toMatchObject({ address: 'reading-list.vyoh.gg', audience: 'users' });
   expect(said).toContain('"name" is "My list". It has to be made of a-z');
-  expect(said).toContain('"address" is "http://x". It has to be a host name');
+  expect(said).toContain('"address" is "http://x". It has to be one name directly under vyoh.gg');
   expect(said).toContain('"description" is "". It has to be one sentence');
   expect(said).toContain('"audience" is "all". It has to be "users", or "me"');
 });

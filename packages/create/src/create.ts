@@ -41,7 +41,7 @@ export function create(answers: Answers, repo: string | undefined): void {
     );
   }
   console.log(
-    `\n✓ ${answers.name} is in ${folder}, with its first commit. Nothing is online yet.\nStart it there with \`pnpm dev\`.`,
+    `\n✓ ${answers.name} is in ${folder}, with its first commit. Nothing is online yet.\nStart it there with \`pnpm dev\`, and put it online with \`pnpm platform launch\`.`,
   );
 }
 

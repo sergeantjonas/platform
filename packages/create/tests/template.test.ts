@@ -30,7 +30,7 @@ test('the answers are where they belong', () => {
     devDependencies: { '@vyoh/platform': 'file:./vyoh-platform-1.tgz' },
   });
   expect(read('index.html')).toContain('<title>reading-list</title>');
-  expect(read('README.md')).toContain('live at `books.example.org`');
+  expect(read('README.md')).toContain('live at `books.vyoh.gg`');
 });
 
 test('a sentence stays a sentence in every kind of file', () => {

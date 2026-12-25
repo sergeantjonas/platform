@@ -12,6 +12,9 @@ const KINDS = [
   'application/vnd.docker.distribution.manifest.v2+json',
 ];
 
+/** Nothing was uploaded yet, or the image is private. The registry does not say which. */
+export class NotPublic extends CheckFailed {}
+
 /** The name a project's image has in the registry, or `undefined` when `repo` is not on GitHub. */
 export function imageName(repo: string, project: string): string | undefined {
   const owner = /^https:\/\/github\.com\/([^/]+)\/[^/]+$/.exec(repo)?.[1];
@@ -29,7 +32,7 @@ export async function findDigest(image: string, tag: string): Promise<string | u
     `https://${REGISTRY}/token?service=${REGISTRY}&scope=repository:${path}:pull`,
   );
   if (pass.status === 401 || pass.status === 403) {
-    throw new CheckFailed(
+    throw new NotPublic(
       `${image} cannot be read without signing in. Either nothing was uploaded yet, or the image is private. Make it public in its settings on GitHub.`,
     );
   }

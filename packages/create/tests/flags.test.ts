@@ -21,7 +21,7 @@ test('an address that is left out follows from the name', () => {
 });
 
 test('a wrong answer is refused in the words of `platform verify`', () => {
-  const wrong = { name: 'My list', address: 'https://books.example.org', audience: 'everyone' };
+  const wrong = { name: 'My list', address: 'https://books.vyoh.gg', audience: 'everyone' };
   const said = failureOf(() => parseProjectFile(JSON.stringify(wrong)));
   const mistakes = said.split('\n  ').slice(1);
   expect(mistakes).toHaveLength(3);

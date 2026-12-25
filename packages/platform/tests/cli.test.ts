@@ -32,6 +32,7 @@ test('a command it does not know ends with the ones there are', () => {
 test.each([
   [['push', 'now'], 'push takes nothing'],
   [['deploy', 'main'], 'Give nothing, the hash of a commit, or --release.'],
+  [['launch', 'now'], 'launch takes nothing'],
   [['compress'], 'Give the folder to compress'],
 ])('platform %j is refused', (args, reason) => {
   expect(platform(...args)).toEqual({ status: 2, stderr: expect.stringContaining(reason) });
@@ -46,6 +47,8 @@ test('verify fails on a wrong project file before it checks anything', () => {
   writeFileSync(join(project, 'platform.jsonc'), '{ "name": "hello", "audience": "users" }');
   expect(platform('verify')).toEqual({
     status: 1,
-    stderr: expect.stringContaining('"address" is missing. It has to be a host name'),
+    stderr: expect.stringContaining(
+      '"address" is missing. It has to be one name directly under vyoh.gg',
+    ),
   });
 });

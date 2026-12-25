@@ -36,6 +36,9 @@ on `main`, uploads the tested image to `ghcr.io` under the hash of its commit,
 and brings it live at `project-name.vyoh.gg`. That last job is skipped until the
 repo has a variable `DEPLOYS` with the value `on`.
 
+`pnpm platform launch` sets all of this up. It takes two runs, and says after the
+first one what to do in between.
+
 ```sh
 pnpm run deploy <commit>   # goes back to a commit, and holds the next merges
 pnpm run deploy --release  # ends the hold with the newest commit of main
