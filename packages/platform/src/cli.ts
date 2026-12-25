@@ -1,0 +1,36 @@
+#!/usr/bin/env node
+import { CheckFailed, WrongUse } from './lib/run.ts';
+
+// Each loads only what it needs: `compress` also runs inside the image build.
+const commands: Record<string, () => Promise<(args: string[]) => void | Promise<void>>> = {
+  verify: async () => (await import('./verify.ts')).verify,
+  push: async () => (await import('./push.ts')).push,
+  deploy: async () => (await import('./deploy.ts')).deploy,
+  compress: async () => (await import('./compress.ts')).compress,
+};
+
+const USAGE = `pnpm platform verify              every check a change has to pass
+pnpm platform verify build page   only these checks, in their own order
+pnpm platform push                uploads the image that verify built
+pnpm platform deploy              brings the checked-out commit live
+pnpm platform deploy <commit>     goes back to a commit, and holds the next merges
+pnpm platform deploy --release    ends the hold with the newest commit of main
+pnpm platform compress <folder>   writes the compressed copies of a built page`;
+
+const [name = '', ...args] = process.argv.slice(2);
+try {
+  const load = Object.hasOwn(commands, name) ? commands[name] : undefined;
+  if (load === undefined) {
+    throw new WrongUse(`${name ? `There is no command "${name}"` : 'Give a command'}:\n\n${USAGE}`);
+  }
+  const command = await load();
+  await command(args);
+} catch (error) {
+  if (error instanceof WrongUse) {
+    console.error(error.message);
+    process.exit(2);
+  }
+  if (!(error instanceof CheckFailed)) throw error;
+  console.error(`\n✗ ${error.message}`);
+  process.exit(1);
+}

@@ -1,0 +1,16 @@
+# Nothing goes to Docker unless it is named here, so a stray .env or a local
+# node_modules can never end up in an image.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!vyoh-*.tgz
+!index.html
+!vite.config.ts
+!tsconfig.web.json
+!public
+!src
+
+# Also not from inside the folders named above.
+**/.env*
+**/.DS_Store

@@ -1,8 +1,0 @@
-# Nothing goes to Docker unless it is named here.
-*
-!package.json
-!src
-
-# Also not from inside the folder named above.
-**/.env*
-**/.DS_Store

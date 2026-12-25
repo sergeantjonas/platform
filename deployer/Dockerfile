@@ -2,7 +2,8 @@
 
 # Built through `pnpm run build`, which passes the Node version and the commit.
 # Node's version is written down in the root's package.json only, so it has no
-# default here and a plain `docker build` stops at the first line.
+# default here and a plain `docker build` stops at the first line. The folder it
+# is built from is the root of the repo.
 ARG NODE_VERSION
 
 FROM docker:29.8.2-cli AS docker
@@ -16,10 +17,13 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=docker /usr/local/bin/docker /usr/local/bin/
 COPY --from=docker /usr/local/libexec/docker/cli-plugins/docker-compose /usr/local/libexec/docker/cli-plugins/
-WORKDIR /app
+WORKDIR /app/deployer
 ENV NODE_ENV=production
-COPY package.json ./
-COPY src src
+COPY deployer/package.json ./
+COPY deployer/src src
+# How a project is run: `platform verify` tests with the same file.
+COPY packages/platform/package.json ../packages/platform/
+COPY packages/platform/src/lib/service.ts ../packages/platform/src/lib/
 
 # Last, so a new commit rebuilds nothing above.
 ARG COMMIT
