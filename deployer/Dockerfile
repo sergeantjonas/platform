@@ -1,8 +1,8 @@
 # check=skip=InvalidDefaultArgInFrom
 
 # Built through `pnpm run build`, which passes the Node version and the commit.
-# Node's version is written down in package.json only, so it has no default here
-# and a plain `docker build` stops at the first line.
+# Node's version is written down in the root's package.json only, so it has no
+# default here and a plain `docker build` stops at the first line.
 ARG NODE_VERSION
 
 FROM docker:29.8.2-cli AS docker

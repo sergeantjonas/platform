@@ -1,9 +1,14 @@
+# The deployer is no package for others, but it shares the tools and their
+# versions, which are listed once in the root's package.json.
+packages:
+  - deployer
+
 # No dependency may run a script while it installs. One that asks to stops the
 # install, and is then allowed or refused by name under `allowBuilds`.
 strictDepBuilds: true
 
 # A new version waits a day before it can be installed, so a bad release is
-# usually pulled before it reaches this project.
+# usually pulled before it reaches this repo.
 minimumReleaseAge: 1440
 
 # A fresh clone installs by itself the first time a script runs.
