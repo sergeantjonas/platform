@@ -62,6 +62,7 @@ test('the editor gets the same rules', () => {
   expect(schema).toMatchObject({
     required: ['name', 'address', 'audience'],
     additionalProperties: false,
+    allowTrailingCommas: true,
     properties: {
       name: { patternErrorMessage: expect.stringContaining('single dashes') },
       audience: { enum: ['users', 'me'] },

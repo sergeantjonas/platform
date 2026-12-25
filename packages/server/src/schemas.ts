@@ -23,6 +23,10 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     contract?: Contract;
   }
+  interface FastifySchema {
+    /** Says in the contract that this route will go. Only then may it be removed. */
+    deprecated?: boolean;
+  }
 }
 
 /** Gives a handler the types of its route's schemas, from any library that follows Standard Schema. */

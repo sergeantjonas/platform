@@ -20,6 +20,7 @@ Its rules are in [`src/lib/project-file.ts`](https://github.com/sergeantjonas/pl
 ## The commands
 
 ```sh
+pnpm platform contract            # writes contract.json from the routes
 pnpm platform verify              # every check a change has to pass
 pnpm platform verify build page   # only these checks, in their own order
 pnpm platform push                # uploads the image that verify built
@@ -33,13 +34,33 @@ pnpm platform compress <folder>   # writes the compressed copies of a built page
 
 1. `format`: formatting and lint, with Biome
 2. `types`: the three parts of the project, each with its own `tsconfig` file
-3. `api`: the tests that Vitest finds
-4. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package. A project has none of its own.
-5. `page`: the tests that Playwright finds, against that image. It runs with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts).
+3. `contract`: see below
+4. `api`: the tests that Vitest finds
+5. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package. A project has none of its own.
+6. `page`: the tests that Playwright finds, against that image. It runs with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts).
 
 The tools are the project's own, so it lists them in its `devDependencies`. The image build runs the project's `build` script, which is `vite build && platform compress dist/web`.
 
 `deploy` writes to the `deploy` branch of the project, which the server follows, and waits until the site runs that commit. In the pipeline, `DEPLOY_TOKEN` holds the token it signs in to GitHub with.
+
+## The contract
+
+`contract.json` describes the routes that other projects use, as OpenAPI 3.1. `pnpm platform contract` writes it, and it is committed with the change. It reads the app that `buildApp(options)` in `src/server/app.ts` gives. That passes its options on to `createServer` of `@vyoh/server`, and must work without a database.
+
+A route is in the file when it says who uses it, under `config.contract`, and it then needs a schema for its answer. `/health` is always in it.
+
+`verify` refuses a file that no longer fits the routes, and a change that breaks what a caller counts on. On GitHub it compares with the commit before this one, so the pipeline has to check out two: `fetch-depth: 2` under `actions/checkout`. On a laptop it compares with the commit where the work left `main`.
+
+To rename or remove something, first add the new one beside it and mark the old one. Once that is merged, the old one can go:
+
+```ts
+const noteSchema = z.object({
+  title: z.string(),
+  name: z.string().register(z.globalRegistry, { deprecated: true }),
+});
+```
+
+A route that will go gets `deprecated: true` in its `schema`.
 
 ## The shared settings
 
