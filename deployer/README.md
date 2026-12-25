@@ -3,10 +3,11 @@
 Runs on the server and keeps every project on its list at the version that project wants. It pulls the image, checks it in a separate container, swaps it in through Compose, and watches it for a minute. A version that breaks makes place for the last good one. How and why is in [`docs/starter.md`](../docs/starter.md), under "The deploy".
 
 ```sh
-pnpm verify      # formatting, types, the image and the tests
-pnpm run format  # fixes the formatting
-pnpm run push    # uploads the image that verify built; the pipeline does this
+pnpm verify    # types, the image and the tests
+pnpm run push  # uploads the image that verify built; the pipeline does this
 ```
+
+Run these in this folder. The formatting, and the versions of Node and the tools, belong to the whole repo: see its [`README.md`](../README.md).
 
 The tests need Docker and git and take about three minutes, because a good version is watched for its full minute. They start their own registry and use the ports 2150 to 2191. Everything they make is called `deployer-test-…` and is removed afterwards.
 

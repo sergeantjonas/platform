@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { read, Stopped } from './run.ts';
 
 const NAME = 'platform-deployer';
@@ -18,7 +19,8 @@ export type Image = {
 };
 
 export function readImage(): Image {
-  const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
+  const root = join(import.meta.dirname, '../../..');
+  const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const nodeVersion = manifest.devEngines.runtime.version;
   const head = read('git', ['rev-parse', 'HEAD']);
   const commit = read('git', ['status', '--porcelain']) === '' ? `${head}` : `${head}-dirty`;
