@@ -4,6 +4,7 @@ export type Json = { [key: string]: unknown };
 
 const COMPONENTS = '#/components/schemas/';
 const PARTS = '#/$defs/';
+const WHOLE = '#';
 
 /** Holds the place of a schema while swagger describes a route, and says which one. */
 export const PLACE = 'x-schema';
@@ -59,53 +60,63 @@ export function tidy(document: Json, schemas: Json[]): Json {
 }
 
 /**
- * A schema can point into itself: at a part with a name, or at the whole when it
- * repeats itself. In the file those would point into the file. So what is pointed
- * at moves to `components`, where OpenAPI keeps such parts.
+ * A schema can point into itself: at a part with a name, or at something without
+ * one that repeats itself. In the file those would point into the file. So what
+ * is pointed at moves to `components`, where OpenAPI keeps such parts.
+ *
+ * Where a schema points depends on the route it is used on, because zod cuts a
+ * loop where it comes in. So what has no name is first written out in place, and
+ * moves only when it turns out to contain itself. It is then called after the
+ * schema with a name that it is in, which so gets the same content on every route.
  */
 function settle(root: Json, place: string, shared: Json): Json {
-  const parts = (root.$defs ?? {}) as Json;
+  const parts: Json = { ...(root.$defs as Json | undefined), [WHOLE]: root };
   const moved: Json = {};
-  const move = (name: string, schema: unknown, inside: string): string => {
-    if (!(name in moved)) {
-      moved[name] = {}; // For when it points at itself.
-      moved[name] = walk(schema, visitIn(inside));
-    }
-    return COMPONENTS + name;
+
+  /** Settles a part, and everything in it up to the next part with a name. */
+  const settlePart = (first: string, inside: string): Json => {
+    const loops = new Map<string, string>();
+    const open = new Set<string>();
+    const writeOut = (part: string): Json => {
+      if (open.has(part) && !loops.has(part)) loops.set(part, `${inside}.part${loops.size + 1}`);
+      const known = loops.get(part);
+      if (known !== undefined) return { $ref: COMPONENTS + known };
+      open.add(part);
+      const schema = walk(parts[part], follow) as Json;
+      open.delete(part);
+      const name = loops.get(part);
+      if (name === undefined) return schema;
+      moved[name] = schema;
+      return { $ref: COMPONENTS + name };
+    };
+    const follow = ({ $ref, ...marks }: Json): Json => {
+      const part = String($ref).replace(PARTS, '');
+      if (!Object.hasOwn(parts, part)) {
+        throw new CheckFailed(
+          `the schema of ${place} points at "${$ref}", which is not in that schema. Put it in there.`,
+        );
+      }
+      // zod calls a part without a name `__schema0`, and counts again for every route.
+      if (part === WHOLE || part.startsWith('__')) return { ...writeOut(part), ...marks };
+      if (!Object.hasOwn(moved, part)) {
+        moved[part] = {}; // For when it points at itself.
+        moved[part] = settlePart(part, part);
+      }
+      return { $ref: COMPONENTS + part, ...marks };
+    };
+    return writeOut(first);
   };
-  // zod numbers a part without a name, such as `__schema0`, and counts again for
-  // every route. So it is called after the schema that it is in, and its turn there.
-  const unnamed = new Map<string, string>();
-  const nameOf = (part: string, inside: string) => {
-    if (!part.startsWith('__')) return part;
-    const key = `${inside} ${part}`;
-    const turn = [...unnamed.keys()].filter((one) => one.startsWith(`${inside} `)).length + 1;
-    const name = unnamed.get(key) ?? `${inside}.part${turn}`;
-    unnamed.set(key, name);
-    return name;
-  };
-  const visitIn = (inside: string) => (schema: Json) => {
-    const { $defs, ...own } = schema;
-    const target = own.$ref;
-    if (typeof target !== 'string') return neutral(own);
-    if (target === '#') return { ...own, $ref: move(place, root, place) };
-    const part = target.startsWith(PARTS) ? target.slice(PARTS.length) : '';
-    if (!(part in parts)) {
-      throw new CheckFailed(
-        `the schema of ${place} points at "${target}", which is not in that schema. Put it in there.`,
-      );
-    }
-    const name = nameOf(part, inside);
-    return { ...own, $ref: move(name, parts[part], name === part ? part : inside) };
-  };
-  const settled = walk(root, visitIn(place)) as Json;
+
+  const settled = settlePart(WHOLE, place);
   for (const [name, schema] of Object.entries(moved)) {
-    if (name in shared && JSON.stringify(shared[name]) !== JSON.stringify(schema)) {
-      throw new CheckFailed(`two schemas are called "${name}". Give one of them another name.`);
+    if (Object.hasOwn(shared, name) && JSON.stringify(shared[name]) !== JSON.stringify(schema)) {
+      throw new CheckFailed(
+        `two schemas are called "${name}". Give one of them another name. If they are the same one, give a name to the part of it that repeats itself.`,
+      );
     }
     shared[name] = schema;
   }
-  return place in moved ? { $ref: COMPONENTS + place } : settled;
+  return settled;
 }
 
 const NOTES = ['title', 'description', 'default', 'deprecated', 'x-sunset'];
@@ -120,7 +131,7 @@ const NOTES = ['title', 'description', 'default', 'deprecated', 'x-sunset'];
  * looks like a breaking change in each of them.
  */
 function neutral(schema: Json): Json {
-  const { $schema, ...same } = schema;
+  const same = { ...schema };
   if ('format' in same) delete same.pattern;
   if (same.minimum === Number.MIN_SAFE_INTEGER) delete same.minimum;
   if (same.maximum === Number.MAX_SAFE_INTEGER) delete same.maximum;
@@ -139,16 +150,18 @@ function neutral(schema: Json): Json {
 /** Keywords with a value that is not a schema, although it can look like one. */
 const DATA = ['default', 'enum', 'examples', 'example'];
 /** Keywords with a schema per name. Such a name can look like a keyword. */
-const BY_NAME = ['properties', 'patternProperties', '$defs', 'dependentSchemas'];
+const BY_NAME = ['properties', 'patternProperties', 'dependentSchemas'];
 
-/** Passes every schema inside this one to `visit`, from the outside in. */
-function walk(node: unknown, visit: (schema: Json) => Json): unknown {
-  if (Array.isArray(node)) return node.map((one) => walk(one, visit));
+/** Writes every schema inside this one in its one form, and asks `follow` where one points. */
+function walk(node: unknown, follow: (schema: Json) => Json): unknown {
+  if (Array.isArray(node)) return node.map((one) => walk(one, follow));
   if (typeof node !== 'object' || node === null) return node;
-  return mapValues(visit(node as Json), (value, key) => {
+  const { $defs, $schema, ...schema } = node as Json;
+  if (typeof schema.$ref === 'string') return follow(schema);
+  return mapValues(neutral(schema), (value, key) => {
     if (DATA.includes(key)) return value;
-    if (BY_NAME.includes(key)) return mapValues(value as Json, (one) => walk(one, visit));
-    return walk(value, visit);
+    if (BY_NAME.includes(key)) return mapValues(value as Json, (one) => walk(one, follow));
+    return walk(value, follow);
   });
 }
 

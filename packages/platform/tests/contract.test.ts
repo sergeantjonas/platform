@@ -138,7 +138,7 @@ test('a schema that has a name or repeats itself is compared like any other', ()
     'Thread',
     'Thread.part1',
     'get.api.threads.200.part1',
-    'get.api.tree.200',
+    'get.api.tree.200.part1',
   ]);
   expect(paths['/api/author'].post.parameters).toEqual([
     { name: 'sort', in: 'query', required: false, schema: { $ref: '#/components/schemas/Sort' } },
@@ -151,6 +151,22 @@ test('a schema that has a name or repeats itself is compared like any other', ()
   expect(status).toBe(1);
   expect(output).toMatch(/GET \/api\/tree: removed the required property .*name/);
   expect(output).toMatch(/POST \/api\/author: removed the required property `name`/);
+});
+
+test('a schema that repeats itself through a named one can be used on every route', () => {
+  const project = newProject();
+  project.writeRoutes(`
+    const author = z.object({ name: z.string(), get posts() { return z.array(post); } });
+    author.register(z.globalRegistry, { id: 'Author' });
+    const post = z.object({ title: z.string(), by: author });
+    const answer = (path, schema) =>
+      api.get(path, { config, schema: { response: { 200: schema } } }, async () => ({}));
+    answer('/post', post);
+    answer('/posts', z.array(post));
+    answer('/author', author);`);
+  project.commit();
+  expect(Object.keys(project.contract().components.schemas)).toEqual(['Author']);
+  expect(project.platform('verify', 'contract')).toMatchObject({ status: 0 });
 });
 
 test('a field can be called like a word of JSON Schema', () => {
