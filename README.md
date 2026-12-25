@@ -2,9 +2,10 @@
 
 What every project on `vyoh.gg` shares. How it fits together, and what is still to be built, is in [`docs/starter.md`](docs/starter.md).
 
-| Folder                   | Holds                                                              |
-| ------------------------ | ------------------------------------------------------------------ |
-| [`deployer/`](deployer/) | runs on the server and keeps every project at the version it wants |
+| Folder                                 | Holds                                                              |
+| -------------------------------------- | ------------------------------------------------------------------ |
+| [`packages/server/`](packages/server/) | `@vyoh/server`, the Fastify server that every project runs on      |
+| [`deployer/`](deployer/)               | runs on the server and keeps every project at the version it wants |
 
 ```sh
 pnpm verify      # everything the pipeline checks; needs Docker, and takes about three minutes

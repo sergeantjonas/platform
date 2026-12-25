@@ -14,7 +14,7 @@
   },
   "scripts": {
     "format": "biome check --write",
-    "verify": "biome check && pnpm --recursive run verify"
+    "verify": "biome check && pnpm --recursive --workspace-concurrency=1 run verify"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.12",
