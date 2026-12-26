@@ -196,6 +196,8 @@ echo plain >"$(echo "$from" | sed s/age$/dump/)"; sleep 60\n`;
     }
 
     expect((await drill('nobody')).output).toContain('there is no copy of nobody');
+    copies.length = 0;
+    expect((await drill()).output).toContain('there are no copies in');
     await writeFile(settings, JSON.stringify({ ...file, ...REMOVER }));
     const harmful = await drill();
     expect(harmful.output).toContain('without a right to write or delete');

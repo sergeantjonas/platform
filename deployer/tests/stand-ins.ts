@@ -72,6 +72,13 @@ export async function standInForBackblaze(
       if (authorization !== 'reader' || searchParams.get('bucketId') !== 'id-of-copies') {
         return refuse();
       }
+      if (searchParams.get('prefix') === '') {
+        return json(response, 400, {
+          status: 400,
+          code: 'bad_request',
+          message: 'bad query string',
+        });
+      }
       return json(response, 200, listOf(copies, searchParams));
     }
     if (pathname.startsWith(`/file/${BUCKET}/`)) {
