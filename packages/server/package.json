@@ -1,6 +1,6 @@
 {
   "name": "@vyoh/server",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "The Fastify server that every project on vyoh.gg runs on.",
   "license": "UNLICENSED",
   "repository": {

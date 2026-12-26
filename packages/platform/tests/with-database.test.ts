@@ -15,10 +15,12 @@ beforeAll(() => {
 }, 5 * MINUTES);
 
 test('two projects can run `pnpm dev` at once', { timeout: 3 * MINUTES }, async () => {
-  // Another folder, because Vite allows one server for each.
+  // The same project in another folder, because Vite allows one server for each.
+  // Both use its one database.
+  const other = project.clone();
   const runs = [
     { commit: 'one', ...project.start('pnpm', ['dev'], { COMMIT: 'one' }) },
-    { commit: 'two', ...project.clone().start('pnpm', ['dev'], { COMMIT: 'two' }) },
+    { commit: 'two', ...other.start('pnpm', ['dev'], { COMMIT: 'two' }) },
   ];
   try {
     for (const { commit, output } of runs) {
