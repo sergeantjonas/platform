@@ -95,10 +95,13 @@ await migrate(join(import.meta.dirname, 'db/migrations'));
 A new version is first tested in a container beside the old one, on the same data. `app.deployment.isCheck` is true there and nowhere else, so work such as sending notifications can wait until the version is live:
 
 ```ts
-if (!app.deployment.isCheck) sendWaitingNotifications();
+const { deployNumber, isCheck } = app.deployment;
+if (deployNumber !== null && !isCheck) sendWaitingNotifications();
 ```
 
 `app.deployment` is there once the app has loaded, so read it in a plugin. The deployer says that it is a check through the variable `DEPLOY_CHECK`.
+
+`isCheck` is false in the tests too, and when `pnpm verify` starts the app to read its routes. So the example also looks at `deployNumber`, which is `null` when nothing deployed the app. The image test of `verify` does give it a number, so such work starts there, on an empty database. Stop a timer in an `onClose` hook, or it goes on after the app is closed.
 
 ## In the page
 

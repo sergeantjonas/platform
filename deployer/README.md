@@ -84,9 +84,10 @@ To remove a project, take it off the list first. The deployer then says in its l
 ```sh
 docker compose --project-name <name> down
 docker exec platform_deployer-deployer-1 rm -r /state/<name>
+docker image ls --all --digests --format '{{.Repository}}@{{.Digest}}' ghcr.io/<owner>/<name> | xargs --no-run-if-empty docker image rm
 ```
 
-This leaves its database, when it has one.
+The last line is for its images, which only a later deploy of the same project would clean up. All of this leaves its database, when it has one.
 
 ## Databases
 

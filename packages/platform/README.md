@@ -90,7 +90,7 @@ Something new is therefore optional or has a default. Removing, renaming or requ
 
 To make an optional column required, the first merge has only `.notNull()` in `schema.ts`, with code that always fills it in. `verify` says that the migration is still to come, and lets it pass. Once that is live, `pnpm db:generate` writes the migration.
 
-**When a migration fails on the server's data,** it stays on `main` as it is, and none after it runs. Write one that repairs the data, and give its folder an earlier time than the one that fails: they run in the order of their names.
+**When a migration fails on the server's data,** it stays on `main` as it is, and none after it runs. Write one that repairs the data, in a folder with an earlier time in its name than the one that fails: they run in the order of their names. Make that folder by hand, called `<time>_<name>` like the others, with only a `migration.sql` in it. `drizzle-kit generate --custom` would add a `snapshot.json` that says it comes after the newest one, and `pnpm db:generate` then refuses from there on.
 
 It looks at tables and columns, and not at views, indexes or rules such as `unique`. The tables are read from `src/server/db/schema.ts`, which has to export all of them, and the migrations are the folders in `src/server/db/migrations`. A project that brings another tool than Drizzle has only the image test.
 
