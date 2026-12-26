@@ -14,7 +14,7 @@
     }
   },
   "scripts": {
-    "dev": "pnpm run \"/^dev:/\"",
+    "dev": "platform dev",
     "dev:server": "platform database run node --watch src/server/main.ts",
     "dev:web": "vite",
     "build": "vite build && platform compress dist/web",

@@ -93,6 +93,8 @@ An image that is private has to be made public on GitHub's website, and `launch`
 
 When the second run is stopped while it waits for the first deploy, the next one makes another deploy of the same commit, unless the site already answers.
 
+**`pnpm platform dev`** is what `pnpm dev` runs. It picks a free port for the server and gives it to the server and to Vite, so two projects can run at once. With a fixed port, the page of the second project showed the data of the first, without a word.
+
 **`pnpm platform contract`** writes `contract.json` from the project's routes (see Contracts).
 
 **`pnpm platform verify`, `push` and `deploy`** are the pipeline. They also run on a laptop. A fifth command, `platform compress`, is for the project's own `build` script. It writes the compressed copies of the page's files.

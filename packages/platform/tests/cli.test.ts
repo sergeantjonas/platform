@@ -35,6 +35,7 @@ test.each([
   [['deploy', '--anyway'], 'Give nothing, --release, or the hash of a commit.'],
   [['deploy', '--release', '--anyway'], 'Only after a commit there can be --anyway.'],
   [['launch', 'now'], 'launch takes nothing'],
+  [['dev', 'now'], 'dev takes nothing'],
   [['compress'], 'Give the folder to compress'],
   [['backup'], 'Give `restore` and the name of a project'],
   [['backup', 'restore'], 'Give `restore` and the name of a project'],

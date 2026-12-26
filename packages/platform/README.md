@@ -23,6 +23,7 @@ Its rules are in [`src/lib/project-file.ts`](https://github.com/sergeantjonas/pl
 ```sh
 pnpm platform launch                    # puts the project online, in two runs
 pnpm platform contract                  # writes contract.json from the routes
+pnpm platform dev                       # starts the server and the page
 pnpm platform database run <command>    # runs a command with the project's database
 pnpm platform database reset            # starts that database over
 pnpm platform verify                    # every check a change has to pass
@@ -36,6 +37,8 @@ pnpm platform backup restore <project>  # puts a dump that is on the server back
 pnpm platform backup drill              # tests the copies at Backblaze
 pnpm platform compress <folder>         # writes the compressed copies of a built page
 ```
+
+`dev` runs the `dev:` scripts of the project side by side. They get a free port for the server in `PORT`, which the server listens on and which `vite.config.ts` passes `/api` and `/health` on to. So two projects can run at once. Vite takes the next free port for the page and prints it. To choose the port of the server: `PORT=3000 pnpm dev`. A `PORT` that your shell always sets is used as well, and then two projects get the same one again. A project from before this command changes two lines together: `"dev": "platform dev"` in `package.json`, and in `vite.config.ts` the address, which becomes `` `http://127.0.0.1:${process.env.PORT || 3000}` ``.
 
 `verify` stops at the first check that fails:
 
@@ -60,7 +63,7 @@ A project with a database gets one on this machine too, in Docker, with the Post
 "dev:server": "platform database run node --watch src/server/main.ts"
 ```
 
-`database run` starts the project's database when it does not run, runs `src/server/migrate.ts`, and starts the command with the address in `DATABASE_URL`. The data stays, and so does the container, which takes about 15 MB when nobody uses it. The databases of two projects can run side by side, because each has a container and a free port of its own. A copy of the project in another folder shares its database. A migration that is added while the command runs is there after the next start.
+`database run` starts the project's database when it does not run, runs `src/server/migrate.ts`, and starts the command with the address in `DATABASE_URL`. The data stays, and so does the container, which takes about 15 MB when nobody uses it. Two projects can run side by side, because the database of each has a container and a free port of its own too. A copy of the project in another folder shares its database. A migration that is added while the command runs is there after the next start.
 
 ```ts
 // vitest.config.ts

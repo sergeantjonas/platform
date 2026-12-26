@@ -5,6 +5,7 @@ import { CheckFailed, WrongUse } from './lib/run.ts';
 const commands: Record<string, () => Promise<(args: string[]) => void | Promise<void>>> = {
   launch: async () => (await import('./launch.ts')).launch,
   contract: async () => (await import('./contract.ts')).contract,
+  dev: async () => (await import('./dev.ts')).dev,
   database: async () => (await import('./database.ts')).database,
   verify: async () => (await import('./verify.ts')).verify,
   push: async () => (await import('./push.ts')).push,
@@ -15,6 +16,7 @@ const commands: Record<string, () => Promise<(args: string[]) => void | Promise<
 
 const USAGE = `pnpm platform launch                    puts the project online, in two runs
 pnpm platform contract                  writes contract.json from the routes
+pnpm platform dev                       starts the server and the page
 pnpm platform database run <command>    runs a command with the project's database
 pnpm platform database reset            starts that database over
 pnpm platform verify                    every check a change has to pass
