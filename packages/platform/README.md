@@ -9,8 +9,8 @@ Every project has a `platform.jsonc` in its root:
 ```jsonc
 {
   "$schema": "./node_modules/@vyoh/platform/project.schema.json",
-  "name": "hello", // folder, image and container
-  "address": "hello.vyoh.gg",
+  "name": "notes", // folder, image and container
+  "address": "notes.vyoh.gg",
   "audience": "users", // or "me", for a personal tool
   "database": "postgres-18" // left out: no database
 }
@@ -98,7 +98,7 @@ It looks at tables and columns, and not at views, indexes or rules such as `uniq
 
 ## Backups
 
-The deployer dumps a database before every deploy, and every night a second program does and sends a sealed copy to Backblaze. Both commands run on the owner's laptop, in any project.
+The deployer dumps a database before every deploy, and every night a second program does and sends a sealed copy to Backblaze. Both commands run on the owner's laptop, in any project. The server does its part from build step 7 of [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md) on.
 
 **`platform backup restore <project>`** shows the dumps on the server and asks which one to put back. It needs `ssh vyoh`. The deployer does the work, within a minute or after the deploy that is under way, and the command waits until it says how that went. The data from before stays on the server under another name, and the command ends with the line that removes it. To skip the question, give the name of the dump behind the project.
 
@@ -128,7 +128,7 @@ ssh vyoh 'docker exec --interactive platform_deployer-deployer-1 sh -c "umask 07
 1. The first run makes the public repo, pushes `main`, sets the merge rules and the alerts, and opens a pull request that adds the project to the server's list. It ends with what is left to do: merge that pull request, and wait until the pipeline has uploaded the image.
 2. The second run checks both, switches on the deploy after every merge, and makes the first deploy.
 
-A run does only what is not there yet, so it can be stopped at any point and started again. What cannot work, such as a name that is in use on the server, is refused before anything is made. On a project that is live, a run only puts back what is missing from the first one.
+A run does only what is not there yet, so it can be stopped at any point and started again. What cannot work, such as a name that is in use on the server or still has a database there, is refused before anything is made. On a project that is live, a run only puts back what is missing from the first one.
 
 It adds nothing to the status page: the second run ends with the lines for that.
 

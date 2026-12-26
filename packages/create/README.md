@@ -36,7 +36,7 @@ pnpm config set --location=global --json minimumReleaseAgeExclude '["@vyoh/*"]'
 
 ## With a database
 
-The project then also has `src/server/db/schema.ts` with an example table, the first migration, `src/server/migrate.ts`, a route that reads the table, and tests for that. `pnpm dev` starts the database, and `pnpm db:generate` writes the next migration. The project's own README says how to change a table, and how to replace the example before the project goes online. What the server does with the database is in [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md).
+The project then also has `src/server/db/schema.ts` with an example table, the first migration, `src/server/migrate.ts`, a route that reads the table, and tests for that. `pnpm dev` starts the database, and `pnpm db:generate` writes the next migration. The project's own README says how to change a table, and how to replace the example before the project goes online. Such a project can go online from build step 7 of [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md) on. What the server does with the database is in there too.
 
 To give a project that is there already a database, make one with `--database` beside it and take over what is different.
 

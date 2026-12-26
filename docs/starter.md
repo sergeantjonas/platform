@@ -1,6 +1,6 @@
 # The starter
 
-**Status:** Done. The plan was agreed on 2026-12-24, and its eleven build steps were finished on 2026-12-25: `hello` is live at `hello.vyoh.gg`, and every merge in `github.com/sergeantjonas/hello` goes live by itself. The deployer from `deployer/` in this repo runs on the server and follows the list in the private repo `github.com/sergeantjonas/infra`. How projects share contracts was decided on 2026-12-25 (see Contracts). The three packages are in `packages/` and on npm, and `hello` runs on them. A new project is made with `pnpm create @vyoh` and goes online with `pnpm platform launch`. What comes next is under Later.
+**Status:** Done. The plan was agreed on 2026-12-24, and its eleven build steps were finished on 2026-12-25: `hello` is live at `hello.vyoh.gg`, and every merge in `github.com/sergeantjonas/hello` goes live by itself. The deployer from `deployer/` in this repo runs on the server and follows the list in the private repo `github.com/sergeantjonas/infra`. It is an older one, which knows nothing about databases yet: what this document says about those starts with step 7 of [`database.md`](database.md). How projects share contracts was decided on 2026-12-25 (see Contracts). The three packages are in `packages/` and on npm, and `hello` runs on them. A new project is made with `pnpm create @vyoh` and goes online with `pnpm platform launch`. What comes next is under Later.
 
 The starter turns an idea into a running project, and a merge into a live site. The first slice is done when an empty project, created and launched with the starter, is live at its own address. The throwaway project of step 10 was, on 2026-12-25. The first project, `hello.vyoh.gg`, starts by hand and becomes the template. A version that fails its check must leave the site running, and one that breaks in its first minute must be replaced by the previous version.
 
@@ -199,7 +199,7 @@ The server is x86. On a Mac with an Apple chip, `verify` runs the same checks on
 
 A known security problem in a dependency is reported and does not block a merge.
 
-This repo has the same merge rule and the same jobs, for the deployer's image, with `release` in the place of `deploy`. That job offers the packages to npm. A run takes about eight minutes. The deployer's tests need five of them, because they watch good versions for the full minute. Making a project from the packages and checking it takes 80 seconds (2026-12-25). Both are in one job, one after the other, because the deployer's tests are sensitive to load.
+This repo has the same merge rule and the same jobs, for the deployer's image, with `release` in the place of `deploy`. That job offers the packages to npm. A run takes about twelve minutes. The deployer's tests need six of them, because they watch good versions for the full minute. Making a project of each kind from the packages and checking both takes about a minute and a half (2026-12-26). Both are in one job, one after the other, because the deployer's tests are sensitive to load.
 
 ## The deploy
 
