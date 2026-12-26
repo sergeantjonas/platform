@@ -29,6 +29,7 @@ test('every run of `pnpm dev` has a server and a page of its own', {
       await vi.waitFor(
         async () => {
           const [, page] = /Local: +(http:\S+)/.exec(output()) ?? [];
+          expect(page, output()).toBeDefined();
           const answer = await (await fetch(`${page}api/hello`)).json();
           expect(answer, output()).toMatchObject({ commit: COMMIT });
         },
