@@ -1,80 +1,30 @@
-# Calls the repo's own scripts and decides nothing itself: what is checked is in
-# the `verify` script of each package.json, and what is uploaded in
-# deployer/scripts/ and packages/create/scripts/release.ts. Actions are pinned
-# by commit, with the version they had beside it.
+# Only to measure, on a pull request that is not merged: what a database adds to
+# a run of a project, on a machine that has no image yet.
 name: pipeline
-
-on:
-  pull_request:
-  push:
-    branches: [main]
-
+on: pull_request
 permissions:
   contents: read
-
-# Runs on main go one at a time, and each merge waits its turn: with the
-# default queue of one, a merge that waits is dropped when the next arrives,
-# and its commit would have no image. A pull request gets a group of its own,
-# so it waits for nothing.
-concurrency:
-  group: ${{ github.event_name == 'push' && 'main' || github.run_id }}
-  queue: max
-
-env:
-  # pnpm colours its output only when asked to on a build machine.
-  FORCE_COLOR: 1
-
 jobs:
-  # The merge rule on main asks for this job by name.
-  verify:
-    if: github.event_name == 'pull_request'
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [without, with]
+        run: [1, 2, 3]
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - run: pnpm verify
-
-  # The deployer's image that is uploaded is the one this job just tested.
-  main:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - run: pnpm verify
-      - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-        env:
-          TOKEN: ${{ github.token }}
-      - run: pnpm --filter deployer run push
-
-  # Offers the packages to npm when the merge raised their version. A job of its
-  # own, because every step of a job can use its rights. npm knows this repo, the
-  # name of this file and the environment, so no key is stored. Its settings take
-  # a version from here only as an offer, which the owner approves there.
-  release:
-    needs: main
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    # GitHub gives it to main only. npm does not look at the branch, so without
-    # it a branch that changes this file could offer code that was never merged.
-    environment: npm
-    permissions:
-      contents: read
-      id-token: write # tells npm which repo, file and environment this is
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # The version is compared with the commit before this one.
-          fetch-depth: 2
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - run: pnpm --filter @vyoh/create run release
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir packages/create/template exec playwright install-deps webkit chromium
+      - name: measure
+        run: |
+          git config --global user.name measure
+          git config --global user.email measure@example.com
+          node=$(pnpm exec node -p process.execPath)
+          cd "$RUNNER_TEMP"
+          extra=${{ matrix.kind == 'with' && '--database' || '' }}
+          "$node" "$GITHUB_WORKSPACE/packages/create/src/cli.ts" --name measure --description Measures. --audience me --packages "$GITHUB_WORKSPACE" $extra
