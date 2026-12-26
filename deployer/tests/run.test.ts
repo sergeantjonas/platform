@@ -1,7 +1,7 @@
 import { rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, inject, test } from 'vitest';
-import { commitOf, docker } from '../src/docker.ts';
+import { docker, labelsOf } from '../src/docker.ts';
 import { deployerContainer, entryOf } from './deployer.ts';
 import { publish, publishTo, removeAfterwards, versionOf } from './projects.ts';
 import { writeDeploy, writeList } from './repos.ts';
@@ -17,12 +17,12 @@ describe.concurrent("the deployer's own image", () => {
     // Last in, first out: the deployer goes before what it started.
     for (const entry of [one, two]) removeAfterwards(entry, onTestFinished);
     await publish(one, 'none', 'turns unhealthy', 'none, and newer');
-    await publish(two, 'none');
+    await publish(two, 'none, with a database');
     const deployer = await deployerContainer('two-projects', inject('registry'), onTestFinished);
     const { repos } = deployer;
     writeList(repos, [one, two]);
     writeDeploy(repos, one, 1, 'none');
-    writeDeploy(repos, two, 1, 'none');
+    writeDeploy(repos, two, 1, 'none, with a database');
     await deployer.start();
     await deployer.says(`${one.name}: watching 1`);
     await deployer.says(`${two.name}: watching 1`);
@@ -34,7 +34,7 @@ describe.concurrent("the deployer's own image", () => {
 
     // One goes back while the other gets a new version.
     writeDeploy(repos, one, 2, 'turns unhealthy');
-    writeDeploy(repos, two, 2, 'none');
+    writeDeploy(repos, two, 2, 'none, with a database');
     await deployer.says(`${one.name}: watching 2`);
     // It started a moment ago, and breaks after six seconds.
     await expect.poll(() => ask(one.port), { timeout: 5_000 }).toBe(2);
@@ -59,7 +59,7 @@ describe.concurrent("the deployer's own image", () => {
 
     // The last good one stays as the way back, and not the number before.
     const isHere = async (fault: Fault) =>
-      (await commitOf(versionOf(one, 1, fault).image)) !== undefined;
+      (await labelsOf(versionOf(one, 1, fault).image)) !== undefined;
     await expect.poll(() => isHere('turns unhealthy'), { timeout: 10_000 }).toBe(false);
     expect([await isHere('none'), await isHere('none, and newer')]).toEqual([true, true]);
 
@@ -101,7 +101,7 @@ describe.concurrent("the deployer's own image", () => {
     await deployer.start();
     await deployer.says('pulling');
     await deployer.kill();
-    expect(await commitOf(image)).toBeUndefined();
+    expect(await labelsOf(image)).toBeUndefined();
     await docker(['unpause', own]);
 
     await deployer.start();

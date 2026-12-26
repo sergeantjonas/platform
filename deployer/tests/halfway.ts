@@ -1,0 +1,102 @@
+import { spawn } from 'node:child_process';
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { expect, inject, type TestContext } from 'vitest';
+import { start } from '../src/compose.ts';
+import { databaseUrlIn, prepareDatabase } from '../src/database.ts';
+import type { Project, Version } from '../src/deploy.ts';
+import { DEPLOY_NUMBER_LABEL, docker } from '../src/docker.ts';
+import { writeFacts } from '../src/files.ts';
+import { projectOf, publish, removeAfterwards, versionOf } from './projects.ts';
+import type { Fault } from './versions.ts';
+
+const stateDirectory = inject('stateDirectory');
+
+/**
+ * A project with version 1 running, without waiting for the minute it is
+ * watched, and a version 2 that breaks once it is live.
+ */
+export async function liveProject(
+  name: string,
+  port: number,
+  { onTestFinished }: Pick<TestContext, 'onTestFinished'>,
+  faults: [good: Fault, broken: Fault] = ['none', 'turns unhealthy'],
+) {
+  const project = projectOf(name, port);
+  removeAfterwards(project, onTestFinished);
+  await publish(project, ...faults);
+  const good = versionOf(project, 1, faults[0]);
+  const directory = join(stateDirectory, project.name);
+  await mkdir(directory, { recursive: true });
+  if (faults[0].endsWith('with a database')) await prepareDatabase(project, directory, true);
+  await start(project, good, directory, await databaseUrlIn(directory));
+  await writeFacts(directory, { lastGood: good, failed: [] });
+  return { project, directory, good, broken: versionOf(project, 2, faults[1]) };
+}
+
+/**
+ * Such as `1:exited 2:created`. In one command, because some states last only a
+ * few hundred milliseconds.
+ */
+export async function stateOf(composeProject: string): Promise<string> {
+  const format = `{{.Label "${DEPLOY_NUMBER_LABEL}"}}:{{.State}}`;
+  const filter = `label=com.docker.compose.project=${composeProject}`;
+  const containers = await docker(['ps', '--all', '--filter', filter, '--format', format]);
+  return containers.split('\n').sort().join(' ');
+}
+
+/** Such as `database:running`, and `making` for the container that makes the data. */
+export async function stateOfDatabase({ name }: Project): Promise<string> {
+  const filter = `name=${name}_database`;
+  const containers = await docker([
+    ...['ps', '--all', '--filter', filter, '--format', '{{.Names}}:{{.State}}'],
+  ]);
+  return containers
+    .split('\n')
+    .map((line) => line.replace(/^.*_database_make:/, 'making:').replace(/^.*-1:/, 'database:'))
+    .sort()
+    .join(' ');
+}
+
+/**
+ * Starts a deploy, waits until it says it is at `step` and Docker is in the
+ * state that `halfway` describes, and kills it with all it started. Fails when
+ * the kill came too late to leave that state behind.
+ */
+export async function killAt(
+  step: string,
+  halfway: RegExp,
+  project: Project,
+  version: Version,
+  look = () => stateOf(step.startsWith('checking') ? `${project.name}_check` : project.name),
+) {
+  const script = join(import.meta.dirname, 'deploy-once.ts');
+  const input = JSON.stringify({ project, version, stateDirectory });
+  const child = spawn(process.execPath, [script, input], { detached: true });
+  const closed = new Promise((resolve) => child.on('close', resolve));
+  let output = '';
+  child.stderr.on('data', (data) => {
+    output += data;
+  });
+  child.stdout.on('data', (data) => {
+    output += data;
+  });
+  while (!output.includes(step) || !halfway.test(await look())) {
+    if (child.exitCode !== null) throw new Error(`It ended before "${step}":\n${output}`);
+    await sleep(10);
+  }
+  // The minus reaches the whole group: a container that stops takes the
+  // commands it was running along.
+  process.kill(-(child.pid as number), 'SIGKILL');
+  await closed;
+  expect(await look(), `state after a kill at "${step}"`).toMatch(halfway);
+}
+
+export async function historyOf({ name }: Project): Promise<string[]> {
+  const lines = (await readFile(join(stateDirectory, 'history.jsonl'), 'utf8')).trimEnd();
+  const deploys = lines.split('\n').map((line) => JSON.parse(line));
+  return deploys
+    .filter(({ project }) => project === name)
+    .map(({ deployNumber, result }) => `${deployNumber} ${result}`);
+}

@@ -5,17 +5,12 @@ import { inject, type TestContext } from 'vitest';
 import { readImage } from '../scripts/lib/image.ts';
 import { docker, dockerOutput } from '../src/docker.ts';
 import type { Entry } from '../src/list.ts';
+import { projectOf } from './projects.ts';
 import { OWNER, PREFIX } from './versions.ts';
 
 export function entryOf(name: string, port: number): Entry {
-  const full = `${PREFIX}${name}`;
-  return {
-    name: full,
-    address: `${full}.example.com`,
-    repo: `${OWNER}/${full}`,
-    port,
-    audience: 'users',
-  };
+  const project = projectOf(name, port);
+  return { ...project, address: `${project.name}.example.com`, audience: 'users' };
 }
 
 /** The deployer's own image as it runs on the server, but looking every second. */

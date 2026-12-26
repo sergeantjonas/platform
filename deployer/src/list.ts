@@ -3,8 +3,6 @@ import { mistakesIn, type Project, type Version } from './deploy.ts';
 /** A project as the server's list describes it. */
 export type Entry = Project & {
   address: string;
-  /** On GitHub: `<owner>/<name>`. */
-  repo: string;
   /** Not used here: nginx asks for a password when it is "me". */
   audience: 'users' | 'me';
 };

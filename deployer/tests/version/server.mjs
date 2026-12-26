@@ -1,13 +1,31 @@
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 
 // Later than a check takes, so these versions only break once they are live.
-const { FAULT, COMMIT, DEPLOY_NUMBER } = process.env;
+const { FAULT, COMMIT, DEPLOY_NUMBER, DATABASE_URL } = process.env;
 const BREAKS_AFTER_MS = 6_000;
 let broken = FAULT === 'never healthy';
 
-const server = createServer((_request, response) => {
+/** Whether something answers there. Signing in would need a driver. */
+function databaseAnswers() {
+  if (!DATABASE_URL) return true;
+  const { hostname: host, port } = new URL(DATABASE_URL);
+  return new Promise((resolve) => {
+    const socket = connect({ host, port: Number(port), timeout: 1_000 });
+    const end = (answer) => {
+      socket.destroy();
+      resolve(answer);
+    };
+    socket.on('connect', () => end(true));
+    socket.on('timeout', () => end(false));
+    socket.on('error', () => end(false));
+  });
+}
+
+const server = createServer(async (_request, response) => {
   if (broken && FAULT === 'hangs') return;
-  response.writeHead(broken ? 500 : 200, { 'content-type': 'application/json' });
+  const status = broken ? 500 : (await databaseAnswers()) ? 200 : 503;
+  response.writeHead(status, { 'content-type': 'application/json' });
   response.end(JSON.stringify({ commit: COMMIT, deployNumber: Number(DEPLOY_NUMBER) }));
 });
 // Healthy inside its container, and out of reach for everyone else.

@@ -1,11 +1,15 @@
 import { inject, type TestContext } from 'vitest';
 import type { Project, Version } from '../src/deploy.ts';
 import { docker } from '../src/docker.ts';
-import { type Fault, OWNER } from './versions.ts';
+import { type Fault, OWNER, PREFIX } from './versions.ts';
 
 const versions = inject('versions');
 
 type Named = Pick<Project, 'name'>;
+
+export function projectOf(name: string, port: number): Project {
+  return { name: `${PREFIX}${name}`, port, repo: `${OWNER}/${PREFIX}${name}` };
+}
 
 /** What the deployer calls a project's image, without the digest. */
 const nameOf = ({ name }: Named, registry: string) => `${registry}/${OWNER}/${name}`;
@@ -38,7 +42,7 @@ export function neverUploaded(version: Version): Version {
 }
 
 /**
- * Removes a project's containers and networks when the test is done. Docker has
+ * Removes a project's containers, networks and data when the test is done. Docker has
  * room for about 30 networks, and every project takes one or two. The hook has
  * to come from the test itself: Vitest's global one mixes up concurrent tests.
  */
@@ -47,8 +51,12 @@ export function removeAfterwards(
   onTestFinished: TestContext['onTestFinished'],
 ): void {
   onTestFinished(async () => {
-    for (const composeProject of [`${name}_check`, name]) {
+    const database = `${name}_database`;
+    // The database last: the others are on its network.
+    for (const composeProject of [`${name}_check`, name, database]) {
       await docker(['compose', '--project-name', composeProject, 'down', '--timeout', '0']);
     }
+    await docker(['rm', '--force', `${database}_make`]);
+    await docker(['volume', 'rm', '--force', database]);
   });
 }

@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { DATABASE_LABEL } from '../../packages/platform/src/lib/database.ts';
 
 const COMMAND_TIMEOUT_MS = 2 * 60 * 1000;
 
@@ -7,24 +8,35 @@ const COMMAND_TIMEOUT_MS = 2 * 60 * 1000;
 export class DockerRefused extends Error {}
 
 /** Runs `docker` and returns what it printed. */
-export async function docker(args: string[], timeout = COMMAND_TIMEOUT_MS): Promise<string> {
-  const { stdout } = await dockerOutput(args, timeout);
+export async function docker(
+  args: string[],
+  timeout = COMMAND_TIMEOUT_MS,
+  input = '',
+): Promise<string> {
+  const { stdout } = await dockerOutput(args, timeout, input);
   return stdout.trim();
 }
 
 export function dockerOutput(
   args: string[],
   timeout = COMMAND_TIMEOUT_MS,
+  input = '',
 ): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
-    const options = { timeout, maxBuffer: 64 * 1024 * 1024 };
-    execFile('docker', args, options, (error, stdout, stderr) => {
+    // `docker run` passes a normal stop on to the container and waits for that.
+    const killSignal = 'SIGKILL' as const;
+    const options = { timeout, killSignal, maxBuffer: 64 * 1024 * 1024 };
+    const command = execFile('docker', args, options, (error, stdout, stderr) => {
       if (!error) return resolve({ stdout, stderr });
+      if (error.killed) return reject(new Error(`docker ${args[0]} took too long`));
       // A command that was cut off has no exit code, and says nothing about
       // what it was asked to do.
       if (typeof error.code !== 'number') return reject(error);
       reject(new DockerRefused(stderr.trim().split('\n').at(-1) || error.message));
     });
+    // It can end before it has read anything, and its exit code says why.
+    command.stdin?.on('error', () => {});
+    command.stdin?.end(input);
   });
 }
 
@@ -33,6 +45,11 @@ export type Container = {
   image: string;
   /** From the image's label. */
   commit: string;
+  /** From the image's label: empty when it asks for no database. */
+  database: string;
+  /** The address it was started with. */
+  databaseUrl: string | undefined;
+  /** `NaN` for a database, which belongs to no deploy. */
   deployNumber: number;
   status: 'created' | 'running' | 'paused' | 'restarting' | 'removing' | 'exited' | 'dead';
   health: 'starting' | 'healthy' | 'unhealthy' | 'none';
@@ -43,13 +60,18 @@ export type Container = {
 
 export const DEPLOY_NUMBER_LABEL = 'gg.vyoh.deploy-number';
 const COMMIT_LABEL = 'org.opencontainers.image.revision';
+const DATABASE_URL = 'DATABASE_URL=';
 
 /**
  * Finds the containers the deployer made, by their labels. An interrupted swap
  * leaves one under another name, and then there are two.
  */
-export async function containersOf(composeProject: string, tries = 10): Promise<Container[]> {
-  const labels = [`com.docker.compose.project=${composeProject}`, DEPLOY_NUMBER_LABEL];
+export async function containersOf(
+  composeProject: string,
+  label = DEPLOY_NUMBER_LABEL,
+  tries = 10,
+): Promise<Container[]> {
+  const labels = [`com.docker.compose.project=${composeProject}`, label];
   const filters = labels.flatMap((label) => ['--filter', `label=${label}`]);
   const ids = await docker(['ps', '--all', '--quiet', ...filters]);
   if (ids === '') return [];
@@ -61,13 +83,17 @@ export async function containersOf(composeProject: string, tries = 10): Promise<
     // it can go between these two commands.
     if (!(error instanceof DockerRefused) || tries <= 1) throw error;
     await sleep(100);
-    return containersOf(composeProject, tries - 1);
+    return containersOf(composeProject, label, tries - 1);
   }
   // biome-ignore lint/suspicious/noExplicitAny: Docker's own shape, read once here.
   return JSON.parse(inspected).map((container: any) => ({
     id: container.Id,
     image: container.Config.Image,
     commit: container.Config.Labels[COMMIT_LABEL] ?? '',
+    database: container.Config.Labels[DATABASE_LABEL] ?? '',
+    databaseUrl: container.Config.Env?.find((one: string) => one.startsWith(DATABASE_URL))?.slice(
+      DATABASE_URL.length,
+    ),
     deployNumber: Number(container.Config.Labels[DEPLOY_NUMBER_LABEL]),
     status: container.State.Status,
     health: container.State.Health?.Status ?? 'none',
@@ -76,11 +102,19 @@ export async function containersOf(composeProject: string, tries = 10): Promise<
   }));
 }
 
-/** The commit an image says it was built from, or `undefined` when the image is not here. */
-export async function commitOf(image: string): Promise<string | undefined> {
+/** The commit an image was built from, and the database it asks for. Both can be empty. */
+export type Labels = { commit: string; database: string };
+
+/** What an image says about itself, or `undefined` when it is not here. */
+export async function labelsOf(image: string): Promise<Labels | undefined> {
   try {
-    const format = `{{index .Config.Labels "${COMMIT_LABEL}"}}`;
-    return await docker(['image', 'inspect', '--format', format, image]);
+    const labels = await docker([
+      ...['image', 'inspect', '--format', '{{json .Config.Labels}}', image],
+    ]);
+    // An image without any label has `null`.
+    const { [COMMIT_LABEL]: commit = '', [DATABASE_LABEL]: database = '' } =
+      JSON.parse(labels) ?? {};
+    return { commit, database };
   } catch (error) {
     if (error instanceof DockerRefused) return undefined;
     throw error;

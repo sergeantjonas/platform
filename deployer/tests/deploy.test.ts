@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
+import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, inject, test } from 'vitest';
+import { service } from '../../packages/platform/src/lib/service.ts';
 import { deploy, type Project } from '../src/deploy.ts';
-import { containersOf } from '../src/docker.ts';
-import { neverUploaded, publish, removeAfterwards, versionOf } from './projects.ts';
-import { type Fault, PREFIX } from './versions.ts';
+import { containersOf, docker } from '../src/docker.ts';
+import { neverUploaded, projectOf, publish, removeAfterwards, versionOf } from './projects.ts';
+import type { Fault } from './versions.ts';
 import { visit } from './visitor.ts';
 
 const stateDirectory = inject('stateDirectory');
@@ -20,12 +22,32 @@ const running = async (project: Project) =>
   (await containersOf(project.name)).map(({ deployNumber, status }) => ({ deployNumber, status }));
 
 describe('one project, one version after the other', () => {
-  const project = { name: `${PREFIX}five`, port: 2190 };
+  const project = projectOf('five', 2190);
 
   beforeAll(async () => {
     const broken: Fault[] = ['never healthy', 'turns unhealthy', 'hangs', 'crashes'];
     await publish(project, 'none', ...broken, 'is unreachable');
     expect(await deployTo(project, 1, 'none')).toEqual({ result: 'live', running: 1 });
+  });
+
+  test('without a database it gets nothing of one', async () => {
+    const files = await readdir(join(stateDirectory, project.name));
+    expect(files.filter((file) => file.includes('database'))).toEqual([]);
+    const volumes = ['volume', 'ls', '--quiet', '--filter', `name=${project.name}`];
+    expect(await docker(volumes)).toBe('');
+    const text = readFileSync(join(stateDirectory, project.name, 'compose.yaml'), 'utf8');
+    const version = versionOf(project, 1, 'none');
+    expect(JSON.parse(text)).toEqual({
+      name: project.name,
+      services: {
+        app: {
+          ...service(version),
+          labels: { 'gg.vyoh.deploy-number': '1' },
+          ports: [`127.0.0.1:${project.port}:3000`],
+          restart: 'unless-stopped',
+        },
+      },
+    });
   });
 
   test('a version that fails its check never reaches a visitor', async () => {
@@ -91,7 +113,7 @@ test.each([
   ['image', {}, { image: 'ghcr.io/someone/project:latest' }],
 ])('a wrong %s is refused', async (what, project, version) => {
   const wanted = deploy(
-    { name: `${PREFIX}refused`, port: 2191, ...project },
+    { ...projectOf('refused', 2191), ...project },
     { ...versionOf({ name: 'refused' }, 1, 'none'), ...version },
     quiet,
   );
@@ -99,7 +121,7 @@ test.each([
 });
 
 test('a first version that breaks is stopped', async ({ onTestFinished }) => {
-  const project = { name: `${PREFIX}first`, port: 2191 };
+  const project = projectOf('first', 2191);
   removeAfterwards(project, onTestFinished);
   await publish(project, 'turns unhealthy');
   const outcome = await deployTo(project, 1, 'turns unhealthy');
