@@ -1,6 +1,6 @@
 // How the database of every project is made and run. The deployer does it with
-// exactly this on the server, and `platform verify` will too, so a project meets
-// the same Postgres everywhere.
+// exactly this on the server, and `platform verify` too, so a project meets the
+// same Postgres everywhere.
 //
 // The deployer has no packages in its image. So this file imports nothing.
 
@@ -13,6 +13,8 @@ export const MAJOR = '18';
 export const MIGRATION_FILE = 'src/server/migrate.ts';
 /** How that ends when a table stayed in use. It has changed nothing then. */
 export const TABLE_IN_USE = 75;
+/** How long it may take. */
+export const MIGRATION_MINUTES = 3;
 /** The version is only here to be read: Docker goes by the digest. */
 export const DATABASE_IMAGE =
   'postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5';

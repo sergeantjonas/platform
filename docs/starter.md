@@ -23,7 +23,7 @@ It is plain data, so the pipeline and later the devhub can read it without runni
 
 Rules for growing it:
 
-- A new field is optional, and leaving it out means the project does not need it. `database`, `signIn`, `secrets`, `signals`, `libraries` and `compose` arrive this way.
+- A new field is optional, and leaving it out means the project does not need it. `database` came this way (see [`database.md`](database.md)), and `signIn`, `secrets`, `signals`, `libraries` and `compose` will.
 - An unknown field is an error in the project's own command, so a typo is caught. The devhub reads projects on many versions and ignores fields it does not know.
 - An address is one name directly under `vyoh.gg`, because the server's certificate and its nginx entry cover no other. A project with a domain of its own needs more than another rule here.
 - The installed version of `@vyoh/platform` decides what is valid. The file has no version number of its own. A renamed field is a big version of the platform, and its pull request rewrites the file.

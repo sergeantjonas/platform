@@ -48,9 +48,11 @@ EXPOSE 3000
 # Last, so a new commit rebuilds nothing above.
 ARG COMMIT
 ARG REPO
+ARG DATABASE
 ENV COMMIT=$COMMIT
 LABEL org.opencontainers.image.revision=$COMMIT \
-      org.opencontainers.image.source=$REPO
+      org.opencontainers.image.source=$REPO \
+      gg.vyoh.database=$DATABASE
 
 # No HEALTHCHECK: whoever runs the image defines it, so an older image is
 # checked the same way as a new one.

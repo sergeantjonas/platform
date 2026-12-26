@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import type { DATABASE } from './database.ts';
 import { PROJECT_FILE, parseProjectFile } from './project-file.ts';
 import { CheckFailed, read } from './run.ts';
 
@@ -7,6 +8,7 @@ export type Project = {
   /** Where it is online, such as `hello.vyoh.gg`. */
   address: string;
   audience: 'users' | 'me';
+  database: typeof DATABASE | undefined;
   /** One sentence about it, from package.json. */
   description: string;
   nodeVersion: string;
@@ -26,7 +28,9 @@ export function readProject(): Project {
   if (!existsSync(PROJECT_FILE)) {
     throw new CheckFailed(`${PROJECT_FILE} is missing. Run this in the root of a project.`);
   }
-  const { name, address, audience } = parseProjectFile(readFileSync(PROJECT_FILE, 'utf8'));
+  const { name, address, audience, database } = parseProjectFile(
+    readFileSync(PROJECT_FILE, 'utf8'),
+  );
   const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
   // The server reports the name from package.json, the image takes it from here.
   if (manifest.name !== name) {
@@ -45,6 +49,7 @@ export function readProject(): Project {
     name,
     address,
     audience,
+    database,
     description: String(manifest.description ?? ''),
     nodeVersion,
     commit,

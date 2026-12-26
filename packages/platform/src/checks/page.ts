@@ -1,7 +1,10 @@
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { databaseUrl, MIGRATION_FILE, MIGRATION_MINUTES, SERVICE } from '../lib/database.ts';
+import { letIn, ownDatabaseService, PASSWORD } from '../lib/postgres.ts';
 import { builtNow, readProject } from '../lib/project.ts';
 import { CheckFailed, MB, needDocker, read, run } from '../lib/run.ts';
 import { HEALTHY_WITHIN_SECONDS, MEMORY_MB, PORT, service } from '../lib/service.ts';
@@ -28,18 +31,21 @@ export async function page(): Promise<void> {
 
   // Started through Compose, as on the server, but on a free port of this machine
   // only. Its file has a folder of its own, because Compose reads the .env there.
-  const app = {
-    ...service({ image: project.image, deployNumber: DEPLOY_NUMBER }),
-    ports: [`127.0.0.1::${PORT}`],
-  };
+  const version = service({ image: project.image, deployNumber: DEPLOY_NUMBER });
+  const ports = [`127.0.0.1::${PORT}`];
+  const content =
+    project.database === undefined
+      ? { services: { app: { ...version, ports } } }
+      : withDatabase(version, ports);
   const folder = mkdtempSync(join(tmpdir(), 'verify-'));
   const file = join(folder, 'compose.yaml');
   // JSON is valid YAML, and needs no library to write.
-  writeFileSync(file, JSON.stringify({ services: { app } }));
+  writeFileSync(file, JSON.stringify(content));
   const projectName = `${project.name}-verify-${process.pid}`;
   const compose = ['compose', '--progress', 'quiet', '--project-name', projectName, '--file', file];
   const remove = () => {
-    read('docker', [...compose, 'down', '--timeout', '0']);
+    // Compose counts the container of a migration that was cut off as an orphan.
+    read('docker', [...compose, 'down', '--timeout', '0', '--volumes', '--remove-orphans']);
     rmSync(folder, { recursive: true, force: true });
   };
   // Ctrl-C would otherwise end this script and leave the container running.
@@ -50,7 +56,8 @@ export async function page(): Promise<void> {
   process.once('SIGINT', interrupted);
   process.once('SIGTERM', interrupted);
   try {
-    if (read('docker', [...compose, 'up', '--detach'], 'show') === undefined) {
+    if (project.database !== undefined) await migrate(compose);
+    if (read('docker', [...compose, 'up', '--detach', 'app'], 'show') === undefined) {
       throw new CheckFailed(`Docker Compose could not start a container from ${project.image}.`);
     }
     const name = read('docker', [...compose, 'ps', '--all', '--quiet', 'app']);
@@ -79,6 +86,57 @@ export async function page(): Promise<void> {
     await sleep(10);
     process.off('SIGINT', interrupted);
     process.off('SIGTERM', interrupted);
+  }
+}
+
+/**
+ * As on the server: the app and the migration find the database in a network
+ * that has no way out, and only the app has its normal one too.
+ */
+function withDatabase(version: ReturnType<typeof service>, ports: string[]) {
+  const environment = { ...version.environment, DATABASE_URL: databaseUrl(PASSWORD) };
+  return {
+    services: {
+      [SERVICE]: { ...ownDatabaseService('data'), networks: ['database'] },
+      migration: {
+        ...version,
+        environment,
+        command: ['node', MIGRATION_FILE],
+        healthcheck: { disable: true },
+        networks: ['database'],
+      },
+      app: { ...version, environment, ports, networks: ['default', 'database'] },
+    },
+    networks: { database: { internal: true } },
+    volumes: { data: {} },
+  };
+}
+
+/** Starts the database, and runs the migrations that are in the image. */
+async function migrate(compose: string[]): Promise<void> {
+  if (read('docker', [...compose, 'up', '--detach', SERVICE], 'show') === undefined) {
+    throw new CheckFailed('Docker Compose could not start the database.');
+  }
+  await letIn(compose);
+  console.log(`\nRunning ${MIGRATION_FILE} from the image on an empty database:\n`);
+  const { status, error } = spawnSync(
+    'docker',
+    [...compose, 'run', '--rm', '--no-TTY', 'migration'],
+    {
+      stdio: ['ignore', 'inherit', 'inherit'],
+      timeout: MIGRATION_MINUTES * 60_000,
+      killSignal: 'SIGKILL',
+    },
+  );
+  if ((error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT') {
+    throw new CheckFailed(
+      `${MIGRATION_FILE} was not done within ${MIGRATION_MINUTES} minutes, and the deployer gives it no longer.`,
+    );
+  }
+  if (status !== 0) {
+    throw new CheckFailed(
+      `${MIGRATION_FILE} ended with exit code ${status}, so this version would never go live. What it said is above.`,
+    );
   }
 }
 
