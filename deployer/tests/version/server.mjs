@@ -39,7 +39,8 @@ server.listen(3000, host, () => console.log('started'));
 
 if (FAULT === 'needs its database to run') {
   setInterval(async () => {
-    if (!(await databaseAnswers())) process.exit(1);
+    // Twice, because on a busy machine one that is there can answer too late.
+    if (!(await databaseAnswers()) && !(await databaseAnswers())) process.exit(1);
   }, 500);
 }
 
