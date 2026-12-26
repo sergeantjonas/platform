@@ -2,7 +2,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, type TestContext, test } from 'vitest';
 import { DATABASE_IMAGE } from '../../packages/platform/src/lib/database.ts';
-import { databaseUrlIn, prepareDatabase } from '../src/database.ts';
+import { databaseContainersOf, databaseUrlIn, prepareDatabase } from '../src/database.ts';
 import { deploy, type Project, resume, type Version } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
 import { readFacts } from '../src/files.ts';
@@ -152,14 +152,18 @@ describe.concurrent('the database of a project', () => {
     // Beside an old one that runs, has stopped or is gone. Made by hand, because
     // the last two are too short to hit.
     for (const [state, ...command] of [
-      ['database:created database:running'],
-      ['database:created database:exited', 'stop'],
-      ['database:created', 'rm', '--force'],
+      ['created running'],
+      ['created exited', 'stop'],
+      ['created', 'rm', '--force'],
     ]) {
       const [old] = await containersOf(`${project.name}_database`, 'com.docker.compose.service');
       await addUnstarted(project);
       if (command.length > 0) await docker([...command, old?.id ?? '']);
-      expect(await stateOfDatabase(project)).toBe(state);
+      // By inspecting them, which waits until Docker has noted the stop. Before
+      // Docker 28.3, the state in `docker ps` can still be `running` right after
+      // it (moby/moby#50133).
+      const statuses = (await databaseContainersOf(project)).map((one) => one.status);
+      expect(statuses.sort().join(' ')).toBe(state);
       await isFinished();
     }
   });
