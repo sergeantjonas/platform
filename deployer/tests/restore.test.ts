@@ -184,7 +184,7 @@ describe('a restore', () => {
 
   test('is asked for with `platform backup restore`, also on a new server', async (context) => {
     const { expect, onTestFinished } = context;
-    const project = projectOf('restore-asked', 2173);
+    const project = projectOf('restore-asked', 2149);
     removeAfterwards(project, onTestFinished);
     await publish(project, GOOD);
     const deployer = await deployerContainer('asked', inject('registry'), onTestFinished);
