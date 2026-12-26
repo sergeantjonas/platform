@@ -1,6 +1,6 @@
 # Databases
 
-**Status:** Plan, agreed on 2026-12-26. Steps 1 and 2 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, and runs the migrations. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
+**Status:** Plan, agreed on 2026-12-26. Steps 1 and 2 and the nightly backups of step 3 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, and runs the migrations. A second program makes the backups. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
 
 A project that has to remember something gets its own Postgres with one line in its project file. The server makes the database at the first deploy, changes it safely at later ones, and backs it up every night. A project without that line notices nothing of all this.
 
@@ -143,22 +143,24 @@ The pipeline does not hear why a deploy failed. A failed migration is known with
 
 ## Backups
 
-The runner is a second program in the deployer's image, in a container of its own on the server. One can stop without the other. It backs up every database that it finds by the label on the volume, and not the projects on the list. So a project that left the list is still backed up, and Keycloak's database only needs the same label. A database that is there and does not run counts as a failure. One failure makes the whole night a failure, and so does a disk with less than 20 GB free.
+The runner is a second program in the deployer's image, in a container of its own on the server. One can stop without the other. It backs up every database that it finds by the label on the volume, and not the projects on the list. So a project that left the list is still backed up, and Keycloak's database only needs the same label. A database that is there and does not run counts as a failure, when it is not back within 30 seconds. One failure makes the whole night a failure, and so does a disk with less than 20 GB free.
 
 Every night, for each of them:
 
 1. Dump it, with the `pg_dump` of its own container.
-2. Restore the dump in a throwaway Postgres. Every table has to be there, and may only be empty when the live one is empty too.
+2. Restore the dump in a throwaway Postgres. Every table has to be there, and may only be empty when the live one is empty too. The live one is asked before and after the dump, so a table that a visitor or a deploy changes meanwhile is no false alarm.
 3. Encrypt it with `age`, for a key that only the owner has.
-4. Send the encrypted copy away. The dump itself stays on the server for 14 days, unencrypted like the database beside it.
+4. Send the encrypted copy away. The dump itself stays on the server for 14 days, unencrypted like the database beside it. Old ones are removed only after a new one passed step 2, so the last good ones stay when every night fails.
+
+A dump that fails step 2 is not sent, and ends in `.untested`. A night that was missed or cut off is done when the runner is back, and at most three times, because something in it could be what stops the runner.
 
 For a database of 68 MB, the first three took 3.8 seconds.
 
-**Where copies go** is a list in the runner's settings. It has one place now, a bucket at Backblaze with a lock of 30 days, which nobody can shorten. The second server becomes another kind of place in that list, before Backblaze. The key on the server can only write, and the runner refuses any other.
+**Where copies go** is a list in the runner's settings. It has one place now, a bucket at Backblaze with a lock of 30 days, which nobody can shorten. The second server becomes another kind of place in that list, before Backblaze. The key on the server can only write in that bucket, and the runner refuses any other, every night again. A copy is tried three times. When the answer comes too late, Backblaze can end up with the same copy twice, and both go after their 30 days.
 
 **What comes from the scripts of Engram and vyoh.gg:** the three calls to Backblaze, because rclone asks for lists of buckets and files, which a key that can only write may not see. Also no half files under a real name, a checksum that Backblaze verifies, new attempts after a failure, and no passwords in the list of processes.
 
-**Who is told:** one check at healthchecks.io, until the hub does it. The runner reports there after every night, and names what failed and how large every dump was. healthchecks.io sends a mail about a failure, and also when it hears nothing, for example because the server is down.
+**Who is told:** one check at healthchecks.io, until the hub does it. The runner reports there after every night, and names what failed and how large every dump was. healthchecks.io sends a mail about a failure, and also when it hears nothing, for example because the server is down. It answers "OK" with status 200 even for a check that it does not know, so the runner reads the rest of the answer too.
 
 **The copy at Backblaze** is tested by hand, with `platform backup drill` on the laptop, because the private key is not on the server. It gets the newest copy, opens it, restores it in a throwaway container and removes everything again. This test is done at the start, after a change of keys, and every 3 months, with a reminder. Whether the second server takes this over depends on whether it gets a key of its own, which is not decided.
 

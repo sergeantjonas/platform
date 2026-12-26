@@ -18,7 +18,7 @@ import { type Container, containersOf, DockerRefused, docker } from './docker.ts
 import { PRIVATE, replaceFile } from './files.ts';
 
 /** On a volume, the project whose data it holds. A backup finds databases by it. */
-const VOLUME_LABEL = 'gg.vyoh.database-of';
+export const VOLUME_LABEL = 'gg.vyoh.database-of';
 const PASSWORD = 'database-password';
 const READY_MS = 30_000;
 // A site is down while this is asked, and a busy database still answers.
@@ -183,21 +183,26 @@ async function startDatabase(project: Project, directory: string, deadline: numb
  * where they are missing. That Postgres says it is ready is not enough.
  */
 async function letIn(project: Project, password: string, deadline: number): Promise<void> {
-  const psql = ['psql', '--username', 'postgres', '--no-psqlrc', '--output', '/dev/null'];
   try {
     await untilItWorks(deadline, async () => {
       const [container] = await databaseContainersOf(project);
       if (!container) throw new Error('its container is gone');
-      const command = ['exec', '--interactive', container.id, ...psql];
-      await docker(command, timeLeft(deadline), setUp(password));
+      await makeApp(container.id, password, deadline);
     });
   } catch (error) {
     throw new Error(`its database does not let it in: ${(error as Error).message}`);
   }
 }
 
+/** Makes the role and the database `app` where they are missing, and signs in as `app`. */
+export async function makeApp(container: string, password: string, deadline: number) {
+  const psql = ['psql', '--username', 'postgres', '--no-psqlrc', '--output', '/dev/null'];
+  const command = ['exec', '--interactive', container, ...psql];
+  await docker(command, timeLeft(deadline), setUp(password));
+}
+
 /** Tries again for as long as Docker refuses it and there is time. */
-async function untilItWorks(deadline: number, work: () => Promise<unknown>): Promise<void> {
+export async function untilItWorks(deadline: number, work: () => Promise<unknown>): Promise<void> {
   for (;;) {
     try {
       await work();
@@ -210,4 +215,4 @@ async function untilItWorks(deadline: number, work: () => Promise<unknown>): Pro
 }
 
 // Zero would mean no limit at all.
-const timeLeft = (deadline: number) => Math.max(1, Math.ceil(deadline - performance.now()));
+export const timeLeft = (deadline: number) => Math.max(1, Math.ceil(deadline - performance.now()));
