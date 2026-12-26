@@ -18,6 +18,10 @@
   "exports": {
     "./biome": "./settings/biome.shared.json",
     "./tsconfig/*": "./settings/tsconfig.*.json",
+    "./vitest": {
+      "types": "./dist/vitest/index.d.ts",
+      "default": "./dist/vitest/index.js"
+    },
     "./project.schema.json": "./project.schema.json"
   },
   "files": [

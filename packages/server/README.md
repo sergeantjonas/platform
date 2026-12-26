@@ -81,7 +81,7 @@ import { migrate } from '@vyoh/server/database';
 await migrate(join(import.meta.dirname, 'db/migrations'));
 ```
 
-- **Where the database is** comes from `DATABASE_URL`. Without it the app can be made and started, and every query fails. With `NODE_ENV=production`, as in the image, `openDatabase` throws.
+- **Where the database is** comes from `DATABASE_URL`. On a laptop and in the tests, `@vyoh/platform` sets that (see its README, under "A database for the work"). Without it the app can be made and started, and every query fails. With `NODE_ENV=production`, as in the image, `openDatabase` throws.
 - **Call `openDatabase` once, right after `createServer`.** In a plugin it throws, because `/health` is there already.
 - **`/health`** answers 503 within 2 seconds when the database does not answer, with the same fields and another `status`. The log has the reason once, and a line when the database is back.
 - **A query** may take 5 seconds, a limit that Postgres itself keeps, and so may a transaction that waits for something else. For a longer one, start its transaction with ``await tx.execute(sql`set local statement_timeout = '1min'`)``. A server that stops gives up after 8 seconds and cuts it off.

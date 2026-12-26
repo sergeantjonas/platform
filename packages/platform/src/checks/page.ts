@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { databaseUrl, MIGRATION_FILE, MIGRATION_MINUTES, SERVICE } from '../lib/database.ts';
-import { letIn, ownDatabaseService, PASSWORD } from '../lib/postgres.ts';
+import { letIn, needDatabaseImage, ownDatabaseService, PASSWORD } from '../lib/postgres.ts';
 import { builtNow, readProject } from '../lib/project.ts';
 import { CheckFailed, MB, needDocker, read, run } from '../lib/run.ts';
 import { HEALTHY_WITHIN_SECONDS, MEMORY_MB, PORT, service } from '../lib/service.ts';
@@ -114,10 +114,11 @@ function withDatabase(version: ReturnType<typeof service>, ports: string[]) {
 
 /** Starts the database, and runs the migrations that are in the image. */
 async function migrate(compose: string[]): Promise<void> {
+  needDatabaseImage();
   if (read('docker', [...compose, 'up', '--detach', SERVICE], 'show') === undefined) {
     throw new CheckFailed('Docker Compose could not start the database.');
   }
-  await letIn(compose);
+  await letIn([...compose, 'exec', '--no-TTY', SERVICE]);
   console.log(`\nRunning ${MIGRATION_FILE} from the image on an empty database:\n`);
   const { status, error } = spawnSync(
     'docker',
