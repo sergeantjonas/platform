@@ -98,17 +98,11 @@ A project whose image asks for one gets a Postgres of its own. Its Compose proje
 - Exit code 75 means that a table was in use. The next round tries again with a new dump, and after the fifth round the version has failed. When an earlier round was cut off in the migration, the first dump stays.
 - A dump that fails stops the deploy, and the next round tries again. The version that runs goes on. The log says `cannot dump its database`, with the reason.
 
-**To restore a dump,** put a request in the project's folder, until `platform backup restore` does this. The first command shows the dumps. The last one shows how it went, about a minute later:
-
-```sh
-docker exec platform_deployer-deployer-1 ls -l /backups/<name>
-docker exec platform_deployer-deployer-1 sh -c 'cd /state/<name> && echo "{\"dump\":\"<file>\",\"askedAt\":\"$(date -u +%FT%TZ)\"}" >restore.new && mv restore.new restore.json'
-docker exec platform_deployer-deployer-1 cat /state/<name>/restore-result.json
-```
+**To restore a dump,** run `pnpm platform backup restore <name>` on the laptop, in any project (see the README of [`@vyoh/platform`](../packages/platform/README.md), under "Backups"). It puts a request in the project's folder here, `restore.json` with the name of the dump and the time, and waits for `restore-result.json`.
 
 The next round of the project puts the dump in a new database, runs the migrations of the live version on it, stops the project, swaps the two and starts it again. A new version waits for that.
 
-- **`restored`:** the data from before is still there, under the name in `replaced`. It takes room until you remove it, and what was written after the dump is only in there:
+- **`restored`:** the data from before is still there, under the name in `replaced`. It takes room until you remove it, and what was written after the dump is only in there. The command says how, with this line behind `ssh`:
 
   ```sh
   docker compose --project-name <name>_database exec --no-TTY database psql --username postgres --command 'drop database <replaced>'

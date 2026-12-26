@@ -36,6 +36,10 @@ test.each([
   [['deploy', '--release', '--anyway'], 'Only after a commit there can be --anyway.'],
   [['launch', 'now'], 'launch takes nothing'],
   [['compress'], 'Give the folder to compress'],
+  [['backup'], 'Give `restore` and the name of a project'],
+  [['backup', 'restore'], 'Give `restore` and the name of a project'],
+  [['backup', 'restore', 'My project'], 'Give `restore` and the name of a project'],
+  [['backup', 'drill', 'notes', 'now'], 'Give `restore` and the name of a project'],
 ])('platform %j is refused', (args, reason) => {
   expect(platform(...args)).toEqual({ status: 2, stderr: expect.stringContaining(reason) });
 });

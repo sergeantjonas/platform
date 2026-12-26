@@ -1,6 +1,6 @@
 # Databases
 
-**Status:** Plan, agreed on 2026-12-26. Steps 1 to 4 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups. `@vyoh/server/database` opens a database, migrates it, and lets `/health` say when it is away. Of step 5, the field in the project file, the label, the image test, `platform database`, the database for the tests and the check on migrations are built, with the same question in `platform deploy <commit>`. None of the packages' part is in a version on npm yet. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
+**Status:** Plan, agreed on 2026-12-26. Steps 1 to 5 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups. `@vyoh/server/database` opens a database, migrates it, and lets `/health` say when it is away. `@vyoh/platform` gives a project its database for development and tests, checks its migrations and its image, and restores or tests a backup. None of the packages' part is in a version on npm yet. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
 
 A project that has to remember something gets its own Postgres with one line in its project file. The server makes the database at the first deploy, changes it safely at later ones, and backs it up every night. A project without that line notices nothing of all this.
 
@@ -172,7 +172,7 @@ For a database of 86 MB, the first three took 2.7 seconds.
 
 **Who is told:** one check at healthchecks.io, until the hub does it. The runner reports there after every night, and names what failed and how large every dump was. healthchecks.io sends a mail about a failure, and also when it hears nothing, for example because the server is down. It answers "OK" with status 200 even for a check that it does not know, so the runner reads the rest of the answer too.
 
-**The copy at Backblaze** is tested by hand, with `platform backup drill` on the laptop, because the private key is not on the server. It gets the newest copy, opens it, restores it in a throwaway container and removes everything again. This test is done at the start, after a change of keys, and every 3 months, with a reminder. The second server does not take this over. It has no key that opens the copies, so who breaks into it cannot read them.
+**The copy at Backblaze** is tested by hand, with `platform backup drill` on the laptop, because the private key is not on the server. It gets the newest copy of every project, opens it, restores it in a throwaway container, says how many tables and rows came out, and removes everything again. A file on the laptop that only the owner can read has the key for Backblaze, which may only list and read, and says where the private key is. This test is done at the start, after a change of keys, and every 3 months, with a reminder. The second server does not take this over. It has no key that opens the copies, so who breaks into it cannot read them.
 
 **Dumps on the server** are in `/backups/<name>`, a folder that the deployer and the runner share and only root can read. The program that makes one lets `pg_dump` run in the database's container and writes what comes out to a file that ends in `.partial`. That gets its real name when it is complete. The deployer cleans up only files called `before-…`, and the runner only `nightly-…`.
 
@@ -184,7 +184,7 @@ vyoh.gg and Engram keep their own database and backups for now.
 
 ### Restoring
 
-`platform backup restore <project>` on the laptop shows the dumps that are on the server, both the nightly ones and those from before a deploy, and asks which one. It passes the choice to the deployer as a request: a file in the project's folder, with the name of the dump and the time of asking. The deployer accepts only a complete dump in `/backups/<name>`, and never a `.partial` or an `.untested`. The command waits for the result, which the deployer writes beside the request. A request that is older than an hour when the deployer first sees it is refused, so a deployer that was away for a day does not take a project back a day. Until the command is there, the deployer's README says how to ask by hand.
+`platform backup restore <project>` on the laptop shows the dumps that are on the server, both the nightly ones and those from before a deploy, and asks which one. It passes the choice to the deployer as a request: a file in the project's folder, with the name of the dump and the time of asking. The deployer accepts only a complete dump in `/backups/<name>`, and never a `.partial` or an `.untested`. The command waits for the result, which the deployer writes beside the request. A request that is older than an hour when the deployer first sees it is refused, so a deployer that was away for a day does not take a project back a day.
 
 The deployer does the restore itself, as a round of that project. So it never runs at the same time as a deploy, which waits until the restore is over.
 
@@ -200,7 +200,7 @@ The deployer does the restore itself, as a round of that project. So it never ru
 
 With 86 MB, a restore by the deployer took 2.3 seconds, and the site was away for half a second of that. What was replaced stays until someone removes it.
 
-**On a new server,** the project is deployed first, which gives it an empty database. The copy from Backblaze is opened on the laptop and put in `/backups/<name>`, and then the same command restores it. What visitors write in between ends up in `app_before_<time>`.
+**On a new server,** the project is deployed first, which gives it an empty database. The copy from Backblaze is opened on the laptop and put in `/backups/<name>`, and then the same command restores it (tried with a deployer that started empty). What visitors write in between ends up in `app_before_<time>`.
 
 ## When a project goes away
 

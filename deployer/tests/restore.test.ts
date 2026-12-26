@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
-import { mkdir, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, inject, type TestContext, test } from 'vitest';
 import { databaseContainerOf } from '../src/database.ts';
@@ -11,7 +11,8 @@ import { readFacts, writeFacts } from '../src/files.ts';
 import { restoreIfAsked } from '../src/restore.ts';
 import { deployerContainer } from './deployer.ts';
 import { appsOf, killAt, liveProject, query, stateOf } from './halfway.ts';
-import { folders } from './projects.ts';
+import { platform } from './platform.ts';
+import { folders, projectOf, publish, removeAfterwards } from './projects.ts';
 import { writeDeploy, writeList } from './repos.ts';
 import { type Fault, PREFIX } from './versions.ts';
 import { ask } from './visitor.ts';
@@ -37,6 +38,18 @@ async function damagedProject(
   await dump(await databaseContainerOf(project), join(dumps, DUMP));
   await query(project, 'update kept set value = 13');
   return { ...live, dumps, directory };
+}
+
+/** An `ssh` that stays on this machine, where the deployer has another name. */
+async function withSsh(container: string): Promise<NodeJS.ProcessEnv> {
+  const bin = await mkdtemp(join(folders.stateDirectory, 'bin-'));
+  const script = `#!/bin/sh
+while [ "$1" != vyoh ]; do shift; done
+shift
+exec sh -c "$(echo "$*" | sed 's/platform_deployer-deployer-1/${container}/')"
+`;
+  await writeFile(join(bin, 'ssh'), script, { mode: 0o755 });
+  return { ...process.env, PATH: `${bin}:${process.env.PATH}` };
 }
 
 /** Puts a request in the project's folder, and returns when it was asked. */
@@ -167,6 +180,69 @@ describe('a restore', () => {
     ]);
     expect(await valueIn(project)).toBe('42');
     expect(await query(project, 'select by from migrated order by by')).toBe('1\n2');
+  });
+
+  test('is asked for with `platform backup restore`, also on a new server', async (context) => {
+    const { expect, onTestFinished } = context;
+    const project = projectOf('restore-asked', 2173);
+    removeAfterwards(project, onTestFinished);
+    await publish(project, GOOD);
+    const deployer = await deployerContainer('asked', inject('registry'), onTestFinished);
+    const env = await withSsh(`${PREFIX}asked`);
+    const restore = (file?: string, input = '') =>
+      platform(['backup', 'restore', project.name, ...(file ? [file] : [])], { env, input });
+    writeList(deployer.repos, []);
+    await deployer.start();
+    expect(await restore()).toEqual({
+      status: 1,
+      output: expect.stringContaining(`there is no dump of ${project.name} on the server`),
+    });
+
+    // A copy from Backblaze comes there before the project does.
+    const copy = join(folders.backupsDirectory, 'asked');
+    await mkdir(copy);
+    const container = `${PREFIX}asked`;
+    const entry = { ...project, address: 'asked.example.com', audience: 'users' as const };
+    writeList(deployer.repos, [entry]);
+    writeDeploy(deployer.repos, entry, 1, GOOD);
+    await deployer.says(`${project.name}: 1 is live`);
+    await query(project, 'set role app; create table kept as select 42 as value');
+    // The newest of them, whenever this test runs.
+    const newest = 'nightly-2099-01-01T02-30-00Z.dump';
+    await dump(await databaseContainerOf(project), join(copy, newest));
+    await writeFile(join(copy, 'nightly-2026-12-26T02-30-00Z.dump'), 'no dump');
+    await query(project, 'update kept set value = 13');
+    await docker(['cp', `${copy}/.`, `${container}:/backups/${project.name}`]);
+
+    const live = await restore('before-1.dump');
+    expect(live.status).toBe(1);
+    expect(live.output).toContain('The deployer refused it: it is from before 1, which is live');
+    const broken = await restore('nightly-2026-12-26T02-30-00Z.dump');
+    expect(broken.status).toBe(1);
+    expect(broken.output).toContain('The deployer could not do it: ');
+    expect(await valueIn(project)).toBe('13');
+    expect((await restore('gone.dump')).output).toContain('there is no gone.dump');
+    expect((await restore(undefined, '\n')).output).toContain('Nothing was restored');
+
+    // As when someone else asked just before. The deployer holds still for that.
+    const inside = (command: string) => docker(['exec', container, 'sh', '-c', command]);
+    const file = `/state/${project.name}/restore.json`;
+    await inside(`kill -STOP -1; echo 'the other one' >${file}`);
+    const second = await restore(newest);
+    expect(second.status).toBe(1);
+    expect(second.output).toMatch(/asked for already.*the other one.*rm -f \/state/s);
+    expect(await inside(`cat ${file}`)).toBe('the other one');
+    expect(await inside(`rm ${file}; ls /state/${project.name}`)).not.toContain('.new');
+    await inside('kill -CONT -1');
+
+    // The newest one is the first of the list.
+    const good = await restore(undefined, '9\n1\n');
+    expect(good.status, good.output).toBe(0);
+    expect(good.output).toContain('There is no 9 in the list');
+    expect(good.output).toContain(`✓ ${newest} is restored`);
+    const replaced = /drop database (app_before_\w+)/.exec(good.output)?.[1] ?? '';
+    expect(await valueIn(project)).toBe('42');
+    expect(await valueIn(project, replaced)).toBe('13');
   });
 
   test('keeps what was there, and does not lose what a deploy noted', async (context) => {
