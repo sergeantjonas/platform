@@ -1,0 +1,423 @@
+import { execFile } from 'node:child_process';
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  stat,
+  utimes,
+  writeFile,
+} from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { promisify } from 'node:util';
+import { describe, type TestContext, test } from 'vitest';
+import { readImage } from '../scripts/lib/image.ts';
+import { tryAgain } from '../src/backup/ask.ts';
+import { findDatabases, type Tables } from '../src/backup/databases.ts';
+import { lastDue } from '../src/backup/every-night.ts';
+import { night, type Options } from '../src/backup/night.ts';
+import { backblaze } from '../src/backup/places.ts';
+import { reportTo } from '../src/backup/report.ts';
+import { parseSettings } from '../src/backup/settings.ts';
+import { testRestore } from '../src/backup/test-restore.ts';
+import { databaseContainerOf, prepareDatabase } from '../src/database.ts';
+import { docker, dockerOutput } from '../src/docker.ts';
+import { dump } from '../src/dump.ts';
+import { query } from './halfway.ts';
+import { folders, projectOf, removeAfterwards } from './projects.ts';
+import { BUCKET, type Fault, standInForBackblaze, standInForHealthchecks } from './stand-ins.ts';
+
+const { stateDirectory, backupsDirectory } = folders;
+const image = readImage().tag;
+
+// `age` as it is in the image: a machine that runs these tests may not have it.
+const bin = await mkdtemp(join(stateDirectory, 'bin-'));
+const inImage = `docker run --rm --volume '${backupsDirectory}:${backupsDirectory}'`;
+await writeFile(join(bin, 'age'), `#!/bin/sh\nexec ${inImage} --entrypoint age ${image} "$@"\n`);
+await chmod(join(bin, 'age'), 0o755);
+process.env.PATH = `${bin}:${process.env.PATH}`;
+
+const secretKey = await docker(['run', '--rm', '--entrypoint', 'age-keygen', image]);
+const recipient = /public key: (age1\w+)/.exec(secretKey)?.[1] ?? '';
+
+/** The key pair of a place in the settings, with limits that a test can wait for. */
+const placeAt = (address: string) =>
+  backblaze(
+    { kind: 'backblaze', bucket: BUCKET, keyId: 'the-id', key: 'the-key', address },
+    { answerMs: 1_000, uploadMs: 1_000 },
+  );
+
+const options = (more: Partial<Options>): Options => ({
+  startedAt: new Date('2026-12-27T02:30:00.123Z'),
+  backupsDirectory,
+  recipient,
+  places: [],
+  minimumFree: 0,
+  retryAfterMs: 10,
+  comesBackMs: 3_000,
+  log: () => {},
+  ...more,
+});
+const DUMP = 'nightly-2026-12-27T02-30-00Z.dump';
+
+/** A project with a database that has the table `kept` with one row in it. */
+async function projectWithData(name: string, { onTestFinished }: TestContext) {
+  const project = projectOf(name, 2100);
+  removeAfterwards(project, onTestFinished);
+  const directory = join(stateDirectory, project.name);
+  await mkdir(directory, { recursive: true });
+  await prepareDatabase(project, directory, true);
+  await query(project, 'set role app; create table kept as select 42 as value');
+  const database = { project: project.name, volume: `${project.name}_database` };
+  return { project, database, dumps: join(backupsDirectory, project.name) };
+}
+
+describe.concurrent('a night', () => {
+  test('makes a dump, tests it, and sends a copy that only the owner can open', async (context) => {
+    const { expect } = context;
+    const { project, database, dumps } = await projectWithData('night', context);
+    await query(project, 'create extension pg_trgm; create table empty ()');
+    await mkdir(dumps);
+    const day = 24 * 60 * 60;
+    for (const [file, age] of [
+      ['nightly-2026-12-12T02-30-00Z.dump', 15],
+      ['nightly-2026-12-14T02-30-00Z.dump', 13],
+      ['nightly-2026-12-25T02-30-00Z.dump.untested', 1],
+      ['nightly-2026-12-26T02-30-00Z.dump.untested.partial', 1],
+      ['nightly-2026-12-26T02-30-00Z.dump.age', 1],
+      ['before-1.dump', 90],
+      ['by-hand.dump', 90],
+    ] as const) {
+      await writeFile(join(dumps, file), '');
+      const madeAt = Date.now() / 1000 - age * day;
+      await utimes(join(dumps, file), madeAt, madeAt);
+    }
+    expect(await findDatabases()).toContainEqual(database);
+
+    const { address, copies } = await standInForBackblaze(context);
+    const { ok, report } = await night([database], options({ places: [placeAt(address)] }));
+    expect(report).toMatch(
+      new RegExp(
+        `^The backup of 2026-12-27 02:30 UTC is done\\.\n\n${project.name}: \\d\\.\\d kB\ndisk: [\\d.]+ .B free$`,
+      ),
+    );
+    expect(ok).toBe(true);
+    expect((await readdir(dumps)).sort()).toEqual([
+      'before-1.dump',
+      'by-hand.dump',
+      'nightly-2026-12-14T02-30-00Z.dump',
+      DUMP,
+    ]);
+    const made = await readFile(join(dumps, DUMP));
+    expect((await stat(join(dumps, DUMP))).mode & 0o777).toBe(0o600);
+
+    expect(copies.map(({ name }) => name)).toEqual([`${project.name}/${DUMP}.age`]);
+    const [folder, sealed] = [join(backupsDirectory, 'opened'), copies[0]?.content ?? ''];
+    await mkdir(folder);
+    await writeFile(join(folder, 'copy'), sealed);
+    await writeFile(join(folder, 'key'), secretKey);
+    const open = ['--decrypt', '--identity', join(folder, 'key'), join(folder, 'copy')];
+    const opened = await promisify(execFile)('age', open, { encoding: 'buffer' });
+    expect(opened.stdout.equals(made)).toBe(true);
+
+    const left = ['--filter', `name=${project.name}_database_test`];
+    expect(await docker(['ps', '--all', '--quiet', ...left])).toBe('');
+    expect(await docker(['volume', 'ls', '--quiet', ...left])).toBe('');
+  });
+
+  test('says which databases failed and why, and still does the others', async (context) => {
+    const { expect } = context;
+    // One after the other: they share this machine with the tests that watch the time.
+    const stopped = await projectWithData('night-stopped', context);
+    await mkdir(stopped.dumps);
+    await writeFile(join(stopped.dumps, 'nightly-2026-12-26T02-30-00Z.dump.untested'), '');
+    const foreign = await projectWithData('night-foreign', context);
+    const good = await projectWithData('night-good', context);
+    await docker(['compose', '--project-name', `${stopped.project.name}_database`, 'stop']);
+    // Complete, but another Postgres does not know who this is.
+    await query(foreign.project, 'create role somebody; alter table kept owner to somebody');
+    await mkdir(foreign.dumps);
+    const old = join(foreign.dumps, 'nightly-2026-11-01T02-30-00Z.dump');
+    await writeFile(old, '');
+    await utimes(old, 1_000_000, 1_000_000);
+
+    const { address, copies } = await standInForBackblaze(context);
+    const databases = [stopped, foreign, good].map(({ database }) => database);
+    const nonsense = { project: '../elsewhere', volume: 'some-volume' };
+    const twice = ['one', 'two'].map((volume) => ({ project: 'twice', volume }));
+    const { ok, report } = await night(
+      [nonsense, ...databases, ...twice],
+      options({ places: [placeAt(address)], minimumFree: Number.MAX_SAFE_INTEGER }),
+    );
+    expect(ok).toBe(false);
+    const lines = report.split('\n');
+    expect(lines).toHaveLength(9);
+    expect(lines[0]).toBe('The backup of 2026-12-27 02:30 UTC FAILED.');
+    expect(lines[2]).toBe(
+      '../elsewhere: FAILED: the label of the volume some-volume is no name for a project',
+    );
+    expect(lines[3]).toBe(`${stopped.project.name}: FAILED: it does not run`);
+    expect(lines[4]).toMatch(
+      /kB, FAILED: its dump cannot be restored: .*role "somebody" does not exist$/,
+    );
+    expect(lines[5]).toMatch(new RegExp(`^${good.project.name}: \\d\\.\\d kB$`));
+    expect(lines[6]).toBe('twice: FAILED: the volume one is not the only one with this name');
+    expect(lines[7]).toBe('twice: FAILED: the volume two is not the only one with this name');
+    expect(lines[8]).toMatch(/ free, FAILED: there should be at least 9007199\.3 GB$/);
+    expect(copies.map(({ name }) => name)).toEqual([`${good.project.name}/${DUMP}.age`]);
+    // Neither good nor replaced, but all there is.
+    expect(await readdir(stopped.dumps)).toEqual(['nightly-2026-12-26T02-30-00Z.dump.untested']);
+    // An old dump goes only when there is a new one that is good.
+    expect((await readdir(foreign.dumps)).sort()).toEqual([
+      'nightly-2026-11-01T02-30-00Z.dump',
+      `${DUMP}.untested`,
+    ]);
+  });
+
+  test('sends to the other places when one does not work, and keeps the dump', async (context) => {
+    const { expect } = context;
+    const { project, database, dumps } = await projectWithData('night-places', context);
+    const upload: Fault[] = ['refuses', 'breaks off', 'refuses'];
+    const broken = await standInForBackblaze(context, { upload });
+    const good = await standInForBackblaze(context);
+    const places = [placeAt(broken.address), placeAt(good.address)];
+    const { ok, report } = await night([database], options({ places }));
+    expect(ok).toBe(false);
+    expect(report).toContain(
+      'FAILED: not sent to Backblaze: uploading: 503 service_unavailable: no tomes available\n',
+    );
+    expect(broken.copies).toEqual([]);
+    expect(good.copies.map(({ name }) => name)).toEqual([`${project.name}/${DUMP}.age`]);
+    expect(await readdir(dumps)).toEqual([DUMP]);
+  });
+
+  test('does not send a copy that is not sealed', async (context) => {
+    const { expect } = context;
+    const { database, dumps } = await projectWithData('night-sealed', context);
+    const { address, copies } = await standInForBackblaze(context);
+    const places = [placeAt(address)];
+    const { ok, report } = await night([database], options({ places, recipient: 'age1wrong' }));
+    expect(ok).toBe(false);
+    expect(report).toContain('FAILED: its copy cannot be sealed: age: error: ');
+    expect(copies).toEqual([]);
+    expect(await readdir(dumps)).toEqual([DUMP]);
+  });
+
+  test('is fine without any database', async ({ expect }) => {
+    const { ok, report } = await night([], options({}));
+    expect(ok).toBe(true);
+    expect(report).toContain('\ndatabases: none\n');
+  });
+
+  test('is not fine when a table that has to be there is gone or empty', async (context) => {
+    const { expect } = context;
+    const { project, database, dumps } = await projectWithData('night-tables', context);
+    await query(project, 'create table empty ()');
+    await mkdir(dumps);
+    const path = join(dumps, DUMP);
+    await dump(await databaseContainerOf(project), path);
+    const restore = (needed: Tables) => testRestore(`${database.volume}_test`, path, needed);
+    await restore({ 'public.kept': true, 'public.empty': false });
+    await expect(restore({ 'public.kept': false, 'public.empty': true })).rejects.toThrow(
+      'after a restore, the table public.empty is empty',
+    );
+    await expect(restore({ 'public.kept': true, 'public.gone': false })).rejects.toThrow(
+      'after a restore, the table public.gone is not there',
+    );
+  });
+});
+
+describe.concurrent('sending a copy', () => {
+  const CONTENT = 'a sealed copy';
+  const send = async (address: string) => {
+    const path = join(await mkdtemp(join(stateDirectory, 'copy-')), 'copy');
+    await writeFile(path, CONTENT);
+    await tryAgain(
+      () => placeAt(address).send(path, 'notes/copy.age'),
+      10,
+      () => {},
+    );
+  };
+
+  for (const [call, fault] of [
+    ['signIn', 'refuses'],
+    ['signIn', 'breaks off'],
+    ['signIn', 'answers late'],
+    ['target', 'refuses'],
+    ['target', 'breaks off'],
+    ['target', 'answers late'],
+    ['upload', 'refuses'],
+    ['upload', 'breaks off'],
+    ['upload', 'answers late'],
+    ['upload', 'kept something else'],
+  ] as const) {
+    test(`works the third time when ${call} ${fault} twice`, async (context) => {
+      const { expect } = context;
+      const { address, copies } = await standInForBackblaze(context, { [call]: [fault, fault] });
+      await send(address);
+      expect(copies.at(-1)).toEqual({ name: 'notes/copy.age', content: Buffer.from(CONTENT) });
+    });
+
+    test(`stops after the third time when ${call} ${fault}, and says so`, async (context) => {
+      const { expect } = context;
+      const faults = { [call]: [fault, fault, fault] };
+      const { address, calls } = await standInForBackblaze(context, faults);
+      const error = await send(address).catch((error) => error);
+      const step = { signIn: 'signing in', target: 'asking where to', upload: 'uploading' }[call];
+      expect(error.message).toMatch(new RegExp(`^${step}: `));
+      // What an answer that was broken off began with can be a key.
+      expect(error.message).not.toMatch(/authorizationToken|the-key/);
+      expect(calls.filter((one) => one === 'sign in')).toHaveLength(3);
+    });
+  }
+
+  for (const [what, allowed] of Object.entries({
+    'can also remove': { capabilities: ['writeFiles', 'deleteFiles'] },
+    'can only read': { capabilities: ['readFiles'] },
+    'is for another bucket': { buckets: [{ id: 'other', name: 'other' }] },
+    'is for every bucket': { buckets: null },
+  })) {
+    test(`stops at once with a key that ${what}`, async (context) => {
+      const { expect } = context;
+      const right = { capabilities: ['writeFiles'], buckets: [{ id: 'id', name: BUCKET }] };
+      const { address, calls } = await standInForBackblaze(context, {}, { ...right, ...allowed });
+      await expect(send(address)).rejects.toThrow('its key may only do writeFiles in copies');
+      expect(calls).toEqual(['sign in']);
+    });
+  }
+});
+
+describe.concurrent('the report', () => {
+  const result = { ok: false, report: 'notes: FAILED: it does not run' };
+  const send = (address: string) => reportTo(address, result, 10, () => {});
+
+  test('says how the night went, also when healthchecks.io is busy at first', async (context) => {
+    const { expect } = context;
+    const busy = ['OK (rate limited)', 'something else'];
+    const { address, reports } = await standInForHealthchecks(context, busy);
+    await send(address);
+    await reportTo(address, { ok: true, report: 'all is well' }, 10, () => {});
+    expect(reports).toEqual([
+      { ok: false, text: result.report },
+      { ok: true, text: 'all is well' },
+    ]);
+  });
+
+  test('fails when healthchecks.io does not know the check', async (context) => {
+    const { address } = await standInForHealthchecks(context, Array(3).fill('OK (not found)'));
+    await context.expect(send(address)).rejects.toThrow('reporting: 200 OK (not found)');
+  });
+});
+
+test('the settings are refused without saying what is in them', ({ expect }) => {
+  const place = { kind: 'backblaze', bucket: BUCKET, keyId: 'the-id', key: 'the-key' };
+  const good = { recipient, places: [place], reportTo: 'https://hc-ping.com/the-check' };
+  expect(parseSettings(JSON.stringify(good)).places.map(({ name }) => name)).toEqual(['Backblaze']);
+  const wrong: [object, string][] = [
+    [{ recipient: 'AGE-SECRET-KEY-1' }, '"recipient" is not a public key of age.'],
+    [{ places: [] }, '"places" names no place for the copies.'],
+    [{ places: [{ ...place, kind: 'ftp' }] }, 'place 1 is of an unknown kind.'],
+    [{ places: [place, { ...place, key: '' }] }, 'place 2 has no "key".'],
+    [{ reportTo: 'the-check' }, '"reportTo" is not an address.'],
+  ];
+  for (const [change, mistake] of wrong) {
+    expect(() => parseSettings(JSON.stringify({ ...good, ...change }))).toThrow(
+      new Error(`The settings of the backups are wrong: ${mistake}`),
+    );
+  }
+  expect(() => parseSettings(`${JSON.stringify(good)}the-key`)).toThrow(/wrong: they are not JSON/);
+});
+
+test('a night is due once a day', ({ expect }) => {
+  const due = (now: string) => lastDue(new Date(now), '02:30');
+  expect(due('2026-12-27T02:29:59.999Z')).toBe('2026-12-26T02:30:00.000Z');
+  expect(due('2026-12-27T02:30:00.000Z')).toBe('2026-12-27T02:30:00.000Z');
+  expect(due('2027-01-01T00:00:00.000Z')).toBe('2026-12-31T02:30:00.000Z');
+});
+
+test('the runner does a night that was missed, once, and gives up when it keeps being cut off', async (context) => {
+  const { expect, onTestFinished } = context;
+  const { project, database } = await projectWithData('runner', context);
+  const [copies, checks] = [
+    await standInForBackblaze(context),
+    await standInForHealthchecks(context),
+  ];
+  const fromContainer = (address: string) => address.replace('localhost', 'host.docker.internal');
+
+  const files = await mkdtemp(join(stateDirectory, 'runner-'));
+  // Of all databases on this machine it may only see that of this test.
+  const wrapper = `#!/bin/sh
+[ -e /settings/broken ] && echo 'Docker is away' >&2 && exit 1
+[ "$1 $2" = 'volume ls' ] && set -- "$@" --filter 'name=${database.volume}'
+exec /usr/local/bin/docker "$@"
+`;
+  await writeFile(join(files, 'docker'), wrapper);
+  await chmod(join(files, 'docker'), 0o755);
+  const address = fromContainer(copies.address);
+  const place = { kind: 'backblaze', bucket: BUCKET, keyId: 'the-id', key: 'the-key', address };
+  const settings = { recipient, places: [place], reportTo: fromContainer(checks.address) };
+  await writeFile(join(files, 'backups.json'), JSON.stringify(settings));
+
+  const container = `${project.name}-backups`;
+  const inTwelveHours = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString().slice(11, 16);
+  await docker([
+    ...['create', '--name', container, '--add-host', 'host.docker.internal:host-gateway'],
+    ...['--volume', '/var/run/docker.sock:/var/run/docker.sock'],
+    ...['--volume', `${container}:/backups`, '--volume', `${files}:/settings:ro`],
+    ...['--env', 'PATH=/settings:/usr/local/bin:/usr/bin:/bin'],
+    ...['--env', `BACKUP_AT=${inTwelveHours}`],
+    ...[image, 'node', 'src/backup/main.ts'],
+  ]);
+  onTestFinished(async () => {
+    await docker(['rm', '--force', container]);
+    await docker(['volume', 'rm', container]);
+  });
+  const says = (message: string, times: number) =>
+    expect
+      .poll(
+        async () => {
+          const { stdout, stderr } = await dockerOutput(['logs', container]);
+          return `${stdout}${stderr}`.split('\n').filter((line) => line.includes(message)).length;
+        },
+        { timeout: 60_000 },
+      )
+      .toBe(times);
+
+  await docker(['start', container]);
+  await says('the next night begins at ', 1);
+  expect(checks.reports[0]?.text).toMatch(new RegExp(`\n${project.name}: \\d\\.\\d kB\n`));
+  expect(copies.copies).toHaveLength(1);
+  await docker(['restart', container]);
+  await says('the next night begins at ', 2);
+  await says('backing up', 1);
+
+  await docker(['exec', container, 'rm', '/backups/last-night.json']);
+  // The dump waits for this table, so every try can be cut off in the middle.
+  const lock = query(project, 'begin; lock table kept; select pg_sleep(100)').catch(() => {});
+  for (const time of [2, 3, 4]) {
+    await docker(['kill', container]);
+    await docker(['start', container]);
+    await says('backing up', time);
+    await sleep(500);
+  }
+  await docker(['kill', container]);
+  await docker(['start', container]);
+  await says('was cut off 3 times', 1);
+  await says('the next night begins at ', 3);
+  await says('backing up', 4);
+  expect(checks.reports).toHaveLength(2);
+  expect(checks.reports[1]?.ok).toBe(false);
+
+  // What goes wrong before the first database is reported as well.
+  await writeFile(join(files, 'broken'), '');
+  await docker(['exec', container, 'rm', '/backups/last-night.json']);
+  await docker(['restart', container]);
+  await says('the next night begins at ', 4);
+  expect(checks.reports).toHaveLength(3);
+  expect(checks.reports[2]).toMatchObject({ ok: false, text: expect.stringMatching(/away$/) });
+  const end = "select pg_terminate_backend(pid) from pg_stat_activity where query like '%lock%'";
+  await query(project, `${end} and pid <> pg_backend_pid()`);
+  await lock;
+});

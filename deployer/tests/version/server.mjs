@@ -17,8 +17,13 @@ function databaseAnswers() {
       resolve(answer);
     };
     socket.on('connect', () => end(true));
-    socket.on('timeout', () => end(false));
-    socket.on('error', () => end(false));
+    // In the log, because it can be what makes a test fail.
+    const fail = (why) => {
+      console.error(new Date().toISOString(), why);
+      end(false);
+    };
+    socket.on('timeout', () => fail('no answer from the database'));
+    socket.on('error', (error) => fail(error.message));
   });
 }
 

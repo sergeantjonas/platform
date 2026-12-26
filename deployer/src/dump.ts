@@ -1,6 +1,6 @@
 import { mkdir, open, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { databaseContainerOf } from './database.ts';
+import { databaseContainerOf, timeLeft } from './database.ts';
 import type { Project } from './deploy.ts';
 import { dockerWithFile } from './docker.ts';
 import { moveInPlace, PRIVATE, syncFolder } from './files.ts';
@@ -22,53 +22,83 @@ export async function dumpBefore(
   deployNumber: number,
   backupsDirectory: string,
 ): Promise<void> {
-  const folder = join(backupsDirectory, project.name);
   try {
-    // Only this one. When the folder above it is not there, the server does not
-    // keep it, and the dumps would go when the deployer is replaced.
-    await mkdir(folder, { mode: 0o700 }).catch((error) => {
-      if (error.code !== 'EEXIST') throw error;
-    });
-    await syncFolder(backupsDirectory);
+    const folder = await makeFolder(backupsDirectory, project.name);
     await dump(await databaseContainerOf(project), join(folder, nameOf(deployNumber)));
   } catch (error) {
     throw new Error(`cannot dump its database: ${(error as Error).message}`);
   }
 }
 
+/** Makes the folder for the dumps of a project when it is not there, and returns its path. */
+export async function makeFolder(backupsDirectory: string, name: string): Promise<string> {
+  const folder = join(backupsDirectory, name);
+  // Only this one. When the folder above it is not there, the server does not
+  // keep it, and the dumps would go when the deployer is replaced.
+  await mkdir(folder, { mode: 0o700 }).catch((error) => {
+    if (error.code !== 'EEXIST') throw error;
+  });
+  await syncFolder(backupsDirectory);
+  return folder;
+}
+
 /** Puts a dump of the database at `path`, which is there only once it is complete. */
-async function dump(container: string, path: string): Promise<void> {
+export async function dump(container: string, path: string): Promise<void> {
   const deadline = performance.now() + LIMIT_MS;
   const partial = `${path}${PARTIAL}`;
-  // What runs in the container goes on when the command that started it is
-  // killed. So it has the limit too, or every round would leave one more behind.
-  const inDatabase = (command: string[], files: { input?: number; output?: number }) => {
-    const left = Math.max(1, Math.ceil(deadline - performance.now()));
-    const limit = ['timeout', String(Math.ceil(left / 1000))];
-    return dockerWithFile(['exec', '--interactive', container, ...limit, ...command], files, left);
-  };
   try {
     const output = await open(partial, 'w', PRIVATE);
     try {
       const what = ['--username', 'postgres', '--format', 'custom', 'app'];
-      await inDatabase(['pg_dump', ...what], { output: output.fd });
+      await inDatabase(container, ['pg_dump', ...what], { output: output.fd }, deadline);
       await output.sync();
     } finally {
       await output.close();
     }
     // Reads all of the data, and not only the list of tables at the start.
-    const input = await open(partial);
-    try {
-      await inDatabase(['pg_restore', '--file', '/dev/null'], { input: input.fd });
-    } finally {
-      await input.close();
-    }
+    await readDump(container, ['--file', '/dev/null'], partial, deadline);
     await moveInPlace(partial, path);
   } catch (error) {
     // On a full disk it would be in everyone's way.
     await rm(partial, { force: true });
     throw error;
   }
+}
+
+/** Puts the data of a dump in a database that is there and empty: all of it, or nothing. */
+export function restoreDump(
+  container: string,
+  database: string,
+  path: string,
+  deadline: number,
+): Promise<void> {
+  // As the administrator, so that everything belongs to who it belonged to.
+  const into = ['--username', 'postgres', '--dbname', database];
+  return readDump(container, [...into, '--exit-on-error', '--single-transaction'], path, deadline);
+}
+
+async function readDump(container: string, options: string[], path: string, deadline: number) {
+  const input = await open(path);
+  try {
+    await inDatabase(container, ['pg_restore', ...options], { input: input.fd }, deadline);
+  } finally {
+    await input.close();
+  }
+}
+
+/**
+ * Runs a command beside the database. It goes on in there when what started it
+ * is killed. So it has the limit too, or every round would leave one more behind.
+ */
+function inDatabase(
+  container: string,
+  command: string[],
+  files: { input?: number; output?: number },
+  deadline: number,
+): Promise<void> {
+  const left = timeLeft(deadline);
+  const limit = ['timeout', String(Math.ceil(left / 1000))];
+  return dockerWithFile(['exec', '--interactive', container, ...limit, ...command], files, left);
 }
 
 /** Leaves the one of this deploy and the last ones before it, and nothing that was cut off. */

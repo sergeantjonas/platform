@@ -47,6 +47,10 @@ async function tablesIn(dump: string, { name }: Project): Promise<string[]> {
 const migratedFor = (project: Project) =>
   query(project, 'select by from migrated order by by').catch(() => 'nothing');
 
+/** Why version 2 failed, for when a test did not expect that. */
+const evidenceIn = (directory: string) =>
+  readFile(join(directory, 'failed-2.txt'), 'utf8').catch(() => 'it did not fail');
+
 const stopDatabase = ({ name }: Project) =>
   docker(['compose', '--project-name', `${name}_database`, 'stop']);
 
@@ -310,7 +314,7 @@ describe.concurrent('a database that goes away in the watch', () => {
     await stopped;
     expect(said).toContain('it crashed, and its database does not answer');
     expect(said.filter((message) => message === 'watching 2')).toHaveLength(2);
-    expect(outcome).toEqual({ result: 'live', running: 2 });
+    expect(outcome, await evidenceIn(directory)).toEqual({ result: 'live', running: 2 });
     expect(await ask(project.port)).toBe(2);
     expect(await query(project, 'select value from kept')).toBe('42');
     expect(await readFacts(directory)).toEqual({ lastGood: next, failed: [] });
@@ -349,13 +353,13 @@ describe.concurrent('a database that goes away in the watch', () => {
   test('does not count against it either when the deployer was killed by then', async (context) => {
     const { expect } = context;
     const fault = 'needs its database to run, with a database';
-    const { project, next } = await withData('away-killed', 2187, context, fault);
+    const { project, directory, next } = await withData('away-killed', 2187, context, fault);
     await killAt('watching 2', /^2:running$/, project, next);
     await stopDatabase(project);
     // Docker waits longer after every crash, and by now for more than five seconds.
     const restarts = async () => (await containersOf(project.name))[0]?.restarts;
     await expect.poll(restarts, { timeout: 60_000, interval: 500 }).toBeGreaterThan(6);
     const { outcome } = await deployAndListen(project, next);
-    expect(outcome).toEqual({ result: 'already live', running: 2 });
+    expect(outcome, await evidenceIn(directory)).toEqual({ result: 'already live', running: 2 });
   });
 });

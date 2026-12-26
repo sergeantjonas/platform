@@ -2,6 +2,8 @@
 
 Runs on the server and keeps every project on its list at the version that project wants. It pulls the image, checks it in a separate container, swaps it in through Compose, and watches it for a minute. A version that breaks makes place for the last good one. When a project has a database, the deployer dumps that before the check, and then runs the project's migrations. How and why is in [`docs/starter.md`](../docs/starter.md), under "The deploy".
 
+The same image has a second program, which makes the [nightly backups](#nightly-backups).
+
 ```sh
 pnpm verify    # types, the image and the tests
 pnpm run push  # uploads the image that verify built; the pipeline does this
@@ -90,7 +92,7 @@ This leaves its database, when it has one.
 
 A project whose image asks for one gets a Postgres of its own. Its Compose project, network and volume are all called `<name>_database`, and the deployer never removes the volume. Why it works this way is in [`docs/database.md`](../docs/database.md).
 
-**Before every deploy** it dumps the database to `/backups/<name>/before-<deploy number>.dump`, lets `pg_restore` read the whole dump, and then runs `src/server/migrate.ts` from the new image. The last 5 dumps stay, and only root can read them. A dump that is not complete ends in `.partial`. Files with another name in that folder are left alone.
+**Before every deploy** it dumps the database to `/backups/<name>/before-<deploy number>.dump`, lets `pg_restore` read the whole dump, and then runs `src/server/migrate.ts` from the new image. The last 5 dumps stay, and only root can read them. A dump that is not complete ends in `.partial`. Files with another name in that folder are left alone, such as those of the nightly backups.
 
 - A migration gets 3 minutes. When it fails or is not done by then, the version has failed, and `failed-<number>.txt` has the log.
 - Exit code 75 means that a table was in use. The next round tries again with a new dump, and after the fifth round the version has failed. When an earlier round was cut off in the migration, the first dump stays.
@@ -125,6 +127,42 @@ docker compose --project-name <name>_database exec --no-TTY database sh -c 'echo
 ```sh
 docker compose --project-name <name>_database logs --tail 50
 ```
+
+## Nightly backups
+
+`src/backup/main.ts` runs in a container of its own, with the command `node src/backup/main.ts`. It needs Docker's socket, the same folder on `/backups` as the deployer, and a file with its settings. Only one may run at a time. It can be stopped at any point.
+
+| Variable            | Holds                                   | Without it               |
+| ------------------- | --------------------------------------- | ------------------------ |
+| `BACKUP_AT`         | the time of every night's round, in UTC | `02:30`                  |
+| `BACKUPS_DIRECTORY` | where the dumps go                      | `/backups`               |
+| `SETTINGS_FILE`     | where the file with the settings is     | `/settings/backups.json` |
+
+```json
+{
+  "recipient": "age1…",
+  "places": [{ "kind": "backblaze", "bucket": "<name>", "keyId": "…", "key": "…" }],
+  "reportTo": "https://hc-ping.com/<the check>"
+}
+```
+
+`recipient` is the public key of the owner, for [`age`](https://age-encryption.org). A key for Backblaze has to have `writeFiles` for that one bucket and nothing else, or the copy is not sent.
+
+**Every night** it takes each volume with the label `gg.vyoh.database-of`, one after the other. It dumps the database to `/backups/<name>/nightly-<time>.dump`, restores that in a Postgres of its own, and sends a sealed copy to every place as `<name>/nightly-<time>.dump.age`. The report goes to healthchecks.io and into the log:
+
+```
+The backup of 2026-12-27 02:30 UTC FAILED.
+
+hello: 1.2 MB
+notes: FAILED: it does not run
+disk: 41.3 GB free
+```
+
+- **Dumps stay 14 days.** Old ones go only when there is a new one that could be restored, so a database that fails every night keeps its last good dumps. A dump that could not be restored ends in `.untested`, and stays until there is a newer one.
+- **A night that was missed or cut off** is done as soon as the program runs again. After it was cut off three times, it reports that and waits for the next night.
+- **To do a night right away,** remove `/backups/last-night.json` and restart the container.
+- **What Postgres says about a row** that it cannot restore is only in the log, and not in the report.
+- **A database that is not the deployer's** is backed up too when its volume has the label, with a name that no other has. Compose has to run it, from an image of Postgres 18 or older. Its database is called `app`, everything in there belongs to the role `app` or `postgres`, and `postgres` can sign in from inside the container without a password. The test uses `<volume>_test` as the name of a container and a volume, and removes what has that name.
 
 ## What it keeps
 
