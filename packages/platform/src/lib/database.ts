@@ -9,6 +9,10 @@ export const DATABASE_LABEL = 'gg.vyoh.database';
 /** The only database there is. A newer Postgres cannot read the data of an older one. */
 export const DATABASE = 'postgres-18';
 export const MAJOR = '18';
+/** In a project, what runs its migrations. In a fixed place, like `/health` and the port. */
+export const MIGRATION_FILE = 'src/server/migrate.ts';
+/** How that ends when a table stayed in use. It has changed nothing then. */
+export const TABLE_IN_USE = 75;
 /** The version is only here to be read: Docker goes by the digest. */
 export const DATABASE_IMAGE =
   'postgres:18.7-alpine3.25@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5';

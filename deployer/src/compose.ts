@@ -1,15 +1,21 @@
 import { join } from 'node:path';
+import { MIGRATION_FILE } from '../../packages/platform/src/lib/database.ts';
 import { PORT, service } from '../../packages/platform/src/lib/service.ts';
 import type { Project, Version } from './deploy.ts';
 import { containersOf, DEPLOY_NUMBER_LABEL, DockerRefused, docker } from './docker.ts';
 import { PRIVATE, replaceFile } from './files.ts';
 
+type Service = { environment: Record<string, string>; [part: string]: unknown };
 type ComposeFile = { name: string; services: Record<string, object>; [part: string]: unknown };
 
 // No project can be called these: names have no underscore.
 export const checkNameOf = (project: Project) => `${project.name}_check`;
+export const migrateNameOf = (project: Project) => `${project.name}_migrate`;
 /** Of the Compose project, the network and the volume. */
 export const databaseNameOf = (project: Project) => `${project.name}_database`;
+
+/** Set in a check container only, for work that must not run beside the version that is live. */
+const CHECK = 'DEPLOY_CHECK';
 
 /** What every project gets, with the number that tells which deploy a container is. */
 function serviceOf(version: Version) {
@@ -20,13 +26,13 @@ function serviceOf(version: Version) {
 /** The Compose file of a version. With a database, it joins that network beside its own. */
 function fileOf(
   name: string,
-  app: ReturnType<typeof serviceOf>,
+  app: Service,
   project: Project,
   databaseUrl: string | undefined,
+  networks = ['default', 'database'],
 ): ComposeFile {
   if (databaseUrl === undefined) return { name, services: { app } };
   const environment = { ...app.environment, DATABASE_URL: databaseUrl };
-  const networks = ['default', 'database'];
   return {
     name,
     services: { app: { ...app, environment, networks } },
@@ -41,12 +47,32 @@ export function startCheck(
   directory: string,
   databaseUrl?: string,
 ) {
-  const file = fileOf(checkNameOf(project), serviceOf(version), project, databaseUrl);
+  const app = serviceOf(version);
+  const environment = { ...app.environment, [CHECK]: 'true' };
+  const file = fileOf(checkNameOf(project), { ...app, environment }, project, databaseUrl);
   return up(join(directory, 'check.yaml'), file, version);
 }
 
-export async function removeCheck(project: Project): Promise<void> {
-  await docker(['compose', '--project-name', checkNameOf(project), 'down', '--timeout', '0']);
+/** Starts the migration of a version, with the same limits as the version itself. */
+export function startMigration(
+  project: Project,
+  version: Version,
+  directory: string,
+  databaseUrl: string,
+) {
+  const app = {
+    ...serviceOf(version),
+    command: ['node', MIGRATION_FILE],
+    healthcheck: { disable: true },
+  };
+  // It needs nothing but the database, and a network of its own takes time to make.
+  const file = fileOf(migrateNameOf(project), app, project, databaseUrl, ['database']);
+  return up(join(directory, 'migrate.yaml'), file, version);
+}
+
+/** Removes what ran beside a project: its check or its migration. */
+export async function takeDown(composeProject: string): Promise<void> {
+  await docker(['compose', '--project-name', composeProject, 'down', '--timeout', '0']);
 }
 
 /** Makes this version the one that runs, and does nothing when it already is. */

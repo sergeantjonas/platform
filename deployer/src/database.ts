@@ -21,6 +21,8 @@ import { PRIVATE, replaceFile } from './files.ts';
 const VOLUME_LABEL = 'gg.vyoh.database-of';
 const PASSWORD = 'database-password';
 const READY_MS = 30_000;
+// A site is down while this is asked, and a busy database still answers.
+const ANSWER_MS = 5_000;
 
 /**
  * Makes sure that the project's database runs and lets the project in. Returns
@@ -72,6 +74,28 @@ export async function stateOfDatabase(project: Project): Promise<'gone' | 'cut o
 // done there is one that never started.
 const isCutOff = (containers: Container[]) =>
   containers.length > 1 || containers.some((one) => one.status === 'created');
+
+/**
+ * Whether it answers its administrator, who has places of their own. That a
+ * version took all the others is not the fault of the database.
+ */
+export async function databaseAnswers(project: Project): Promise<boolean> {
+  try {
+    const psql = ['psql', '--username', 'postgres', '--no-psqlrc', '--command', 'select 1', 'app'];
+    await docker(['exec', await databaseContainerOf(project), ...psql], ANSWER_MS);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The container that the database runs in. */
+export async function databaseContainerOf(project: Project): Promise<string> {
+  const containers = await databaseContainersOf(project);
+  const container = containers.find((one) => one.status === 'running');
+  if (!container) throw new Error('its database does not run');
+  return container.id;
+}
 
 const databaseContainersOf = (project: Project) =>
   containersOf(databaseNameOf(project), `com.docker.compose.service=${SERVICE}`);

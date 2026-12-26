@@ -75,6 +75,10 @@ describe.concurrent("the deployer's own image", () => {
     ]);
     expect(history.filter((line) => line.startsWith('two'))).toEqual(['two 1 live', 'two 2 live']);
 
+    // From inside the image, and in a folder that stays when the deployer is replaced.
+    const dumps = await docker(['exec', `${PREFIX}two-projects`, 'ls', `/backups/${two.name}`]);
+    expect(dumps.split('\n')).toEqual(['before-1.dump', 'before-2.dump']);
+
     const asked = performance.now();
     await deployer.stop();
     expect(performance.now() - asked).toBeLessThan(5_000);

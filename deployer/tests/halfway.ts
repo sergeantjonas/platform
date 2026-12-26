@@ -2,16 +2,16 @@ import { spawn } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { expect, inject, type TestContext } from 'vitest';
+import { expect, type TestContext } from 'vitest';
 import { start } from '../src/compose.ts';
 import { databaseUrlIn, prepareDatabase } from '../src/database.ts';
 import type { Project, Version } from '../src/deploy.ts';
-import { DEPLOY_NUMBER_LABEL, docker } from '../src/docker.ts';
+import { containersOf, DEPLOY_NUMBER_LABEL, docker } from '../src/docker.ts';
 import { writeFacts } from '../src/files.ts';
-import { projectOf, publish, removeAfterwards, versionOf } from './projects.ts';
+import { folders, projectOf, publish, removeAfterwards, versionOf } from './projects.ts';
 import type { Fault } from './versions.ts';
 
-const stateDirectory = inject('stateDirectory');
+const { stateDirectory } = folders;
 
 /**
  * A project with version 1 running, without waiting for the minute it is
@@ -46,6 +46,21 @@ export async function stateOf(composeProject: string): Promise<string> {
   return containers.split('\n').sort().join(' ');
 }
 
+/**
+ * The containers of a project, to see that a call left them alone. Without their
+ * health, which changes by itself while a database is away.
+ */
+export async function appsOf({ name }: Project) {
+  return (await containersOf(name)).map(({ health, ...app }) => app);
+}
+
+/** Asks the project's database something as its administrator. */
+export const query = ({ name }: Project, sql: string) =>
+  docker([
+    ...['compose', '--project-name', `${name}_database`, 'exec', '--no-TTY', 'database'],
+    ...['psql', '--username', 'postgres', '--tuples-only', '--no-align', '--command', sql, 'app'],
+  ]);
+
 /** Such as `database:running`, and `making` for the container that makes the data. */
 export async function stateOfDatabase({ name }: Project): Promise<string> {
   const filter = `name=${name}_database`;
@@ -72,7 +87,7 @@ export async function killAt(
   look = () => stateOf(step.startsWith('checking') ? `${project.name}_check` : project.name),
 ) {
   const script = join(import.meta.dirname, 'deploy-once.ts');
-  const input = JSON.stringify({ project, version, stateDirectory });
+  const input = JSON.stringify({ project, version, folders });
   const child = spawn(process.execPath, [script, input], { detached: true });
   const closed = new Promise((resolve) => child.on('close', resolve));
   let output = '';

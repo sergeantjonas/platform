@@ -1,26 +1,18 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, inject, type TestContext, test } from 'vitest';
+import { describe, type TestContext, test } from 'vitest';
 import { DATABASE_IMAGE } from '../../packages/platform/src/lib/database.ts';
 import { databaseUrlIn, prepareDatabase } from '../src/database.ts';
 import { deploy, type Project, resume, type Version } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
 import { readFacts } from '../src/files.ts';
-import { killAt, liveProject, stateOf, stateOfDatabase } from './halfway.ts';
-import { publish, versionOf } from './projects.ts';
+import { appsOf, killAt, liveProject, query, stateOf, stateOfDatabase } from './halfway.ts';
+import { folders, publish, versionOf } from './projects.ts';
 import { type Fault, PREFIX } from './versions.ts';
 import { ask } from './visitor.ts';
 
-const stateDirectory = inject('stateDirectory');
-const quiet = { stateDirectory, log: () => {} };
+const quiet = { ...folders, log: () => {} };
 const WITH_DATABASE: [Fault, Fault] = ['none, with a database', 'turns unhealthy, with a database'];
-
-/** Asks the project's database something as its administrator. */
-const query = ({ name }: Project, sql: string) =>
-  docker([
-    ...['compose', '--project-name', `${name}_database`, 'exec', '--no-TTY', 'database'],
-    ...['psql', '--username', 'postgres', '--tuples-only', '--no-align', '--command', sql, 'app'],
-  ]);
 
 /** Runs something on the networks of a container, as if from inside it. */
 const onNetworkOf = (container: string, ...command: string[]) =>
@@ -32,6 +24,14 @@ async function signIn(composeProject: string): Promise<string> {
   if (!container?.databaseUrl) throw new Error(`${composeProject} has no address`);
   const who = 'select current_user, usesuper from pg_user where usename = current_user';
   return onNetworkOf(container.id, 'psql', container.databaseUrl, '-Atc', who);
+}
+
+/** Whether a container is told that it is a check. */
+async function isCheck(composeProject: string): Promise<boolean> {
+  const [container] = await containersOf(composeProject);
+  const format = '{{json .Config.Env}}';
+  const env = await docker(['container', 'inspect', '--format', format, container?.id ?? '']);
+  return JSON.parse(env).includes('DEPLOY_CHECK=true');
 }
 
 /** Replaces the container by one with another setting, as an older deployer would have left it. */
@@ -61,7 +61,7 @@ test('a container that hangs does not hold up the deployer', async ({ expect, on
 async function isMade(project: Project, broken: Version, expect: TestContext['expect']) {
   const said: string[] = [];
   const log = (message: string) => said.push(message);
-  const outcome = await deploy(project, broken, { stateDirectory, log });
+  const outcome = await deploy(project, broken, { ...folders, log });
   expect(outcome).toMatchObject({ result: 'failed', running: 1 });
   expect(said).toContain('watching 2');
   expect(await stateOf(project.name)).toBe('1:running');
@@ -128,6 +128,10 @@ describe.concurrent('the database of a project', () => {
     await expect
       .poll(() => signIn(`${project.name}_check`).catch(String), { timeout: 20_000 })
       .toBe('app|f');
+    expect([await isCheck(`${project.name}_check`), await isCheck(project.name)]).toEqual([
+      true,
+      false,
+    ]);
     expect(await slow).toMatchObject({ result: 'failed', running: 1 });
   });
 
@@ -214,7 +218,7 @@ describe.concurrent('the database of a project', () => {
     const { expect } = context;
     const live = await liveProject('unstartable', 2171, context, WITH_DATABASE);
     const { project, directory, broken } = live;
-    const before = await containersOf(project.name);
+    const before = await appsOf(project);
     const settings = '/var/lib/postgresql/18/docker/postgresql.auto.conf';
     const compose = ['compose', '--project-name', `${project.name}_database`];
     const inside = (command: string) =>
@@ -228,14 +232,14 @@ describe.concurrent('the database of a project', () => {
     const wrong = { ...broken, commit: 'f'.repeat(40) };
     const said: string[] = [];
     const log = (message: string) => said.push(message);
-    expect(await deploy(project, wrong, { stateDirectory, log })).toMatchObject({
+    expect(await deploy(project, wrong, { ...folders, log })).toMatchObject({
       result: 'failed',
       running: 1,
     });
     expect(said).toContainEqual(expect.stringMatching(/^its database does not let it in/));
     expect(said).toContainEqual(expect.stringMatching(/^2 failed: its image was built from/));
     expect(await databaseUrlIn(directory)).toMatch(/^postgres:/);
-    expect(await containersOf(project.name)).toEqual(before);
+    expect(await appsOf(project)).toEqual(before);
 
     const volume = ['--volume', `${project.name}_database:/var/lib/postgresql`];
     const repair = ['--entrypoint', 'sed', DATABASE_IMAGE, '-i', '/nonsense/d', settings];
@@ -291,7 +295,7 @@ describe.concurrent('the database of a project', () => {
     const { expect } = context;
     const live = await liveProject('emptied', 2169, context, WITH_DATABASE);
     const { project, directory, good, broken } = live;
-    const before = await containersOf(project.name);
+    const before = await appsOf(project);
     const database = `${project.name}_database`;
     const id = await docker(['ps', '--quiet', '--filter', `name=${database}`]);
     await docker(['rm', '--force', id]);
@@ -305,7 +309,7 @@ describe.concurrent('the database of a project', () => {
     await expect(deploy(project, good, quiet)).rejects.toThrow('its database is not there');
     const volumes = ['volume', 'ls', '--quiet', '--filter', `name=${database}`];
     expect(await docker(volumes)).toBe('');
-    expect(await containersOf(project.name)).toEqual(before);
+    expect(await appsOf(project)).toEqual(before);
     expect((await readFacts(directory)).failed).toEqual([]);
   });
 });

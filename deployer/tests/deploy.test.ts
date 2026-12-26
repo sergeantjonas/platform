@@ -1,22 +1,29 @@
 import { readFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { beforeAll, describe, expect, inject, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 import { service } from '../../packages/platform/src/lib/service.ts';
 import { deploy, type Project } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
-import { neverUploaded, projectOf, publish, removeAfterwards, versionOf } from './projects.ts';
+import {
+  folders,
+  neverUploaded,
+  projectOf,
+  publish,
+  removeAfterwards,
+  versionOf,
+} from './projects.ts';
 import type { Fault } from './versions.ts';
 import { visit } from './visitor.ts';
 
-const stateDirectory = inject('stateDirectory');
+const { stateDirectory } = folders;
 
 function deployTo(project: Project, deployNumber: number, fault: Fault) {
   const log = (message: string) => console.log(`${project.name}: ${message}`);
-  return deploy(project, versionOf(project, deployNumber, fault), { stateDirectory, log });
+  return deploy(project, versionOf(project, deployNumber, fault), { ...folders, log });
 }
 
-const quiet = { stateDirectory, log: () => {} };
+const quiet = { ...folders, log: () => {} };
 
 const running = async (project: Project) =>
   (await containersOf(project.name)).map(({ deployNumber, status }) => ({ deployNumber, status }));
@@ -35,9 +42,11 @@ describe('one project, one version after the other', () => {
     expect(files.filter((file) => file.includes('database'))).toEqual([]);
     const volumes = ['volume', 'ls', '--quiet', '--filter', `name=${project.name}`];
     expect(await docker(volumes)).toBe('');
-    const text = readFileSync(join(stateDirectory, project.name, 'compose.yaml'), 'utf8');
+    expect(await readdir(folders.backupsDirectory)).not.toContain(project.name);
+    const fileIn = (name: string) =>
+      JSON.parse(readFileSync(join(stateDirectory, project.name, name), 'utf8'));
     const version = versionOf(project, 1, 'none');
-    expect(JSON.parse(text)).toEqual({
+    expect(fileIn('compose.yaml')).toEqual({
       name: project.name,
       services: {
         app: {
@@ -48,6 +57,8 @@ describe('one project, one version after the other', () => {
         },
       },
     });
+    const { app } = fileIn('check.yaml').services;
+    expect(app.environment).toEqual({ DEPLOY_NUMBER: '1', DEPLOY_CHECK: 'true' });
   });
 
   test('a version that fails its check never reaches a visitor', async () => {

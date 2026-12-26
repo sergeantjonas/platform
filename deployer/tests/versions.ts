@@ -17,6 +17,10 @@ const FAULTS = [
   'never healthy, with a database',
   'turns unhealthy, with a database',
   'none, with an unknown database',
+  'needs its database to run, with a database',
+  'fails to migrate, with a database',
+  'finds a table in use, with a database',
+  'never ends its migration, with a database',
 ] as const;
 export type Fault = (typeof FAULTS)[number];
 /** The image on this machine, and what a registry calls it once it is there. */
@@ -28,6 +32,7 @@ declare module 'vitest' {
     /** Such as `localhost:32768`. */
     registry: string;
     stateDirectory: string;
+    backupsDirectory: string;
   }
 }
 
@@ -45,6 +50,7 @@ const LOCAL = `${PREFIX}version`;
 export default function setup(project: TestProject) {
   const name = `${PREFIX}registry`;
   const stateDirectory = mkdtempSync(join(tmpdir(), PREFIX));
+  const backupsDirectory = mkdtempSync(join(tmpdir(), PREFIX));
   removeEverything();
   run('run', '--detach', '--name', name, '--publish', '127.0.0.1::5000', 'registry:3');
   // The deployer pulls it before it starts the clock on a database.
@@ -53,7 +59,7 @@ export default function setup(project: TestProject) {
 
   const built = FAULTS.map((fault, index) => {
     const local = `${LOCAL}:${index}`;
-    const commit = (index + 1).toString(16).repeat(40);
+    const commit = (index + 1).toString(16).padStart(2, '0').repeat(20);
     const settings = {
       NODE_VERSION: process.versions.node,
       FAULT: fault.split(',')[0],
@@ -79,10 +85,12 @@ export default function setup(project: TestProject) {
   project.provide('versions', Object.fromEntries(built));
   project.provide('registry', registry);
   project.provide('stateDirectory', stateDirectory);
+  project.provide('backupsDirectory', backupsDirectory);
 
   return () => {
     removeEverything();
     rmSync(stateDirectory, { recursive: true });
+    rmSync(backupsDirectory, { recursive: true });
   };
 }
 

@@ -1,6 +1,6 @@
 # Databases
 
-**Status:** Plan, agreed on 2026-12-26. Step 1 is built: the deployer makes a database for an image that asks for one. No image does yet, and the deployer on the server is still the one from before. The steps are at the end.
+**Status:** Plan, agreed on 2026-12-26. Steps 1 and 2 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, and runs the migrations. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
 
 A project that has to remember something gets its own Postgres with one line in its project file. The server makes the database at the first deploy, changes it safely at later ones, and backs it up every night. A project without that line notices nothing of all this.
 
@@ -28,7 +28,7 @@ src/server/db/migrations/      written by `pnpm db:generate`, and committed
 src/server/migrate.ts          runs the migrations; the deployer starts this file
 ```
 
-Everything the server needs is under `src/server`, so it reaches the image without a change to the Dockerfile. `src/server/migrate.ts` has a fixed place, like `/health` and the port. A project that uses another tool than Drizzle puts its own code in that file.
+Everything the server needs is under `src/server`, so it reaches the image without a change to the Dockerfile. `src/server/migrate.ts` has a fixed place, like `/health` and the port. A project that uses another tool than Drizzle puts its own code in that file. It ends with 0 when all is done, with 75 only when a table was in use and nothing has changed, and with anything else when it failed.
 
 ## One Postgres per project
 
@@ -49,7 +49,7 @@ Text is sorted by Postgres' own `C.UTF-8`, and not by the locale of the image. O
 The build writes the value of `database` into the image as the label `gg.vyoh.database`, beside the commit. Without a database the label is empty or not there. The deployer reads the label, so it always belongs to the version that runs, and going back to an older one needs nothing else. A field on the server's list was the other option. It would take a second pull request to add a database, and the list and the project could disagree.
 
 - **A Compose project of its own,** called `<name>_database`. So nothing that is done to the app's containers can remove the database, also not `down --volumes`. Its volume is made apart from Compose, and carries a label with the project's name. A small file beside the data says which repo it belongs to. It is written before the database is complete, so a complete one always has it. A version from another repo is refused, so a name that is used again does not get the old data. When a repo is renamed, that file is changed by hand, with a command in the deployer's README.
-- **A network of its own,** without a way out to the internet. The app, the check container and the migration join it, and find the database under the name `database`. The app keeps its normal network too. A project with a database therefore uses two of the roughly 30 networks that Docker has room for by default.
+- **A network of its own,** without a way out to the internet. The app, the check container and the migration join it, and find the database under the name `database`. The app and the check keep their normal network too, and the migration has only this one. A project with a database therefore uses two of the roughly 30 networks that Docker has room for by default.
 - **Made in a way that can be cut off.** The deployer lets `initdb` fill a folder with another name, and renames that when it is complete. After that it makes the role and the database with statements that can be repeated. With the first start of the Postgres image itself, 6 of 8 interrupted starts came back wrong, and 5 of those said that they were ready. With the rename, six other starts were killed at different moments, and all of them were right the second time.
 - **The password** is made on the server and stays in the project's folder of the deployer. When it is lost, the deployer sets a new one from inside the container, without the old one, and makes the running container again with it.
 - **Every round looks at it.** When a deploy was cut off while it replaced the database's container, the next round finishes that, also when no new version waits. Like the app, a database that someone stopped by hand is left alone until the next deploy.
@@ -74,7 +74,7 @@ The deployer checks the commit and the label of an image before it does anything
 **`migrate(folder)`** runs the migrations that have not run yet, all in one transaction, so after a failure nothing has changed. It adds what Drizzle does not have:
 
 - A lock, so two runs wait for each other. Without it, one of two failed.
-- A limit of 2 seconds on waiting for a table that is in use, because every visitor waits behind it. It then tries again after 5 seconds, five times in all. When the table is still in use, for example by the nightly dump, it ends with exit code 75. The deployer then tries again a minute later, and makes a new dump each time. After the fifth round the version counts as failed.
+- A limit of 2 seconds on waiting for a table that is in use, because every visitor waits behind it. It then tries again after 5 seconds, five times in all. When the table is still in use, for example by the nightly dump, it ends with exit code 75. The deployer then tries again a minute later, mostly with a new dump (see The deploy). After the fifth round the version counts as failed.
 - An end to a statement whose client is gone. Postgres otherwise went on for 7 seconds, and with this for half a second.
 
 A table that a migration changes stays locked until the last migration is done. A change that rewrites a large table therefore makes visitors wait, and the limit of the deploy is the only end to that.
@@ -129,14 +129,14 @@ Three steps come between the pull and the check. The old version keeps running a
 
 With the round of a minute and the check of 30 seconds, a deploy that needs all of this still fits in the 10 minutes that `platform deploy` waits, with 3 minutes left for the pull. A slower pull goes on, and then the run fails while the deploy still goes live. At the speed measured, the 2 minutes are enough for about 8 GB.
 
-- **The dump is made before every deploy,** also when no migration waits, because new code can damage data too. The last 5 stay, as `before-<deploy number>.dump`.
+- **The dump is made before every deploy,** also when no migration waits, because new code can damage data too. The last 5 stay, as `/backups/<name>/before-<deploy number>.dump`.
 - **A dump that keeps failing stops every deploy of that project,** also going back by hand. The run of the pipeline then fails after its 10 minutes, and the deployer's log says why. A full disk is the likely reason, and the nightly backup warns of that long before.
-- **The deployer can be stopped anywhere.** The next round does the three steps again. A migration that was cut off has changed nothing, and one that was finished has nothing left to do. Only the dump of a deploy number that is complete is not made again, except after exit code 75: a second one could already hold the migration.
+- **The deployer can be stopped anywhere.** The next round does the three steps again. A migration that was cut off has changed nothing, and one that was finished has nothing left to do. Only the dump of a deploy number that is complete is not made again: a second one could already hold the migration. After exit code 75 it is, because nothing has changed then, but not when an earlier round was cut off in the migration. The deployer notes that it made the dump, and does not go by the file: a project that was removed and made again starts at deploy 1, and could find an old one.
 - **The migration has a Compose project of its own,** `<name>_migrate`, so it cannot be mistaken for a new version that was cut off in its swap. A round removes one that was left behind, and stops one that reaches its limit.
-- **When the database itself goes away in the minute after the swap,** that is not the version's fault. Before the deployer refuses a version, it asks the database itself. If that does not answer, the deployer makes it run and starts the watch again. It does so once per deploy. The second time the version is refused, because its own work may be what stops the database.
+- **When the database itself goes away in the minute after the swap,** that is not the version's fault. Before the deployer refuses a version, it asks the database itself. If that does not answer within 5 seconds, the deployer makes it run, starts the version again, and begins a new watch. Without that restart the new watch could end at once: Docker still calls the version unhealthy, or waits up to a minute before it starts one that crashed. The deployer does this once per deploy. The second time the version is refused, because its own work may be what stops the database. The database is made to run then too, for the version that comes back.
 - **When the new version is refused after its migration ran,** the database keeps the change, and the old version goes on with it.
 - **`platform deploy <commit>` with an older commit** works the same way. Its `migrate.ts` finds newer migrations in the database and does nothing.
-- **The check container is told that it is a check,** through a variable that the code finds as `app.deployment.isCheck`. It runs beside the old version, on the real data. Work that starts by itself, such as sending notifications, does not start there, so two versions never do it at the same time. A fault in such work shows only after the swap. The migration container and the check have the same limits as the project itself.
+- **The check container is told that it is a check,** through the variable `DEPLOY_CHECK`, which the code finds as `app.deployment.isCheck`. It runs beside the old version, on the real data. Work that starts by itself, such as sending notifications, does not start there, so two versions never do it at the same time. A fault in such work shows only after the swap. A project without a database gets the variable too, because it can have such work as well. The migration container and the check have the same limits as the project itself.
 - **A new minor version of Postgres** comes with a new deployer, and reaches a project at its next deploy. Its database is then away while the container is replaced, which was 1.3 seconds in a trial. Until updates arrive as pull requests, the owner raises the version by hand.
 
 The pipeline does not hear why a deploy failed. A failed migration is known within seconds, and the run still waits its 10 minutes, as with a failed check.

@@ -8,6 +8,8 @@ import { type Entry, parseDeploy, parseList } from './list.ts';
 
 export type Settings = {
   stateDirectory: string;
+  /** The folder on the server with the dumps, which outlives the deployer's container. */
+  backupsDirectory: string;
   /** The repo with the server's list, as `projects.json` on `main`. */
   listRepo: string;
   /** Where the projects' own repos are, such as `https://github.com`. */
@@ -20,7 +22,7 @@ export type Settings = {
 
 /** Keeps every project on the server's list at the version it wants. Never ends. */
 export async function run(settings: Settings): Promise<void> {
-  const { stateDirectory, registry, intervalMs, log } = settings;
+  const { stateDirectory, backupsDirectory, registry, intervalMs, log } = settings;
   await mkdir(stateDirectory, { recursive: true });
   const readList = fileIn(join(stateDirectory, 'list.git'), 'main', 'projects.json');
   const copy = join(stateDirectory, 'projects.json');
@@ -44,7 +46,7 @@ export async function run(settings: Settings): Promise<void> {
       intervalMs,
       (message) => log(`${name}: ${message}`),
       async (say) => {
-        const options = { stateDirectory, log: say };
+        const options = { stateDirectory, backupsDirectory, log: say };
         const known = entries.get(name);
         const resumed = known && (await resume(known, options));
         // The copy may be old: a project that was taken off the list meanwhile

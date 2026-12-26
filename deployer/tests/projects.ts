@@ -4,6 +4,11 @@ import { docker } from '../src/docker.ts';
 import { type Fault, OWNER, PREFIX } from './versions.ts';
 
 const versions = inject('versions');
+/** Where the deployer keeps things, in the tests. */
+export const folders = {
+  stateDirectory: inject('stateDirectory'),
+  backupsDirectory: inject('backupsDirectory'),
+};
 
 type Named = Pick<Project, 'name'>;
 
@@ -53,7 +58,7 @@ export function removeAfterwards(
   onTestFinished(async () => {
     const database = `${name}_database`;
     // The database last: the others are on its network.
-    for (const composeProject of [`${name}_check`, name, database]) {
+    for (const composeProject of [`${name}_check`, `${name}_migrate`, name, database]) {
       await docker(['compose', '--project-name', composeProject, 'down', '--timeout', '0']);
     }
     await docker(['rm', '--force', `${database}_make`]);

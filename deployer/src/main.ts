@@ -5,6 +5,7 @@ import { run } from './run.ts';
 const {
   LIST_REPO,
   STATE_DIRECTORY = '/state',
+  BACKUPS_DIRECTORY = '/backups',
   REPOS = 'https://github.com',
   REGISTRY = 'ghcr.io',
   INTERVAL_SECONDS = '60',
@@ -15,6 +16,7 @@ if (!(intervalMs > 0)) throw new Error(`INTERVAL_SECONDS is "${INTERVAL_SECONDS}
 
 await run({
   stateDirectory: STATE_DIRECTORY,
+  backupsDirectory: BACKUPS_DIRECTORY,
   listRepo: LIST_REPO,
   repos: REPOS,
   registry: REGISTRY,
