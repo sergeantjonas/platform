@@ -1,5 +1,6 @@
 import { type ParseError, parse, printParseErrorCode } from 'jsonc-parser';
 import * as z from 'zod';
+import { DATABASE } from './database.ts';
 import { CheckFailed } from './run.ts';
 
 export const PROJECT_FILE = 'platform.jsonc';
@@ -29,6 +30,10 @@ export const projectFileSchema = z.strictObject({
   audience: z
     .enum(['users', 'me'], '"users", or "me" for a personal tool')
     .describe('Who it is for. A project for "me" is behind a password.'),
+  database: z
+    .enum([DATABASE], `"${DATABASE}", or left out for a project without a database`)
+    .optional()
+    .describe('The database it gets, with the major version. Left out: none.'),
 });
 
 export type ProjectFile = z.infer<typeof projectFileSchema>;

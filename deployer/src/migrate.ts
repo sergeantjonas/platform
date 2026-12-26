@@ -1,9 +1,7 @@
-import { TABLE_IN_USE } from '../../packages/platform/src/lib/database.ts';
+import { MIGRATION_MINUTES, TABLE_IN_USE } from '../../packages/platform/src/lib/database.ts';
 import { migrateNameOf, startMigration } from './compose.ts';
 import type { Project, Version } from './deploy.ts';
 import { containersOf, docker, TookTooLong } from './docker.ts';
-
-const LIMIT_MINUTES = 3;
 
 /**
  * Runs the migration of a version, in a container of its own. That stays when it
@@ -20,7 +18,7 @@ export async function migrate(
   if (fault) return { fault: `its migration failed: ${fault}` };
   const exitCode = await endOf(project);
   if (exitCode === undefined) {
-    return { fault: `its migration was not done within ${LIMIT_MINUTES} minutes` };
+    return { fault: `its migration was not done within ${MIGRATION_MINUTES} minutes` };
   }
   if (exitCode === 0) return 'done';
   if (exitCode === TABLE_IN_USE) return 'table in use';
@@ -36,7 +34,7 @@ async function endOf(project: Project): Promise<number | undefined> {
   };
   const { id } = await find();
   try {
-    const exitCode = await docker(['wait', id], LIMIT_MINUTES * 60 * 1000);
+    const exitCode = await docker(['wait', id], MIGRATION_MINUTES * 60 * 1000);
     // Without this, no answer would count as 0.
     if (!/^\d+$/.test(exitCode)) throw new Error(`docker wait said "${exitCode}"`);
     return Number(exitCode);

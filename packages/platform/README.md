@@ -11,11 +11,12 @@ Every project has a `platform.jsonc` in its root:
   "$schema": "./node_modules/@vyoh/platform/project.schema.json",
   "name": "hello", // folder, image and container
   "address": "hello.vyoh.gg",
-  "audience": "users" // or "me", for a personal tool
+  "audience": "users", // or "me", for a personal tool
+  "database": "postgres-18" // left out: no database
 }
 ```
 
-Its rules are in [`src/lib/project-file.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/project-file.ts), and only there. The build writes `project.schema.json` from them, which gives the editor the same rules.
+Its rules are in [`src/lib/project-file.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/project-file.ts), and only there. The build writes `project.schema.json` from them, which gives the editor the same rules. The build writes `database` into the image, as the label that the deployer reads. What a project with a database has in its code is in the README of [`@vyoh/server`](https://github.com/sergeantjonas/platform/blob/main/packages/server/README.md), under "With a database".
 
 ## The commands
 
@@ -38,7 +39,7 @@ pnpm platform compress <folder>   # writes the compressed copies of a built page
 3. `contract`: see below
 4. `api`: the tests that Vitest finds
 5. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package. A project has none of its own.
-6. `page`: the tests that Playwright finds, against that image. It runs with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts).
+6. `page`: the tests that Playwright finds, against that image. It runs with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts). When the project has a database, it first starts an empty one as the server has it, and runs the image's own `src/server/migrate.ts` on it.
 
 The tools are the project's own, so it lists them in its `devDependencies`. The image build runs the project's `build` script, which is `vite build && platform compress dist/web`.
 

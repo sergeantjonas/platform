@@ -1,6 +1,6 @@
 # Databases
 
-**Status:** Plan, agreed on 2026-12-26. Steps 1 to 4 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups. `@vyoh/server/database` opens a database, migrates it, and lets `/health` say when it is away. That is not in a version on npm yet. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
+**Status:** Plan, agreed on 2026-12-26. Steps 1 to 4 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups. `@vyoh/server/database` opens a database, migrates it, and lets `/health` say when it is away. Of step 5, the field in the project file, the label and the image test are built. None of the packages' part is in a version on npm yet. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
 
 A project that has to remember something gets its own Postgres with one line in its project file. The server makes the database at the first deploy, changes it safely at later ones, and backs it up every night. A project without that line notices nothing of all this.
 
@@ -40,7 +40,7 @@ Every project with a database has a Postgres container of its own. Keycloak, whi
 
 Sharing would win with dozens of small projects, because there is then one container to look after. A project can still move to a shared instance with one dump and one restore.
 
-Each instance gets a limit of 256 MB, with 32 MB for `shared_buffers` and at most 20 connections. With a limit of 128 MB, and the other settings as they come, filling a database with 566 MB and making its index ran out of memory. The container runs without root rights or extra Linux privileges, its own file system is read-only, and it starts again after a crash or a reboot. The exact image, these settings and the way the data is made are in one file, `packages/platform/src/lib/database.ts`, for the deployer and later for `platform verify`, like those of the project's own container.
+Each instance gets a limit of 256 MB, with 32 MB for `shared_buffers` and at most 20 connections. With a limit of 128 MB, and the other settings as they come, filling a database with 566 MB and making its index ran out of memory. The container runs without root rights or extra Linux privileges, its own file system is read-only, and it starts again after a crash or a reboot. The exact image, these settings and the way the data is made are in one file, `packages/platform/src/lib/database.ts`, for the deployer and for `platform verify`, like those of the project's own container.
 
 Text is sorted by Postgres' own `C.UTF-8`, and not by the locale of the image. Otherwise a new base image could sort differently and break indexes. It puts capitals before small letters and accents last. A query that sorts for people asks for `collate "und-x-icu"`.
 
@@ -93,7 +93,7 @@ Docker is needed for `verify` already, so every place uses the same Postgres.
 
 - **`pnpm dev`** starts the server through `platform database run node --watch src/server/main.ts`. This command starts the project's own database when it is not there, runs the waiting migrations, and passes `DATABASE_URL` on to the server. The port is a free one, so projects can run side by side. The data stays between runs, and `platform database reset` starts over.
 - **The API tests** run against a throwaway Postgres with its data in memory, which is ready in 0.9 seconds. Every test file gets its own copy of the migrated database, in 0.05 seconds. It is started by the settings of Vitest, so it also works from the editor. PGlite, which is Postgres inside Node, needs no Docker. But it is version 19 now, and the test process used 928 MB.
-- **The image test** starts a database as on the server, runs `migrate.ts` from the image, and then the page tests.
+- **The image test** starts an empty database as on the server, in a network without a way out, and runs `migrate.ts` from the image on it. The page tests follow only when that succeeds, within the 3 minutes that the deployer gives a migration.
 
 On GitHub's machine every run also downloads the Postgres image, which is 123 MB. How long that takes there has not been measured.
 
@@ -206,7 +206,7 @@ A project that drops the line may remove its migrations with it. To get the same
 
 ## Build steps
 
-Each step fits one session and is merged on its own. The parts that touch data come first, because they hold most of the risk. No image has the label before step 6, so what is merged or installed earlier changes nothing for `hello`.
+Each step fits one session and is merged on its own. The parts that touch data come first, because they hold most of the risk. No image asks for a database before step 6, so what is merged or installed earlier changes nothing for `hello`.
 
 1. **The deployer makes a database.** The label, the shared settings of Postgres, the Compose project with its network and volume, the role and the password, and `DATABASE_URL` for the app and the check. Done when it can be stopped at any point while it makes or replaces one and the next round finishes it, a lost password is replaced, another major version and a volume of another repo are refused, and a project without the label runs as before. `starter.md` is corrected where it says what the deployer reads, what it keeps, and that the Compose file is the same for every project. The deployer's README says how a database is removed, and how it moves to a renamed repo.
 2. **The deployer dumps and migrates.** The two steps before the check, their limits, the 5 dumps, the second look at the database in the watch, and the variable that says that it is a check. Done when the tests cover an image whose `migrate.ts` succeeds, fails, says that a table is in use, or never ends, a deployer that is stopped in each of them, a dump that fails, a database that goes away in the watch, and a version that is refused after its migration.

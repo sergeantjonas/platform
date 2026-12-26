@@ -1,4 +1,6 @@
 {
   "extends": "../../../tsconfig.base.json",
-  "include": [".", "../src", "../scripts", "../vitest.config.ts"]
+  "include": [".", "../src", "../scripts", "../vitest.config.ts"],
+  // Files of a project, which checks them with its own settings.
+  "exclude": ["with-database"]
 }

@@ -20,6 +20,7 @@ export function build(): void {
     ...['--build-arg', `NODE_VERSION=${project.nodeVersion}`],
     ...['--build-arg', `COMMIT=${project.commit}`],
     ...['--build-arg', `REPO=${project.repo}`],
+    ...['--build-arg', `DATABASE=${project.database ?? ''}`],
     ...['--tag', project.image],
     '.',
   ]);
