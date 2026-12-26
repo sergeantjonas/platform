@@ -54,6 +54,14 @@ export function newDatabaseProject(name: string) {
   const project = {
     ...checkout,
     removeAll,
+    /** The last commit in a folder of its own, installed. */
+    clone() {
+      const fresh = join(root, 'clone');
+      must('git', 'clone', '--quiet', folder, fresh);
+      const { must: mustThere, ...clone } = checkoutIn(fresh);
+      mustThere('pnpm', 'install', '--frozen-lockfile');
+      return clone;
+    },
   };
   try {
     const packages = {

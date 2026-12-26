@@ -35,6 +35,7 @@ test.each([
   [['deploy', '--anyway'], 'Give nothing, --release, or the hash of a commit.'],
   [['deploy', '--release', '--anyway'], 'Only after a commit there can be --anyway.'],
   [['launch', 'now'], 'launch takes nothing'],
+  [['dev', 'now'], 'dev takes nothing'],
   [['compress'], 'Give the folder to compress'],
   [['backup'], 'Give `restore` and the name of a project'],
   [['backup', 'restore'], 'Give `restore` and the name of a project'],
@@ -42,6 +43,19 @@ test.each([
   [['backup', 'drill', 'notes', 'now'], 'Give `restore` and the name of a project'],
 ])('platform %j is refused', (args, reason) => {
   expect(platform(...args)).toEqual({ status: 2, stderr: expect.stringContaining(reason) });
+});
+
+test('dev gives a free port to the scripts of the project, or the one that is chosen', () => {
+  // Stands in for the pnpm that runs them.
+  writeFileSync(join(project, 'pnpm'), '#!/bin/sh\necho "$PORT $*"\n', { mode: 0o755 });
+  const dev = (PORT: string | undefined) =>
+    spawnSync(process.execPath, [CLI, 'dev'], {
+      cwd: project,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${project}:${process.env.PATH}`, PORT },
+    }).stdout;
+  expect(dev(undefined)).toMatch(/^[1-9]\d{3,4} run \/\^dev:\/\n$/);
+  expect(dev('3000')).toBe('3000 run /^dev:/\n');
 });
 
 test('verify fails on a wrong project file before it checks anything', () => {

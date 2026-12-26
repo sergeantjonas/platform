@@ -1,4 +1,6 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
+import { constants } from 'node:os';
 
 /** Something did not pass or cannot go on. Its message is all the user needs to see. */
 export class CheckFailed extends Error {}
@@ -11,6 +13,31 @@ export function run(command: string, args: string[], env: NodeJS.ProcessEnv = {}
   const result = spawnSync(command, args, { stdio: 'inherit', env: { ...process.env, ...env } });
   if (result.error) throw new CheckFailed(`Could not start ${command}: ${result.error.message}`);
   if (result.status !== 0) throw new CheckFailed(`${command} ${args[0] ?? ''} failed.`.trim());
+}
+
+/**
+ * Runs a command that goes on until someone stops it. This process then ends the
+ * way the command did. With `passOn: false`, whoever stops this process has to
+ * reach the command too.
+ */
+export async function runToItsEnd(
+  command: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  { passOn = true } = {},
+): Promise<never> {
+  const child = spawn(command, args, { stdio: 'inherit', env: { ...process.env, ...env } });
+  // The terminal sends Ctrl+C to the command as well, which decides what it does.
+  process.on('SIGINT', () => {});
+  for (const signal of ['SIGTERM', 'SIGHUP'] as const) {
+    process.on(signal, () => {
+      if (passOn) child.kill(signal);
+    });
+  }
+  const [code, signal] = await once(child, 'exit').catch((error) => {
+    throw new CheckFailed(`Could not start ${command}: ${error.message}`);
+  });
+  process.exit(code ?? 128 + constants.signals[signal as NodeJS.Signals]);
 }
 
 /**

@@ -6,13 +6,37 @@ import { newDatabaseProject } from './database-project.ts';
 const NAME = `platform-test-${process.pid}`;
 const MINUTES = 60_000;
 
-// `try.ts` of @vyoh/create runs every check of a project with a database. These
-// are the ways in which its image fails.
+// `try.ts` of @vyoh/create runs every check of a project with a database. Here is
+// what that does not see: `pnpm dev`, and the ways in which its image fails.
 let project: ReturnType<typeof newDatabaseProject>;
 beforeAll(() => {
   project = newDatabaseProject(NAME);
   return project.removeAll;
 }, 5 * MINUTES);
+
+test('two projects can run `pnpm dev` at once', { timeout: 3 * MINUTES }, async () => {
+  // Another folder, because Vite allows one server for each.
+  const runs = [
+    { commit: 'one', ...project.start('pnpm', ['dev'], { COMMIT: 'one' }) },
+    { commit: 'two', ...project.clone().start('pnpm', ['dev'], { COMMIT: 'two' }) },
+  ];
+  try {
+    for (const { commit, output } of runs) {
+      await vi.waitFor(
+        async () => {
+          const [, page] = /Local: +(http:\S+)/.exec(output()) ?? [];
+          expect(page, output()).toBeDefined();
+          const answer = await (await fetch(`${page}api/hello`)).json();
+          expect(answer, output()).toMatchObject({ commit });
+        },
+        { timeout: 30_000, interval: 200 },
+      );
+    }
+  } finally {
+    await Promise.all(runs.map((run) => run.signal('SIGINT')));
+    project.pnpm('platform', 'database', 'reset');
+  }
+});
 
 test('an image without migrations fails before it starts', { timeout: 5 * MINUTES }, () => {
   project.remove('src/server/db/migrations');

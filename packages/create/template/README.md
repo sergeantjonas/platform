@@ -19,6 +19,9 @@ pnpm db:generate        # writes a migration, after a change to a table
 <!-- /database -->
 ```
 
+`pnpm dev` gives the server a free port, so two projects can run at once. The page
+of the second one is then on the next port, which Vite prints.
+
 `pnpm verify` stops at the first check that fails. A name runs one check alone,
 such as `pnpm verify api`. The checks are:
 

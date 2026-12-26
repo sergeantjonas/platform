@@ -1,6 +1,4 @@
-import { spawn, spawnSync } from 'node:child_process';
-import { once } from 'node:events';
-import { constants } from 'node:os';
+import { spawnSync } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DATABASE, SERVICE } from './lib/database.ts';
 import {
@@ -12,7 +10,7 @@ import {
 } from './lib/postgres.ts';
 import { readProject } from './lib/project.ts';
 import { PROJECT_FILE } from './lib/project-file.ts';
-import { CheckFailed, needDocker, read, WrongUse } from './lib/run.ts';
+import { CheckFailed, needDocker, read, runToItsEnd, WrongUse } from './lib/run.ts';
 
 const TRIES = 4;
 
@@ -45,19 +43,7 @@ async function run([file = '', ...args]: string[]): Promise<void> {
     );
   }
 
-  const child = spawn(file, args, {
-    stdio: 'inherit',
-    env: { ...process.env, DATABASE_URL: url },
-  });
-  // The terminal sends Ctrl+C to the command as well, which decides what it does.
-  process.on('SIGINT', () => {});
-  for (const signal of ['SIGTERM', 'SIGHUP'] as const) {
-    process.on(signal, () => child.kill(signal));
-  }
-  const [code, signal] = await once(child, 'exit').catch((error) => {
-    throw new CheckFailed(`Could not start ${file}: ${error.message}`);
-  });
-  process.exit(code ?? 128 + constants.signals[signal as NodeJS.Signals]);
+  await runToItsEnd(file, args, { DATABASE_URL: url });
 }
 
 // No project can be called this: names have no underscore.

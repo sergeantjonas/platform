@@ -11,6 +11,9 @@ What is unusual here. The README has the commands and the layout.
 - **The server's code is `src/server` and `src/contract`.** Only these two reach
   the image. Code elsewhere works on a laptop, and a route that loads it with
   `import()` fails only when it is live.
+- **The server has another port at every `pnpm dev`.** Ask the API through the
+  address of the page, as in `http://localhost:5173/api/hello`. Vite prints that
+  address, and takes the next port when another project runs.
 - **The API lives under `/api`,** in every project. What is missing there gets a
   404 as JSON. Any other address gets the page, unless it looks like a file.
 - **Every route has a schema for its answer,** in `src/contract`. A field that
