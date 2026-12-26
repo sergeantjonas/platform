@@ -165,6 +165,16 @@ test('a test run that is killed leaves nothing behind', async () => {
   await vi.waitFor(() => expect(testDatabases(project)).toEqual([]), { timeout: 10_000 });
 });
 
+test('so does one that is killed while its database starts', async () => {
+  const project = newProject('early');
+  const run = project.start('vitest', ['run']);
+  const isThere = () => expect(testDatabases(project)).toHaveLength(1);
+  await vi.waitFor(isThere, { timeout: 30_000, interval: 10 });
+
+  await run.signal('SIGKILL', { alone: true });
+  await vi.waitFor(() => expect(testDatabases(project)).toEqual([]), { timeout: 20_000 });
+});
+
 const SLOW = `
 import { test } from 'vitest';
 test('takes long', async () => {

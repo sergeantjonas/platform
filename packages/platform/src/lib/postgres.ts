@@ -109,6 +109,10 @@ const IN_A_HURRY = ['fsync=off', 'synchronous_commit=off', 'full_page_writes=off
 // Its data is in memory, with a copy per test file.
 const MEMORY = '1g';
 
+// More than once, because a Postgres that is still starting ignores the first.
+const UNTIL_INPUT_ENDS =
+  '"$@" & cat >/dev/null; while kill -INT $! 2>/dev/null; do sleep 0.1; done; wait';
+
 /**
  * Starts an empty Postgres with its data in memory. It is gone when `stop` is
  * called, and also when this process is killed: it ends when its input does.
@@ -126,7 +130,7 @@ export async function startThrowaway(project: string): Promise<Throwaway> {
       ...['--memory', MEMORY, '--publish', '127.0.0.1::5432', '--read-only', '--tmpfs', '/tmp'],
       ...['--tmpfs', `/var/run/postgresql:${owned}`, '--tmpfs', `/var/lib/postgresql:${owned}`],
       ...['--env', 'MAKE=yes', '--entrypoint', 'sh', DATABASE_IMAGE, '-c'],
-      ...[`${MAKE_DATA}\n"$@" & cat >/dev/null; kill -INT $!; wait`, 'sh'],
+      ...[`${MAKE_DATA}\n${UNTIL_INPUT_ENDS}`, 'sh'],
       ...[...entrypoint, ...command, ...settings.flatMap((setting) => ['-c', setting])],
     ],
     { stdio: ['pipe', 'ignore', 'pipe'] },
