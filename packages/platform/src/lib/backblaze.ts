@@ -42,7 +42,9 @@ export async function openBucket({ bucket, keyId, key, address }: Account) {
     const names: string[] = [];
     let start: string | null = null;
     do {
-      const query = new URLSearchParams({ bucketId: id, prefix, maxFileCount: String(PER_PAGE) });
+      const query = new URLSearchParams({ bucketId: id, maxFileCount: String(PER_PAGE) });
+      // Backblaze refuses an empty one.
+      if (prefix !== '') query.set('prefix', prefix);
       if (folders) query.set('delimiter', '/');
       if (start !== null) query.set('startFileName', start);
       const page = await ask(`${apiUrl}/b2api/v4/b2_list_file_names?${query}`, token);
