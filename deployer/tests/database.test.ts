@@ -6,7 +6,7 @@ import { databaseUrlIn, prepareDatabase } from '../src/database.ts';
 import { deploy, type Project, resume, type Version } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
 import { readFacts } from '../src/files.ts';
-import { killAt, liveProject, query, stateOf, stateOfDatabase } from './halfway.ts';
+import { appsOf, killAt, liveProject, query, stateOf, stateOfDatabase } from './halfway.ts';
 import { folders, publish, versionOf } from './projects.ts';
 import { type Fault, PREFIX } from './versions.ts';
 import { ask } from './visitor.ts';
@@ -218,7 +218,7 @@ describe.concurrent('the database of a project', () => {
     const { expect } = context;
     const live = await liveProject('unstartable', 2171, context, WITH_DATABASE);
     const { project, directory, broken } = live;
-    const before = await containersOf(project.name);
+    const before = await appsOf(project);
     const settings = '/var/lib/postgresql/18/docker/postgresql.auto.conf';
     const compose = ['compose', '--project-name', `${project.name}_database`];
     const inside = (command: string) =>
@@ -239,7 +239,7 @@ describe.concurrent('the database of a project', () => {
     expect(said).toContainEqual(expect.stringMatching(/^its database does not let it in/));
     expect(said).toContainEqual(expect.stringMatching(/^2 failed: its image was built from/));
     expect(await databaseUrlIn(directory)).toMatch(/^postgres:/);
-    expect(await containersOf(project.name)).toEqual(before);
+    expect(await appsOf(project)).toEqual(before);
 
     const volume = ['--volume', `${project.name}_database:/var/lib/postgresql`];
     const repair = ['--entrypoint', 'sed', DATABASE_IMAGE, '-i', '/nonsense/d', settings];
@@ -295,7 +295,7 @@ describe.concurrent('the database of a project', () => {
     const { expect } = context;
     const live = await liveProject('emptied', 2169, context, WITH_DATABASE);
     const { project, directory, good, broken } = live;
-    const before = await containersOf(project.name);
+    const before = await appsOf(project);
     const database = `${project.name}_database`;
     const id = await docker(['ps', '--quiet', '--filter', `name=${database}`]);
     await docker(['rm', '--force', id]);
@@ -309,7 +309,7 @@ describe.concurrent('the database of a project', () => {
     await expect(deploy(project, good, quiet)).rejects.toThrow('its database is not there');
     const volumes = ['volume', 'ls', '--quiet', '--filter', `name=${database}`];
     expect(await docker(volumes)).toBe('');
-    expect(await containersOf(project.name)).toEqual(before);
+    expect(await appsOf(project)).toEqual(before);
     expect((await readFacts(directory)).failed).toEqual([]);
   });
 });

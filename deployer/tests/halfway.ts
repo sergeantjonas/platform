@@ -6,7 +6,7 @@ import { expect, type TestContext } from 'vitest';
 import { start } from '../src/compose.ts';
 import { databaseUrlIn, prepareDatabase } from '../src/database.ts';
 import type { Project, Version } from '../src/deploy.ts';
-import { DEPLOY_NUMBER_LABEL, docker } from '../src/docker.ts';
+import { containersOf, DEPLOY_NUMBER_LABEL, docker } from '../src/docker.ts';
 import { writeFacts } from '../src/files.ts';
 import { folders, projectOf, publish, removeAfterwards, versionOf } from './projects.ts';
 import type { Fault } from './versions.ts';
@@ -44,6 +44,14 @@ export async function stateOf(composeProject: string): Promise<string> {
   const filter = `label=com.docker.compose.project=${composeProject}`;
   const containers = await docker(['ps', '--all', '--filter', filter, '--format', format]);
   return containers.split('\n').sort().join(' ');
+}
+
+/**
+ * The containers of a project, to see that a call left them alone. Without their
+ * health, which changes by itself while a database is away.
+ */
+export async function appsOf({ name }: Project) {
+  return (await containersOf(name)).map(({ health, ...app }) => app);
 }
 
 /** Asks the project's database something as its administrator. */

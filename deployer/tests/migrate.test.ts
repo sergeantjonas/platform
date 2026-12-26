@@ -6,7 +6,7 @@ import { describe, type TestContext, test } from 'vitest';
 import { deploy, type Project, resume, type Version } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
 import { readFacts, writeFacts } from '../src/files.ts';
-import { killAt, liveProject, query, stateOf, stateOfDatabase } from './halfway.ts';
+import { appsOf, killAt, liveProject, query, stateOf, stateOfDatabase } from './halfway.ts';
 import { folders, publish, versionOf } from './projects.ts';
 import type { Fault } from './versions.ts';
 import { ask } from './visitor.ts';
@@ -251,13 +251,11 @@ describe.concurrent('the data of a project', () => {
     const fault = 'turns unhealthy, with a database';
     const live = await withData('no-dump', 2159, context, fault);
     const { project, directory, next, dumps } = live;
-    const [before] = await containersOf(project.name);
+    const before = await appsOf(project);
     const nothingChanged = async () => {
       expect(await readdir(dumps)).toEqual([]);
       expect(await migratedFor(project)).toBe('nothing');
-      const [app, ...more] = await containersOf(project.name);
-      expect(app).toMatchObject({ id: before?.id, status: 'running' });
-      expect(more).toEqual([]);
+      expect(await appsOf(project)).toEqual(before);
       expect((await readFacts(directory)).failed).toEqual([]);
     };
 
