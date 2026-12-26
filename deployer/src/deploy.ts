@@ -1,7 +1,17 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { DATABASE, DATABASE_IMAGE } from '../../packages/platform/src/lib/database.ts';
 import { checkNameOf, removeCheck, start, startCheck } from './compose.ts';
-import { commitOf, containersOf, DockerRefused, docker, removeOtherImages } from './docker.ts';
+import { databaseUrlIn, prepareDatabase, stateOfDatabase } from './database.ts';
+import {
+  type Container,
+  containersOf,
+  DockerRefused,
+  docker,
+  type Labels,
+  labelsOf,
+  removeOtherImages,
+} from './docker.ts';
 import { saveEvidence } from './evidence.ts';
 import { type Facts, readFacts, writeFacts } from './files.ts';
 import { addToHistory } from './history.ts';
@@ -11,6 +21,8 @@ export type Project = {
   name: string;
   /** On the server's loopback address, where nginx looks for it. */
   port: number;
+  /** On GitHub: `<owner>/<name>`. Its database belongs to it. */
+  repo: string;
 };
 
 export type Version = {
@@ -25,7 +37,7 @@ export type Outcome = {
   result:
     | 'live'
     | 'already live'
-    /** The image cannot be pulled. The next call tries again. */
+    /** An image cannot be pulled. The next call tries again. */
     | 'not yet'
     /** It broke, and will not be tried again. */
     | 'failed'
@@ -48,11 +60,14 @@ export type Resumed = {
   facts: Facts;
   /** Why the last good version could not be brought back, when it could not. */
   lost?: Error;
+  /** Why the version that should run cannot use its database, when it cannot. */
+  trouble: Error | undefined;
 };
 
 /**
- * Finishes what an earlier call left when it was stopped: a watch, or going
- * back. It needs nothing but Docker, so a site that is down does not wait for
+ * Finishes what an earlier call left when it was stopped: its work on the
+ * database, a watch, or going back. As long as the images are here it needs
+ * nothing but Docker, so a site that is down does not wait for
  * GitHub to answer.
  */
 export async function resume(project: Project, options: Options): Promise<Resumed> {
@@ -60,7 +75,7 @@ export async function resume(project: Project, options: Options): Promise<Resume
   const directory = join(options.stateDirectory, project.name);
   await mkdir(directory, { recursive: true });
   const facts = await readFacts(directory);
-  const job: Job = { ...options, project, directory, facts };
+  const job: Job = { ...options, project, directory, facts, trouble: undefined };
 
   if ((await containersOf(checkNameOf(project))).length > 0) await removeCheck(project);
 
@@ -68,16 +83,65 @@ export async function resume(project: Project, options: Options): Promise<Resume
   // a container but no result was cut off in its swap or its watch.
   const containers = await containersOf(project.name);
   const unfinished = containers.find(({ deployNumber }) => !hasResult(deployNumber, facts));
-  if (unfinished) await swapAndWatch(job, unfinished);
+  job.trouble = await lookAfterDatabase(job, containers, unfinished);
+  // Without its database it would only be refused for that. It makes place for
+  // the last good one, and `deploy` tries it again.
+  if (unfinished && !job.trouble) {
+    await swapAndWatch(job, unfinished, await addressFor(job, unfinished.database));
+  }
 
+  const { trouble } = job;
   try {
     await settle(job);
   } catch (error) {
     const lost = error as Error;
     job.log(lost.message);
-    return { facts, lost };
+    return { facts, lost, trouble };
   }
-  return { facts };
+  return { facts, trouble };
+}
+
+/**
+ * Finishes the work on a database that was cut off, and replaces a password that
+ * was lost. Leaves one that someone stopped by hand alone. Returns why the
+ * version that should run now cannot use its database, if so.
+ */
+async function lookAfterDatabase(
+  job: Job,
+  containers: Container[],
+  unfinished: Container | undefined,
+): Promise<Error | undefined> {
+  const { project, directory, facts } = job;
+  const { lastGood } = facts;
+  const current =
+    unfinished ?? containers.find((one) => one.deployNumber === lastGood?.deployNumber);
+  const image = current ?? (lastGood ? await labelsOf(lastGood.image) : undefined);
+  const uses = Boolean(image?.database);
+  const url = await databaseUrlIn(directory);
+  // Nothing of a database is made before its password is saved, except data
+  // that nobody has used yet.
+  if (!uses && !url) return undefined;
+
+  const state = await stateOfDatabase(project);
+  const outdated = current !== undefined && hasOldAddress(current, url);
+  const wrong = unfinished !== undefined || state === 'gone' || !url || outdated;
+  if (state !== 'cut off' && !(uses && wrong)) return undefined;
+  try {
+    job.log('looking after its database');
+    const { missing } = await pull(job, DATABASE_IMAGE);
+    const fault = missing ?? (await prepareDatabase(project, directory, false));
+    if (fault) throw new Error(fault);
+    return undefined;
+  } catch (error) {
+    job.log((error as Error).message);
+    return uses ? (error as Error) : undefined;
+  }
+}
+
+/** Whether it runs with another password than the one its database has now. */
+function hasOldAddress(container: Container, url: string | undefined): boolean {
+  const { database, databaseUrl, status } = container;
+  return database !== '' && status !== 'exited' && databaseUrl !== url;
 }
 
 /**
@@ -95,12 +159,13 @@ export async function deploy(
   resumed?: Resumed,
 ): Promise<Outcome> {
   refuseNonsense([...mistakesIn(project), ...mistakesInVersion(wanted)]);
-  const { facts, lost } = resumed ?? (await resume(project, options));
+  const { facts, lost, trouble } = resumed ?? (await resume(project, options));
   const directory = join(options.stateDirectory, project.name);
-  const job: Job = { ...options, project, directory, facts };
+  const job: Job = { ...options, project, directory, facts, trouble };
 
   // When the last good one is lost, a new version is the only way up.
-  if (lost && hasResult(wanted.deployNumber, facts)) throw lost;
+  const wrong = lost ?? trouble;
+  if (wrong && hasResult(wanted.deployNumber, facts)) throw wrong;
   if (wanted.deployNumber === facts.lastGood?.deployNumber) return outcome(job, 'already live');
   if (facts.failed.includes(wanted.deployNumber)) return outcome(job, 'failed before');
   const newest = Math.max(facts.lastGood?.deployNumber ?? 0, ...facts.failed);
@@ -110,16 +175,27 @@ export async function deploy(
     );
   }
 
-  const missing = await pull(job, wanted);
-  if (missing) {
-    job.log(`cannot pull ${wanted.deployNumber} yet: ${missing}`);
-    const notYet = outcome(job, 'not yet', missing);
-    return lost ? { ...notYet, running: null } : notYet;
+  const notYet = (what: string, reason: string): Outcome => {
+    job.log(`cannot pull ${what} yet: ${reason}`);
+    const result = outcome(job, 'not yet', reason);
+    return lost ? { ...result, running: null } : result;
+  };
+  const { missing, labels } = await pull(job, wanted.image);
+  if (missing !== undefined) return notYet(`${wanted.deployNumber}`, missing);
+  let fault = faultIn(labels, wanted);
+  // Not before its labels are right: a wrong image must not touch any data.
+  if (!fault && labels.database) {
+    const { missing } = await pull(job, DATABASE_IMAGE);
+    if (missing !== undefined) return notYet('its database', missing);
+    job.log(`preparing the database for ${wanted.deployNumber}`);
+    fault = await prepareDatabase(project, directory, true);
+    if (!fault) job.trouble = undefined;
   }
-  const fault = await check(job, wanted);
+  const url = fault ? undefined : await addressFor(job, labels.database);
+  fault ??= await check(job, wanted, url);
   if (fault) return fail(job, wanted, fault, checkNameOf(project));
   await removeCheck(project);
-  return swapAndWatch(job, wanted);
+  return swapAndWatch(job, wanted, url);
 }
 
 /** The name becomes a folder and a Compose project. */
@@ -148,7 +224,11 @@ function refuseNonsense(mistakes: string[]): void {
   if (mistakes.length > 0) throw new Error(`Cannot deploy with ${mistakes.join(' and ')}.`);
 }
 
-type Job = Options & { project: Project; directory: string; facts: Facts };
+type Job = Options &
+  Pick<Resumed, 'facts' | 'trouble'> & {
+    project: Project;
+    directory: string;
+  };
 
 function outcome(job: Job, result: Outcome['result'], reason?: string): Outcome {
   const running = job.facts.lastGood?.deployNumber ?? null;
@@ -159,39 +239,66 @@ function hasResult(deployNumber: number, facts: Facts): boolean {
   return deployNumber === facts.lastGood?.deployNumber || facts.failed.includes(deployNumber);
 }
 
-/** Returns why the image is not here yet, or `undefined` when it is. */
-async function pull(job: Job, version: Version): Promise<string | undefined> {
+type Pulled = { labels: Labels; missing?: undefined } | { missing: string; labels?: undefined };
+
+/** Returns what the image says about itself, or why it is not here yet. */
+async function pull(job: Job, image: string): Promise<Pulled> {
   // A digest always names the same image, so one that is here needs no registry.
-  if ((await commitOf(version.image)) !== undefined) return undefined;
-  job.log(`pulling ${version.image}`);
+  const here = await labelsOf(image);
+  if (here) return { labels: here };
+  job.log(`pulling ${image}`);
   try {
-    await docker(['pull', '--quiet', version.image], PULL_TIMEOUT_MS);
-    return undefined;
+    await docker(['pull', '--quiet', image], PULL_TIMEOUT_MS);
   } catch (error) {
-    if (error instanceof DockerRefused) return error.message;
+    if (error instanceof DockerRefused) return { missing: error.message };
     throw error;
   }
+  const labels = await labelsOf(image);
+  if (!labels) throw new Error(`${image} was removed after its pull.`);
+  return { labels };
 }
 
-/** Tries a version beside the running one. Returns what is wrong with it, if anything. */
-async function check(job: Job, version: Version): Promise<string | undefined> {
-  const commit = await commitOf(version.image);
-  if (commit === undefined) throw new Error(`${version.image} was removed after its pull.`);
+/** Returns what is wrong with an image by what it says about itself, if anything. */
+function faultIn({ commit, database }: Labels, version: Version): string | undefined {
   if (commit !== version.commit) {
     return `its image was built from ${commit || 'an unknown commit'}, not from ${version.commit}`;
   }
-  job.log(`checking ${version.deployNumber}`);
-  return (
-    (await startCheck(job.project, version, job.directory)) ?? (await waitForCheck(job.project))
-  );
+  if (database !== '' && database !== DATABASE) {
+    return `its image asks for the database "${database}", and this deployer has only ${DATABASE}`;
+  }
+  return undefined;
 }
 
-async function swapAndWatch(job: Job, version: Version): Promise<Outcome> {
+/** Tries a version beside the running one. Returns what is wrong with it, if anything. */
+async function check(
+  job: Job,
+  version: Version,
+  databaseUrl: string | undefined,
+): Promise<string | undefined> {
+  const { project, directory } = job;
+  job.log(`checking ${version.deployNumber}`);
+  const fault = await startCheck(project, version, directory, databaseUrl);
+  return fault ?? (await waitForCheck(project));
+}
+
+/** The address of the database for a version, by what its image asks for. */
+async function addressFor(job: Job, database: string): Promise<string | undefined> {
+  if (database === '') return undefined;
+  const url = await databaseUrlIn(job.directory);
+  if (url === undefined) throw new Error('the password of its database is gone');
+  return url;
+}
+
+async function swapAndWatch(
+  job: Job,
+  version: Version,
+  databaseUrl: string | undefined,
+): Promise<Outcome> {
   const { image, commit, deployNumber } = version;
   job.log(`swapping to ${deployNumber}`);
   const before = await containersOf(job.project.name);
   const restarts = before.find((one) => one.deployNumber === deployNumber)?.restarts ?? 0;
-  let fault = await start(job.project, version, job.directory);
+  let fault = await start(job.project, version, job.directory, databaseUrl);
   if (!fault) {
     job.log(`watching ${deployNumber}`);
     fault = await watch(job.project, version, restarts);
@@ -252,9 +359,11 @@ async function fail(
 
 /**
  * Leaves the last good version running, and nothing when there is none. Changes
- * nothing when that is already so, also when someone stopped it by hand.
+ * nothing when that is already so, also when someone stopped it by hand. It
+ * gets a new password only when its database has that password too.
  */
-async function settle({ project, directory, facts, log }: Job): Promise<void> {
+async function settle(job: Job): Promise<void> {
+  const { project, directory, facts, log, trouble } = job;
   const containers = await containersOf(project.name);
   const { lastGood } = facts;
   if (lastGood === null) {
@@ -264,18 +373,40 @@ async function settle({ project, directory, facts, log }: Job): Promise<void> {
   }
 
   const others = containers.filter((one) => one.deployNumber !== lastGood.deployNumber);
-  const started = containers.some(
-    (one) => one.deployNumber === lastGood.deployNumber && one.status !== 'created',
-  );
-  if (started && others.length === 0) return;
+  const own = containers.filter((one) => one.deployNumber === lastGood.deployNumber);
+  const url = await databaseUrlIn(directory);
+  const outdated = !trouble && own.some((one) => hasOldAddress(one, url));
+  // There are two of it when its start with a new password was cut off.
+  const started = own.length === 1 && own[0]?.status !== 'created';
+  if (started && !outdated && others.length === 0) return;
 
-  log(`going back to ${lastGood.deployNumber}`);
-  // Killed and not stopped: a version that hangs would take ten seconds to go.
-  if (others.length > 0) await docker(['rm', '--force', ...others.map((one) => one.id)]);
-  const fault = await start(project, lastGood, directory).catch(String);
+  const step = outdated ? 'giving the new password of its database to' : 'going back to';
+  log(`${step} ${lastGood.deployNumber}`);
+  const fault = await bringBack(job, lastGood, others).catch(String);
   if (fault || !(await waitForAnswer(project))) {
     const why = fault ?? 'it does not answer';
     throw new Error(`The site is down. ${lastGood.deployNumber} did not come back: ${why}`);
   }
   log(`${lastGood.deployNumber} is back`);
+}
+
+/** Starts the last good version in the place of others. Returns why it could not, if so. */
+async function bringBack(
+  job: Job,
+  lastGood: Version,
+  others: Container[],
+): Promise<string | undefined> {
+  const findIt = async () => {
+    // A cleanup can have removed it.
+    const { missing, labels } = await pull(job, lastGood.image);
+    if (missing !== undefined) throw new Error(missing);
+    return addressFor(job, labels.database);
+  };
+  // At the same time, because the site is down.
+  const [url] = await Promise.all([
+    findIt(),
+    // Killed and not stopped: a version that hangs would take ten seconds to go.
+    others.length > 0 && docker(['rm', '--force', ...others.map((one) => one.id)]),
+  ]);
+  return start(job.project, lastGood, job.directory, url);
 }

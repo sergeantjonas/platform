@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestProject } from 'vitest/node';
+import { DATABASE_IMAGE, DATABASE_LABEL } from '../../packages/platform/src/lib/database.ts';
 
 const FAULTS = [
   'none',
@@ -12,6 +13,10 @@ const FAULTS = [
   'hangs',
   'crashes',
   'is unreachable',
+  'none, with a database',
+  'never healthy, with a database',
+  'turns unhealthy, with a database',
+  'none, with an unknown database',
 ] as const;
 export type Fault = (typeof FAULTS)[number];
 /** The image on this machine, and what a registry calls it once it is there. */
@@ -42,16 +47,24 @@ export default function setup(project: TestProject) {
   const stateDirectory = mkdtempSync(join(tmpdir(), PREFIX));
   removeEverything();
   run('run', '--detach', '--name', name, '--publish', '127.0.0.1::5000', 'registry:3');
+  // The deployer pulls it before it starts the clock on a database.
+  run('pull', '--quiet', DATABASE_IMAGE);
   const registry = `localhost:${run('port', name, '5000').split(':').at(-1)}`;
 
   const built = FAULTS.map((fault, index) => {
     const local = `${LOCAL}:${index}`;
-    const commit = String(index + 1).repeat(40);
-    const settings = { NODE_VERSION: process.versions.node, FAULT: fault, COMMIT: commit };
+    const commit = (index + 1).toString(16).repeat(40);
+    const settings = {
+      NODE_VERSION: process.versions.node,
+      FAULT: fault.split(',')[0],
+      COMMIT: commit,
+    };
     const args = Object.entries(settings).flatMap(([key, value]) => [
       '--build-arg',
       `${key}=${value}`,
     ]);
+    const database = databaseOf(fault);
+    if (database !== undefined) args.push('--label', `${DATABASE_LABEL}=${database}`);
     run('build', '--quiet', '--tag', local, ...args, join(import.meta.dirname, 'version'));
     const uploaded = `${registry}/${LOCAL}:${index}`;
     run('tag', local, uploaded);
@@ -71,6 +84,13 @@ export default function setup(project: TestProject) {
     removeEverything();
     rmSync(stateDirectory, { recursive: true });
   };
+}
+
+function databaseOf(fault: Fault): string | undefined {
+  if (fault.endsWith('with an unknown database')) return 'postgres-19';
+  if (fault.endsWith('with a database')) return 'postgres-18';
+  // An empty label means the same as none.
+  return fault === 'none, and newer' ? '' : undefined;
 }
 
 function removeEverything() {

@@ -27,11 +27,16 @@ export function writeFacts(directory: string, facts: Facts): Promise<void> {
   return replaceFile(join(directory, FACTS), `${JSON.stringify(facts, null, 2)}\n`);
 }
 
+/** For a file with a password in it: nobody else can read it. */
+export const PRIVATE = 0o600;
+
 /** Leaves the old or the new content, also when the power goes in between. */
-export async function replaceFile(path: string, content: string): Promise<void> {
+export async function replaceFile(path: string, content: string, mode?: number): Promise<void> {
   const temporary = `${path}.new`;
-  const file = await open(temporary, 'w');
+  const file = await open(temporary, 'w', mode);
   try {
+    // One that was left by an earlier call keeps the mode it had.
+    if (mode !== undefined) await file.chmod(mode);
     await file.writeFile(content);
     await file.sync();
   } finally {

@@ -64,7 +64,8 @@ export async function run(settings: Settings): Promise<void> {
           throw new Error(`cannot use its deploy.json: ${messageOf(error)}`);
         }
         const { result } = await deploy(entry, wanted, options, resumed);
-        return resumed.lost && result !== 'live' ? 'still wrong' : 'go on';
+        const wrong = resumed.lost ?? resumed.trouble;
+        return wrong && result !== 'live' ? 'still wrong' : 'go on';
       },
     );
   }

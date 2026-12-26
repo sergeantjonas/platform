@@ -21,9 +21,9 @@ WORKDIR /app/deployer
 ENV NODE_ENV=production
 COPY deployer/package.json ./
 COPY deployer/src src
-# How a project is run: `platform verify` tests with the same file.
+# How a project and its database are run: `platform verify` tests with the same files.
 COPY packages/platform/package.json ../packages/platform/
-COPY packages/platform/src/lib/service.ts ../packages/platform/src/lib/
+COPY packages/platform/src/lib/database.ts packages/platform/src/lib/service.ts ../packages/platform/src/lib/
 
 # Last, so a new commit rebuilds nothing above.
 ARG COMMIT

@@ -1,84 +1,12 @@
-import { spawn } from 'node:child_process';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { describe, expect, inject, type TestContext, test } from 'vitest';
-import { start } from '../src/compose.ts';
-import { deploy, type Project, resume, type Version } from '../src/deploy.ts';
-import { DEPLOY_NUMBER_LABEL, docker } from '../src/docker.ts';
+import { describe, expect, inject, test } from 'vitest';
+import { deploy, resume } from '../src/deploy.ts';
 import { writeFacts } from '../src/files.ts';
-import { neverUploaded, publish, removeAfterwards, versionOf } from './projects.ts';
-import { PREFIX } from './versions.ts';
+import { historyOf, killAt, liveProject, stateOf } from './halfway.ts';
+import { neverUploaded, projectOf, publish, removeAfterwards, versionOf } from './projects.ts';
 
 const stateDirectory = inject('stateDirectory');
-
-/**
- * A project with version 1 running, without waiting for the minute it is
- * watched, and a version 2 that breaks once it is live.
- */
-async function liveProject(
-  name: string,
-  port: number,
-  { onTestFinished }: Pick<TestContext, 'onTestFinished'>,
-) {
-  const project = { name: `${PREFIX}${name}`, port };
-  removeAfterwards(project, onTestFinished);
-  await publish(project, 'none', 'turns unhealthy');
-  const good = versionOf(project, 1, 'none');
-  const directory = join(stateDirectory, project.name);
-  await mkdir(directory, { recursive: true });
-  await start(project, good, directory);
-  await writeFacts(directory, { lastGood: good, failed: [] });
-  return { project, good, broken: versionOf(project, 2, 'turns unhealthy') };
-}
-
-/**
- * Such as `1:exited 2:created`. In one command, because some states last only a
- * few hundred milliseconds.
- */
-async function stateOf(composeProject: string): Promise<string> {
-  const format = `{{.Label "${DEPLOY_NUMBER_LABEL}"}}:{{.State}}`;
-  const filter = `label=com.docker.compose.project=${composeProject}`;
-  const containers = await docker(['ps', '--all', '--filter', filter, '--format', format]);
-  return containers.split('\n').sort().join(' ');
-}
-
-/**
- * Starts a deploy, waits until it says it is at `step` and Docker is in the
- * state that `halfway` describes, and kills it with all it started. Fails when
- * the kill came too late to leave that state behind.
- */
-async function killAt(step: string, halfway: RegExp, project: Project, version: Version) {
-  const composeProject = step.startsWith('checking') ? `${project.name}_check` : project.name;
-  const script = join(import.meta.dirname, 'deploy-once.ts');
-  const input = JSON.stringify({ project, version, stateDirectory });
-  const child = spawn(process.execPath, [script, input], { detached: true });
-  const closed = new Promise((resolve) => child.on('close', resolve));
-  let output = '';
-  child.stderr.on('data', (data) => {
-    output += data;
-  });
-  child.stdout.on('data', (data) => {
-    output += data;
-  });
-  while (!output.includes(step) || !halfway.test(await stateOf(composeProject))) {
-    if (child.exitCode !== null) throw new Error(`It ended before "${step}":\n${output}`);
-    await sleep(10);
-  }
-  // The minus reaches the whole group: a container that stops takes the
-  // commands it was running along.
-  process.kill(-(child.pid as number), 'SIGKILL');
-  await closed;
-  expect(await stateOf(composeProject), `state after a kill at "${step}"`).toMatch(halfway);
-}
-
-async function historyOf({ name }: Project): Promise<string[]> {
-  const lines = (await readFile(join(stateDirectory, 'history.jsonl'), 'utf8')).trimEnd();
-  const deploys = lines.split('\n').map((line) => JSON.parse(line));
-  return deploys
-    .filter(({ project }) => project === name)
-    .map(({ deployNumber, result }) => `${deployNumber} ${result}`);
-}
 
 const quiet = { stateDirectory, log: () => {} };
 
@@ -134,7 +62,7 @@ describe.concurrent('a deploy that was killed halfway', () => {
   test('goes live with a newer version when the last good one is lost', async ({
     onTestFinished,
   }) => {
-    const project = { name: `${PREFIX}lost`, port: 2183 };
+    const project = projectOf('lost', 2183);
     removeAfterwards(project, onTestFinished);
     await publish(project, 'none');
     const good = versionOf(project, 3, 'none');

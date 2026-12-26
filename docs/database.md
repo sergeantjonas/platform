@@ -1,6 +1,6 @@
 # Databases
 
-**Status:** Plan, agreed on 2026-12-26. Nothing is built yet. The steps are at the end.
+**Status:** Plan, agreed on 2026-12-26. Step 1 is built: the deployer makes a database for an image that asks for one. No image does yet, and the deployer on the server is still the one from before. The steps are at the end.
 
 A project that has to remember something gets its own Postgres with one line in its project file. The server makes the database at the first deploy, changes it safely at later ones, and backs it up every night. A project without that line notices nothing of all this.
 
@@ -40,19 +40,22 @@ Every project with a database has a Postgres container of its own. Keycloak, whi
 
 Sharing would win with dozens of small projects, because there is then one container to look after. A project can still move to a shared instance with one dump and one restore.
 
-Each instance gets a limit of 256 MB, with 32 MB for `shared_buffers` and at most 20 connections. With a limit of 128 MB, and the other settings as they come, filling a database with 566 MB and making its index ran out of memory. The container runs without root rights or extra Linux privileges, its own file system is read-only, and it starts again after a crash or a reboot. The exact image and these settings are in one file, for the deployer and for `platform verify`, like those of the project's own container.
+Each instance gets a limit of 256 MB, with 32 MB for `shared_buffers` and at most 20 connections. With a limit of 128 MB, and the other settings as they come, filling a database with 566 MB and making its index ran out of memory. The container runs without root rights or extra Linux privileges, its own file system is read-only, and it starts again after a crash or a reboot. The exact image, these settings and the way the data is made are in one file, `packages/platform/src/lib/database.ts`, for the deployer and later for `platform verify`, like those of the project's own container.
 
 Text is sorted by Postgres' own `C.UTF-8`, and not by the locale of the image. Otherwise a new base image could sort differently and break indexes. It puts capitals before small letters and accents last. A query that sorts for people asks for `collate "und-x-icu"`.
 
 ## How the server makes one
 
-The build writes the value of `database` into the image as a label, beside the commit. The deployer reads the label, so it always belongs to the version that runs, and going back to an older one needs nothing else. A field on the server's list was the other option. It would take a second pull request to add a database, and the list and the project could disagree.
+The build writes the value of `database` into the image as the label `gg.vyoh.database`, beside the commit. Without a database the label is empty or not there. The deployer reads the label, so it always belongs to the version that runs, and going back to an older one needs nothing else. A field on the server's list was the other option. It would take a second pull request to add a database, and the list and the project could disagree.
 
 - **A Compose project of its own,** called `<name>_database`. So nothing that is done to the app's containers can remove the database, also not `down --volumes`. Its volume is made apart from Compose, and carries a label with the project's name. A small file beside the data says which repo it belongs to. It is written before the database is complete, so a complete one always has it. A version from another repo is refused, so a name that is used again does not get the old data. When a repo is renamed, that file is changed by hand, with a command in the deployer's README.
 - **A network of its own,** without a way out to the internet. The app, the check container and the migration join it, and find the database under the name `database`. The app keeps its normal network too. A project with a database therefore uses two of the roughly 30 networks that Docker has room for by default.
 - **Made in a way that can be cut off.** The deployer lets `initdb` fill a folder with another name, and renames that when it is complete. After that it makes the role and the database with statements that can be repeated. With the first start of the Postgres image itself, 6 of 8 interrupted starts came back wrong, and 5 of those said that they were ready. With the rename, six other starts were killed at different moments, and all of them were right the second time.
 - **The password** is made on the server and stays in the project's folder of the deployer. When it is lost, the deployer sets a new one from inside the container, without the old one, and makes the running container again with it.
 - **Every round looks at it.** When a deploy was cut off while it replaced the database's container, the next round finishes that, also when no new version waits. Like the app, a database that someone stopped by hand is left alone until the next deploy.
+- **Never empty by surprise.** The deployer makes new data only for a project that it keeps no password for. When data is gone, the log says so, and nothing goes on with an empty database without a word. On a new server it does make one.
+- **Never two at once.** Postgres in one container does not see one in another container on the same data, and both would write. So the deployer removes what a replacement that was cut off left behind before it starts anything.
+- **The administrator** can only sign in from inside the database's container, without a password. Over the network Postgres accepts only `app`.
 - **The app signs in as `app`,** which owns the database `app` and is no administrator. The names are the same in every project, so a dump of one can be restored anywhere.
 - **The address** reaches the containers as `DATABASE_URL`.
 

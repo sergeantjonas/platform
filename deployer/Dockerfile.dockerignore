@@ -3,6 +3,7 @@
 !deployer/package.json
 !deployer/src
 !packages/platform/package.json
+!packages/platform/src/lib/database.ts
 !packages/platform/src/lib/service.ts
 
 # Also not from inside the folders named above.
