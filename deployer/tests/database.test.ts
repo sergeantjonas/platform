@@ -1,9 +1,9 @@
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, inject, test } from 'vitest';
+import { describe, inject, type TestContext, test } from 'vitest';
 import { DATABASE_IMAGE } from '../../packages/platform/src/lib/database.ts';
-import { databaseUrlIn } from '../src/database.ts';
-import { deploy, type Project, resume } from '../src/deploy.ts';
+import { databaseUrlIn, prepareDatabase } from '../src/database.ts';
+import { deploy, type Project, resume, type Version } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
 import { readFacts } from '../src/files.ts';
 import { killAt, liveProject, stateOf, stateOfDatabase } from './halfway.ts';
@@ -46,7 +46,7 @@ async function useOldSettings({ name }: Project, directory: string): Promise<voi
 test('a container that hangs does not hold up the deployer', async ({ expect, onTestFinished }) => {
   const name = `${PREFIX}hangs`;
   onTestFinished(async () => {
-    await docker(['rm', '--force', name]);
+    await docker(['rm', '--force', '--volumes', name]);
   });
   const hangs = ['--entrypoint', 'sh', DATABASE_IMAGE, '-c', 'while :; do sleep 1; done'];
   const asked = performance.now();
@@ -54,25 +54,62 @@ test('a container that hangs does not hold up the deployer', async ({ expect, on
   expect(performance.now() - asked).toBeLessThan(5_000);
 });
 
+/**
+ * Deploys a version that needs the database to pass its check, and that breaks
+ * once it is live. So it came as far as that, and version 1 is back.
+ */
+async function isMade(project: Project, broken: Version, expect: TestContext['expect']) {
+  const said: string[] = [];
+  const log = (message: string) => said.push(message);
+  const outcome = await deploy(project, broken, { stateDirectory, log });
+  expect(outcome).toMatchObject({ result: 'failed', running: 1 });
+  expect(said).toContain('watching 2');
+  expect(await stateOf(project.name)).toBe('1:running');
+  expect(await stateOfDatabase(project)).toBe('database:running');
+  expect(await query(project, 'select 1')).toBe('1');
+}
+
+/** Adds a container that never started, which is what Compose leaves when it is killed. */
+async function addUnstarted({ name }: Project): Promise<void> {
+  const database = `${name}_database`;
+  await docker([
+    ...['create', '--name', `${database}-new-1`],
+    ...['--label', `com.docker.compose.project=${database}`],
+    ...['--label', 'com.docker.compose.service=database'],
+    ...['--volume', `${database}:/var/lib/postgresql`],
+    DATABASE_IMAGE,
+  ]);
+}
+
 describe.concurrent('the database of a project', () => {
   test.for([
     { halfway: /^making:running$/, port: 2160 },
-    { halfway: /^database:created$/, port: 2161 },
-    { halfway: /^database:running$/, port: 2162 },
+    { halfway: /^database:running$/, port: 2161 },
   ])('is finished after a kill at $halfway', async ({ halfway, port }, context) => {
     const { expect } = context;
     const faults: [Fault, Fault] = ['none', 'turns unhealthy, with a database'];
     const { project, broken } = await liveProject(`making-${port}`, port, context, faults);
     await killAt('preparing', halfway, project, broken, () => stateOfDatabase(project));
-    // It passes its check, which needs the database, and breaks once it is live.
-    const said: string[] = [];
-    const log = (message: string) => said.push(message);
-    const outcome = await deploy(project, broken, { stateDirectory, log });
-    expect(outcome).toMatchObject({ result: 'failed', running: 1 });
-    expect(said).toContain('watching 2');
-    expect(await stateOf(project.name)).toBe('1:running');
-    expect(await stateOfDatabase(project)).toBe('database:running');
-    expect(await query(project, 'select 1')).toBe('1');
+    await isMade(project, broken, expect);
+  });
+
+  test('is finished when its first container never started', async (context) => {
+    const { expect } = context;
+    const faults: [Fault, Fault] = ['none', 'turns unhealthy, with a database'];
+    const live = await liveProject('making-2162', 2162, context, faults);
+    const { project, directory, broken } = live;
+    await prepareDatabase(project, directory, true);
+    await docker([
+      'compose',
+      '--project-name',
+      `${project.name}_database`,
+      'rm',
+      '--stop',
+      '--force',
+    ]);
+    await addUnstarted(project);
+    expect(await stateOfDatabase(project)).toBe('database:created');
+    await isMade(project, broken, expect);
   });
 
   test('is reached by the app and its check, and has no way out', async (context) => {
@@ -94,10 +131,10 @@ describe.concurrent('the database of a project', () => {
     expect(await slow).toMatchObject({ result: 'failed', running: 1 });
   });
 
-  test('is replaced to the end after a kill, also without a new version', async (context) => {
+  test('is replaced to the end when that was cut off, also without a new version', async (context) => {
     const { expect } = context;
     const live = await liveProject('replaced', 2164, context, WITH_DATABASE);
-    const { project, directory, broken } = live;
+    const { project, directory } = live;
     await query(project, 'create table kept as select 42 as value');
     const isFinished = async () => {
       expect(await resume(project, quiet)).toMatchObject({ trouble: undefined });
@@ -107,22 +144,18 @@ describe.concurrent('the database of a project', () => {
       expect(await ask(project.port)).toBe(1);
     };
     await useOldSettings(project, directory);
-    const halfway = /database:created/;
-    await killAt('preparing', halfway, project, broken, () => stateOfDatabase(project));
-    await isFinished();
 
-    // The two moments after that are too short to hit: the old one has stopped,
-    // and then it is gone.
-    for (const oldOne of ['stop', 'rm --force']) {
+    // Beside an old one that runs, has stopped or is gone. Made by hand, because
+    // the last two are too short to hit.
+    for (const [state, ...command] of [
+      ['database:created database:running'],
+      ['database:created database:exited', 'stop'],
+      ['database:created', 'rm', '--force'],
+    ]) {
       const [old] = await containersOf(`${project.name}_database`, 'com.docker.compose.service');
-      const labels = [
-        ...['--label', `com.docker.compose.project=${project.name}_database`],
-        ...['--label', 'com.docker.compose.service=database'],
-      ];
-      const name = `${project.name}_database-new-1`;
-      await docker(['create', '--name', name, ...labels, DATABASE_IMAGE]);
-      await docker([...oldOne.split(' '), old?.id ?? '']);
-      expect(await stateOfDatabase(project)).toMatch(/^database:created( database:exited)?$/);
+      await addUnstarted(project);
+      if (command.length > 0) await docker([...command, old?.id ?? '']);
+      expect(await stateOfDatabase(project)).toBe(state);
       await isFinished();
     }
   });
