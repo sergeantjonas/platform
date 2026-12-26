@@ -21,17 +21,18 @@ Its rules are in [`src/lib/project-file.ts`](https://github.com/sergeantjonas/pl
 ## The commands
 
 ```sh
-pnpm platform launch                  # puts the project online, in two runs
-pnpm platform contract                # writes contract.json from the routes
-pnpm platform database run <command>  # runs a command with the project's database
-pnpm platform database reset          # starts that database over
-pnpm platform verify                  # every check a change has to pass
-pnpm platform verify build page       # only these checks, in their own order
-pnpm platform push                    # uploads the image that verify built
-pnpm platform deploy                  # brings the checked-out commit live
-pnpm platform deploy <commit>         # goes back to a commit, and holds the next merges
-pnpm platform deploy --release        # ends the hold with the newest commit of main
-pnpm platform compress <folder>       # writes the compressed copies of a built page
+pnpm platform launch                    # puts the project online, in two runs
+pnpm platform contract                  # writes contract.json from the routes
+pnpm platform database run <command>    # runs a command with the project's database
+pnpm platform database reset            # starts that database over
+pnpm platform verify                    # every check a change has to pass
+pnpm platform verify build page         # only these checks, in their own order
+pnpm platform push                      # uploads the image that verify built
+pnpm platform deploy                    # brings the checked-out commit live
+pnpm platform deploy <commit>           # goes back to a commit, and holds the next merges
+pnpm platform deploy <commit> --anyway  # the same, also when its tables are gone
+pnpm platform deploy --release          # ends the hold with the newest commit of main
+pnpm platform compress <folder>         # writes the compressed copies of a built page
 ```
 
 `verify` stops at the first check that fails:
@@ -39,9 +40,10 @@ pnpm platform compress <folder>       # writes the compressed copies of a built 
 1. `format`: formatting and lint, with Biome
 2. `types`: the three parts of the project, each with its own `tsconfig` file
 3. `contract`: see below
-4. `api`: the tests that Vitest finds
-5. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package. A project has none of its own.
-6. `page`: the tests that Playwright finds, against that image. It runs with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts). When the project has a database, it first starts an empty one as the server has it, and runs the image's own `src/server/migrate.ts` on it.
+4. `migrations`, in a project with a database: see below
+5. `api`: the tests that Vitest finds
+6. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package. A project has none of its own.
+7. `page`: the tests that Playwright finds, against that image. It runs with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts). When the project has a database, it first starts an empty one as the server has it, and runs the image's own `src/server/migrate.ts` on it.
 
 The tools are the project's own, so it lists them in its `devDependencies`. The image build runs the project's `build` script, which is `vite build && platform compress dist/web`.
 
@@ -67,6 +69,27 @@ export default defineConfig({ test: { include: ['tests/**/*.test.ts'], ...testDa
 ```
 
 With this, every test file has a database of its own, with all migrations and without data. `DATABASE_URL` is set before the file imports the app. The Postgres of a run has its data in memory, and is gone when the run ends or is killed. A watch and an editor keep it, and run a new migration before the next tests. When a migration was changed after it ran, start the watch again. A project with a `globalSetup` or `setupFiles` of its own puts them in one list with these.
+
+## Migrations
+
+While a migration runs, the version from before still answers visitors, and it comes back when the new one is refused. So `verify` runs the migrations on a database of its own, and refuses a change when:
+
+- `src/server/db/schema.ts` describes something that no migration makes. Run `pnpm db:generate`.
+- the version from before cannot work after one of the new migrations: something it names is gone or has another type, or it can no longer add a row. A text may get more room. On GitHub that version is the commit before this one, and in a pull request also the one that is live. On a laptop it is the commit where the work left `main`.
+- a migration that is on `main` was changed or removed. It may have run on the server already, so a new one has to change it.
+
+Something new is therefore optional or has a default. Removing, renaming or requiring something takes two merges. To remove a column:
+
+1. Take it out of `schema.ts`, and do not run `pnpm db:generate`: that would drop it now. When the column is required, `pnpm drizzle-kit generate --custom` makes an empty migration for `ALTER TABLE … ALTER COLUMN … DROP NOT NULL`.
+2. Once that is live, `pnpm db:generate` writes the migration that drops it.
+
+To make an optional column required, the first merge has only `.notNull()` in `schema.ts`, with code that always fills it in. `verify` says that the migration is still to come, and lets it pass. Once that is live, `pnpm db:generate` writes the migration.
+
+**When a migration fails on the server's data,** it stays on `main` as it is, and none after it runs. Write one that repairs the data, and give its folder an earlier time than the one that fails: they run in the order of their names.
+
+It looks at tables and columns, and not at views, indexes or rules such as `unique`. The tables are read from `src/server/db/schema.ts`, which has to export all of them, and the migrations are the folders in `src/server/db/migrations`. A project that brings another tool than Drizzle has only the image test.
+
+`platform deploy <commit>` asks the same before it goes back: whether that commit can work with the migrations of every version that was ever deployed. This needs Docker on the laptop. `--anyway` skips the question.
 
 ## Going online
 

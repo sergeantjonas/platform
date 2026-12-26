@@ -1,6 +1,6 @@
 # Databases
 
-**Status:** Plan, agreed on 2026-12-26. Steps 1 to 4 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups. `@vyoh/server/database` opens a database, migrates it, and lets `/health` say when it is away. Of step 5, the field in the project file, the label, the image test, `platform database` and the database for the tests are built. None of the packages' part is in a version on npm yet. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
+**Status:** Plan, agreed on 2026-12-26. Steps 1 to 4 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups. `@vyoh/server/database` opens a database, migrates it, and lets `/health` say when it is away. Of step 5, the field in the project file, the label, the image test, `platform database`, the database for the tests and the check on migrations are built, with the same question in `platform deploy <commit>`. None of the packages' part is in a version on npm yet. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
 
 A project that has to remember something gets its own Postgres with one line in its project file. The server makes the database at the first deploy, changes it safely at later ones, and backs it up every night. A project without that line notices nothing of all this.
 
@@ -101,25 +101,31 @@ On GitHub's machine every run also downloads the Postgres image, which is 123 MB
 
 The old version keeps running while the migration runs, and comes back when the new one is refused. So `verify` gets a check of its own, which blocks the merge. It runs all migrations on the test database, and then asks two questions:
 
-1. **Can the previous version live with it?** It takes `src` as it was before the change: on GitHub in the first parent of the commit, and on a laptop where the work left `main`, like the contract check. Every table and column in that `schema.ts` must still be there with the same type, and its inserts must still be possible. This is asked after every new migration and not only after the last, so a column that is dropped and made again is seen as well.
-2. **Is every change in a migration?** The same test with the new `schema.ts` fails when somebody forgot `pnpm db:generate`.
+1. **Can the previous version live with it?** It takes `src` as it was before the change: on GitHub in the first parent of the commit, and on a laptop where the work left `main`, like the contract check. Every table and column in that `schema.ts` must still be there with the same type, or as a text with more room, and its inserts must still be possible. This is asked after every new migration and not only after the last, so a column that is dropped and made again is seen as well. It starts from exactly the migrations that the previous version has, because a pull request that is run again can lack one that is live by now.
+2. **Is every change in a migration?** The same test with the new `schema.ts` fails when somebody forgot `pnpm db:generate`. Only a column that `schema.ts` requires and the database does not is no failure: it is the first half of the change below.
 
 It also refuses a change to a migration that is on `main`, and removing one, because it may have run already. A revert therefore takes back the code and keeps the folder of the migration. `pnpm db:generate` then writes a new migration that undoes it, which follows the two merges below.
 
-**The live version can be older than the previous commit,** when the deploy in between was refused. So in the pipeline a pull request is also compared with the version that is live. `verify` asks `/health` for its commit, and fetches that commit from GitHub. When the site does not say which commit it runs, the check says so and compares with the previous commit only: a fix for a site that is down has to get through. After the merge the live version is not asked again. The migration is on `main` by then, and a red check would leave no way out.
+A migration can pass here and still fail on the server's data, for example a column that becomes required and is empty in some row. It is on `main` then, and every later one waits for it. The way out is a migration that repairs the data, in a folder with an earlier time in its name: they run in the order of their names. That works on a database where the first one failed, and on one where it already ran (tried with rc.6).
+
+**The live version can be older than the previous commit,** when the deploy in between was refused. So in the pipeline a pull request is also compared with the version that is live. `verify` asks `/health` for its commit, and fetches that commit from GitHub. When the site does not say which commit it runs, the check says so and compares with the previous commit only: a fix for a site that is down has to get through. After the merge the live version is not asked again. The migration is on `main` by then, and a red check would leave no way out. For the same reason only the migrations count that are not on `main` yet: a site that went back to a version that is too old for `main` would otherwise block every change, also the one that repairs it.
 
 The answer is as old as the last run of the pull request. The second merge of a removal is red until the first one is live, and then needs a new run. When someone goes back by hand between that run and the merge, nothing notices.
 
-**`platform deploy <commit>`** asks the same question before it goes back to an older commit, on the laptop: does that commit's `schema.ts` fit the migrations of the newest commit that was ever deployed? If not, it names what is missing and refuses. With `--anyway` it goes back without this, for when Docker does not run on the laptop, or a site with one broken page is better than none.
+**`platform deploy <commit>`** asks the same question before it goes back to an older commit, on the laptop: does that commit's `schema.ts` fit the migrations of the newest commit that was ever deployed? This takes about a second. If not, it names what is missing and refuses. A version that failed on the server counts as deployed, because its migration may have run. With `--anyway` it goes back without this, for when Docker does not run on the laptop, or a site with one broken page is better than none.
 
-A prototype was right in all 12 cases it was given, in 3 to 5 milliseconds each. They include a column that is removed, renamed, of another type, or required without a default. Asking after every migration, and comparing with the live version, have not been tried yet.
+The whole check takes 1.4 seconds with one new migration (measured on the laptop). Postgres itself writes the types of both sides, because Drizzle writes some in its own way and leaves out that a column is a list. The check also sees a default that is gone, a value that a type of the project loses, and a column that Postgres now fills in. The first prototype missed those.
+
+The tables are read with the packages that are installed now, because installing those of an older commit takes long. When a new version of Drizzle cannot read the old `schema.ts`, that version has to be merged first, without a migration.
 
 Removing a column takes two merges:
 
-1. Take it out of `schema.ts`, because Drizzle asks for every column in there, also for one that the code does not use. When the column is required, a migration makes it optional.
-2. Once that version is live, drop the column in a migration.
+1. Take it out of `schema.ts`, because Drizzle asks for every column in there, also for one that the code does not use. `pnpm db:generate` waits, because it would drop the column now (tried with rc.6). When the column is required, a migration by hand makes it optional: `pnpm drizzle-kit generate --custom` makes an empty one.
+2. Once that version is live, `pnpm db:generate` writes the migration that drops the column.
 
-The check does not see a change of meaning, a new rule such as `unique`, or a migration that fills the right columns with the wrong values. Against wrong values there is only the dump from before the deploy, and restoring it loses what was written since.
+Making an optional column required takes two merges as well. The first has only `.notNull()` in `schema.ts`, with code that always fills the column in. The check names it and lets it pass. Once that is live, `pnpm db:generate` writes the migration.
+
+The check does not see a view, a change of meaning, a new rule such as `unique`, or a migration that fills the right columns with the wrong values. Against wrong values there is only the dump from before the deploy, and restoring it loses what was written since.
 
 ## The deploy
 

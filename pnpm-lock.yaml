@@ -141,6 +141,10 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
+    devDependencies:
+      drizzle-orm:
+        specifier: 1.0.0-rc.6
+        version: 1.0.0-rc.6(@types/pg@8.23.1)(pg@8.23.1)(valibot@1.6.0(typescript@7.1.2))(zod@4.6.7)
 
   packages/server:
     dependencies:

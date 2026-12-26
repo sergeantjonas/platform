@@ -29,6 +29,8 @@ const env = {
     .join(delimiter),
   // The pipeline asks for colours, and a test could not read what comes out then.
   NO_COLOR: '1',
+  // In a pull request, `verify` asks the site of a project what is live.
+  GITHUB_EVENT_NAME: '',
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_AUTHOR_NAME: 'test',
   GIT_AUTHOR_EMAIL: 'test@example.com',
@@ -101,6 +103,16 @@ export function newLinkedProject(name: string) {
     ...checkout,
     name,
     removeAll: () => rmSync(root, { recursive: true, force: true }),
+    /** A commit in a folder of its own, with only so many before it, as on GitHub. */
+    checkOut(commit: string, depth: number, more: NodeJS.ProcessEnv = {}) {
+      const fresh = mkdtempSync(join(root, 'checkout-'));
+      const { must, ...there } = checkoutIn(fresh, { ...linkPackages(fresh), ...more });
+      must('git', 'init', '--quiet');
+      must('git', 'remote', 'add', 'origin', `file://${folder}`);
+      must('git', 'fetch', '--quiet', `--depth=${depth}`, 'origin', commit);
+      must('git', 'checkout', '--quiet', 'FETCH_HEAD');
+      return there;
+    },
   };
 }
 
@@ -119,7 +131,15 @@ function linkPackages(folder: string): NodeJS.ProcessEnv {
     }
   }
   for (const library of ['pg', 'drizzle-orm']) link(SERVER_MODULES, library);
-  return { PATH: `${join(modules, '.bin')}${delimiter}${env.PATH}` };
+  const path = `${join(modules, '.bin')}${delimiter}${env.PATH}`;
+  // As on a laptop, also when these tests run on GitHub.
+  return { PATH: path, CI: '' };
+}
+
+/** The environment of a command that gets this for everything it asks with `fetch`. */
+export function withAnswer(answer: string): NodeJS.ProcessEnv {
+  const code = encodeURIComponent(`globalThis.fetch = async () => { ${answer} };`);
+  return { NODE_OPTIONS: `--import=data:text/javascript,${code}` };
 }
 
 /** The template with what a project with a database adds to it. */
@@ -193,6 +213,7 @@ function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {
       mkdirSync(dirname(join(folder, file)), { recursive: true });
       writeFileSync(join(folder, file), text);
     },
+    git: (...args: string[]) => must('git', ...args),
     remove: (path: string) => rmSync(join(folder, path), { recursive: true }),
     head: () => must('git', 'rev-parse', 'HEAD'),
     /** Commits everything, and returns the hash. */
