@@ -45,7 +45,7 @@ export function standIn() {
     pipeline: { status: 'in_progress', conclusion: '' },
     /** What the registry says of the newest commit. */
     image: 'private' as 'private' | 'missing' | 'public',
-    inUse: { names: ['hello'], folders: ['hello'], ports: [2100] } as InUse,
+    inUse: { names: ['hello'], folders: ['hello'], databases: [], ports: [2100] } as InUse,
     answers: ['nothing here'] as Answer[],
     deployed: [] as string[],
     changes: 0,

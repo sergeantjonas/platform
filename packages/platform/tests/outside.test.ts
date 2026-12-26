@@ -59,12 +59,14 @@ printf 'HTTP/2.0 200 OK\\r\\nX-Accepted-Oauth-Scopes: \\r\\nX-Oauth-Scopes: gist
   expect(readSignIn()).toMatchObject({ rights: [], protocol: 'https' });
 });
 
-test('the server says which names, folders and ports are in use', () => {
+test('the server says which names, folders, databases and ports are in use', () => {
   const answer = `engram-prod
 hello
 /
 hello
 history.jsonl
+/
+notes
 /
 LISTEN 0      4096   127.0.0.1:55432 0.0.0.0:*
 LISTEN 0      511      0.0.0.0:443   0.0.0.0:*
@@ -72,7 +74,14 @@ LISTEN 0      128         [::]:22       [::]:*`;
   expect(readInUse(answer)).toEqual({
     names: ['engram-prod', 'hello'],
     folders: ['hello', 'history.jsonl'],
+    databases: ['notes'],
     ports: [55432, 443, 22],
+  });
+  expect(readInUse('hello\n/\nhello\n/\n/\nLISTEN 0 511 0.0.0.0:443 0.0.0.0:*')).toEqual({
+    names: ['hello'],
+    folders: ['hello'],
+    databases: [],
+    ports: [443],
   });
 });
 

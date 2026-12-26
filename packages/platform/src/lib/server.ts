@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { VOLUME_LABEL } from './database.ts';
 import { CheckFailed, read } from './run.ts';
 
 /** The server, as ssh on the laptop knows it. */
@@ -14,6 +15,8 @@ export type InUse = {
   names: string[];
   /** What the deployer remembers. It keeps this of a project that left the list. */
   folders: string[];
+  /** The projects that have data in a database. It stays when the project goes. */
+  databases: string[];
   ports: number[];
 };
 
@@ -51,23 +54,24 @@ export function askServer(): InUse {
   const questions = [
     'docker compose ls --all --quiet',
     `docker exec ${DEPLOYER} ls /state`,
+    `docker volume ls --filter label=${VOLUME_LABEL} --format '{{.Label "${VOLUME_LABEL}"}}'`,
     'ss -lntH',
   ];
   const answer = read('ssh', [...OPTIONS, SERVER, questions.join(' && echo / && ')], 'show');
   if (answer === undefined) {
     throw new CheckFailed(
-      `the server did not say which names and ports are in use. The reason is above. \`ssh ${SERVER}\` has to work without a question, and the deployer has to run.`,
+      `the server did not say which names, databases and ports are in use. The reason is above. \`ssh ${SERVER}\` has to work without a question, and the deployer has to run.`,
     );
   }
   return readInUse(answer);
 }
 
-/** The three answers, with a line that is only a slash between them. */
+/** The four answers, with a line that is only a slash between them. */
 export function readInUse(answer: string): InUse {
-  const [names = [], folders = [], sockets = []] = answer
+  const [names = [], folders = [], databases = [], sockets = []] = answer
     .split(/^\/$/m)
     .map((part) => part.split('\n').filter((line) => line !== ''));
   // The fourth column is the address it listens on, such as 127.0.0.1:2100.
   const ports = sockets.map((line) => Number(/:(\d+)$/.exec(line.split(/\s+/)[3] ?? '')?.[1]));
-  return { names, folders, ports };
+  return { names, folders, databases, ports };
 }

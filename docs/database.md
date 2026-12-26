@@ -206,7 +206,7 @@ With 86 MB, a restore by the deployer took 2.3 seconds, and the site was away fo
 
 The database never goes with it. When a project leaves the server's list, or drops the line from its project file, its database stays, keeps running and is backed up. `verify` then no longer looks at migrations. The README of the deployer gets the commands that remove the database by hand: a last dump, the database with its volume, and the dumps in `/backups`. What is at Backblaze stays there until its 30 days are over, also when it holds data of people who asked to be removed.
 
-`launch` refuses a new project with a name that still has a database on the server.
+`launch` refuses a new project with a name that still has a database on the server, and says where those commands are. A project that left the list and comes back is refused too, as it already was for its deploy numbers. The check goes by the label on the volume, so it also finds a database that does not run. Dumps alone do not stop it.
 
 A project that drops the line may remove its migrations with it. To get the same data back later, it needs the line and the same folders again, from git. New migrations would try to make tables that are there already. A database without a project that uses it gets no new minor versions of Postgres.
 

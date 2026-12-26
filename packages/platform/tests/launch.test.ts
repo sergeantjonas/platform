@@ -101,6 +101,14 @@ test.each<[string, RegExp, () => void]>([
     },
   ],
   [
+    'a name that still has a database',
+    /still has the database of an earlier project called "notes"\. Choose another name.*"To remove a database"/,
+    () => {
+      state.inUse.databases.push('notes');
+      state.inUse.folders.push('notes');
+    },
+  ],
+  [
     'a name on the list',
     /another project called "notes", from me\/other/,
     () => {
