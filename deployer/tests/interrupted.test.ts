@@ -1,14 +1,19 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, expect, inject, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { deploy, resume } from '../src/deploy.ts';
 import { writeFacts } from '../src/files.ts';
 import { historyOf, killAt, liveProject, stateOf } from './halfway.ts';
-import { neverUploaded, projectOf, publish, removeAfterwards, versionOf } from './projects.ts';
+import {
+  folders,
+  neverUploaded,
+  projectOf,
+  publish,
+  removeAfterwards,
+  versionOf,
+} from './projects.ts';
 
-const stateDirectory = inject('stateDirectory');
-
-const quiet = { stateDirectory, log: () => {} };
+const quiet = { ...folders, log: () => {} };
 
 const POINTS = [
   { step: 'checking 2', halfway: /^2:running$/, port: 2172 },
@@ -42,7 +47,7 @@ describe.concurrent('a deploy that was killed halfway', () => {
         if (message === 'checking 3') before = stateOf(project.name);
       };
       const newer = { ...good, deployNumber: 3 };
-      const outcome = await deploy(project, newer, { stateDirectory, log });
+      const outcome = await deploy(project, newer, { ...folders, log });
       expect(await before).toBe('1:running');
       expect(outcome).toEqual({ result: 'live', running: 3 });
       expect(await stateOf(project.name)).toBe('3:running');
@@ -66,7 +71,7 @@ describe.concurrent('a deploy that was killed halfway', () => {
     removeAfterwards(project, onTestFinished);
     await publish(project, 'none');
     const good = versionOf(project, 3, 'none');
-    const directory = join(stateDirectory, project.name);
+    const directory = join(folders.stateDirectory, project.name);
     await mkdir(directory, { recursive: true });
     const lastGood = neverUploaded(versionOf(project, 1, 'none'));
     await writeFacts(directory, { lastGood, failed: [2] });
@@ -74,7 +79,7 @@ describe.concurrent('a deploy that was killed halfway', () => {
     await expect(deploy(project, failed, quiet)).rejects.toThrow('not found');
     const said: string[] = [];
     const log = (message: string) => said.push(message);
-    expect(await deploy(project, neverUploaded(good), { stateDirectory, log })).toMatchObject({
+    expect(await deploy(project, neverUploaded(good), { ...folders, log })).toMatchObject({
       result: 'not yet',
       running: null,
     });

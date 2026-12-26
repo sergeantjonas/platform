@@ -1,8 +1,13 @@
 # A version of a small project, with a fault built in.
 ARG NODE_VERSION
 FROM node:${NODE_VERSION}-trixie-slim
+# The migration talks to the database through psql, so the images need no packages of Node.
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends postgresql-client \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY server.mjs ./
+COPY migrate.ts src/server/
 USER node
 ARG FAULT
 ARG COMMIT

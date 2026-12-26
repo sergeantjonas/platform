@@ -1,5 +1,5 @@
 import { open, readFile, rename } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Version } from './deploy.ts';
 
 /** All the deployer remembers about a project. Everything else it asks Docker. */
@@ -8,6 +8,19 @@ export type Facts = {
   lastGood: Version | null;
   /** Deploy numbers that are not tried again. */
   failed: number[];
+  /** Only while a deploy with a database has no result yet. */
+  underWay?: UnderWay | undefined;
+};
+
+/** What a deploy did with its database, as far as nothing else tells. */
+export type UnderWay = {
+  deployNumber: number;
+  /** Its dump is complete, and no migration ran before that. */
+  dumped: boolean;
+  /** Rounds that ended because a table was in use. */
+  busyRounds: number;
+  /** Its database went away in its watch, which is not held against it once. */
+  databaseWentAway: boolean;
 };
 
 const FACTS = 'facts.json';
@@ -30,7 +43,10 @@ export function writeFacts(directory: string, facts: Facts): Promise<void> {
 /** For a file with a password in it: nobody else can read it. */
 export const PRIVATE = 0o600;
 
-/** Leaves the old or the new content, also when the power goes in between. */
+/**
+ * Leaves the old or the new content, also when the power goes in between. It is
+ * the new content from the moment that this is done.
+ */
 export async function replaceFile(path: string, content: string, mode?: number): Promise<void> {
   const temporary = `${path}.new`;
   const file = await open(temporary, 'w', mode);
@@ -42,5 +58,21 @@ export async function replaceFile(path: string, content: string, mode?: number):
   } finally {
     await file.close();
   }
+  await moveInPlace(temporary, path);
+}
+
+/** Gives a complete file its real name, and waits until the disk has that too. */
+export async function moveInPlace(temporary: string, path: string): Promise<void> {
   await rename(temporary, path);
+  await syncFolder(dirname(path));
+}
+
+/** Waits until the disk has the names of what is in a folder. */
+export async function syncFolder(path: string): Promise<void> {
+  const folder = await open(path);
+  try {
+    await folder.sync();
+  } finally {
+    await folder.close();
+  }
 }

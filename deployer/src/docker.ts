@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DATABASE_LABEL } from '../../packages/platform/src/lib/database.ts';
 
@@ -6,6 +6,12 @@ const COMMAND_TIMEOUT_MS = 2 * 60 * 1000;
 
 /** Docker said no. Anything else that goes wrong with a command is a plain error. */
 export class DockerRefused extends Error {}
+
+export class TookTooLong extends Error {
+  constructor([command]: string[]) {
+    super(`docker ${command} took too long`);
+  }
+}
 
 /** Runs `docker` and returns what it printed. */
 export async function docker(
@@ -28,7 +34,7 @@ export function dockerOutput(
     const options = { timeout, killSignal, maxBuffer: 64 * 1024 * 1024 };
     const command = execFile('docker', args, options, (error, stdout, stderr) => {
       if (!error) return resolve({ stdout, stderr });
-      if (error.killed) return reject(new Error(`docker ${args[0]} took too long`));
+      if (error.killed) return reject(new TookTooLong(args));
       // A command that was cut off has no exit code, and says nothing about
       // what it was asked to do.
       if (typeof error.code !== 'number') return reject(error);
@@ -37,6 +43,29 @@ export function dockerOutput(
     // It can end before it has read anything, and its exit code says why.
     command.stdin?.on('error', () => {});
     command.stdin?.end(input);
+  });
+}
+
+/** Runs `docker` with an open file as its input or output, for what does not fit in memory. */
+export function dockerWithFile(
+  args: string[],
+  { input, output }: { input?: number; output?: number },
+  timeout: number,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stdio = [input ?? 'ignore', output ?? 'ignore', 'pipe'] as const;
+    const command = spawn('docker', args, { stdio: [...stdio], timeout, killSignal: 'SIGKILL' });
+    let said = '';
+    command.stderr?.on('data', (data) => {
+      said += data;
+    });
+    command.on('error', reject);
+    command.on('close', (code, signal) => {
+      if (code === 0) return resolve();
+      if (command.killed) return reject(new TookTooLong(args));
+      if (code === null) return reject(new Error(`docker ${args[0]} was stopped by ${signal}`));
+      reject(new DockerRefused(said.trim().replace(/\s*\n\s*/g, ' ') || `exit code ${code}`));
+    });
   });
 }
 

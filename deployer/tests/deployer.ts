@@ -30,6 +30,7 @@ export async function deployerContainer(
     ...['--name', container, '--network', 'host'],
     ...['--volume', '/var/run/docker.sock:/var/run/docker.sock'],
     ...['--volume', `${container}:/state`],
+    ...['--volume', `${container}-backups:/backups`],
     ...['--volume', `${repos}:/repos:ro`],
     ...['--env', 'GIT_CONFIG_GLOBAL=/repos/gitconfig'],
     ...['--env', 'LIST_REPO=file:///repos/list.git', '--env', 'REPOS=file:///repos'],

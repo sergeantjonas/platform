@@ -1,8 +1,8 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DATABASE, DATABASE_IMAGE } from '../../packages/platform/src/lib/database.ts';
-import { checkNameOf, removeCheck, start, startCheck } from './compose.ts';
-import { databaseUrlIn, prepareDatabase, stateOfDatabase } from './database.ts';
+import { checkNameOf, migrateNameOf, start, startCheck, takeDown } from './compose.ts';
+import { databaseAnswers, databaseUrlIn, prepareDatabase, stateOfDatabase } from './database.ts';
 import {
   type Container,
   containersOf,
@@ -12,9 +12,11 @@ import {
   labelsOf,
   removeOtherImages,
 } from './docker.ts';
+import { dumpBefore, removeOldDumps } from './dump.ts';
 import { saveEvidence } from './evidence.ts';
-import { type Facts, readFacts, writeFacts } from './files.ts';
+import { type Facts, readFacts, type UnderWay, writeFacts } from './files.ts';
 import { addToHistory } from './history.ts';
+import { migrate } from './migrate.ts';
 import { waitForAnswer, waitForCheck, watch } from './watch.ts';
 
 export type Project = {
@@ -37,7 +39,7 @@ export type Outcome = {
   result:
     | 'live'
     | 'already live'
-    /** An image cannot be pulled. The next call tries again. */
+    /** An image cannot be pulled, or a table is in use. The next call tries again. */
     | 'not yet'
     /** It broke, and will not be tried again. */
     | 'failed'
@@ -50,10 +52,14 @@ export type Outcome = {
 export type Options = {
   /** Keeps a folder per project, and the history of all of them. */
   stateDirectory: string;
+  /** Keeps a folder per project with a database, with its dumps. */
+  backupsDirectory: string;
   log: (message: string) => void;
 };
 
 const PULL_TIMEOUT_MS = 10 * 60 * 1000;
+/** How often a migration may find a table in use, once per call. */
+const BUSY_ROUNDS = 5;
 
 /** What `resume` found, for the `deploy` that follows it. */
 export type Resumed = {
@@ -65,10 +71,10 @@ export type Resumed = {
 };
 
 /**
- * Finishes what an earlier call left when it was stopped: its work on the
- * database, a watch, or going back. As long as the images are here it needs
- * nothing but Docker, so a site that is down does not wait for
- * GitHub to answer.
+ * Finishes what an earlier call left when it was stopped: a check or a
+ * migration, its work on the database, a watch, or going back. As long as the
+ * images are here it needs nothing but Docker, so a site that is down does not
+ * wait for GitHub to answer.
  */
 export async function resume(project: Project, options: Options): Promise<Resumed> {
   refuseNonsense(mistakesIn(project));
@@ -77,7 +83,12 @@ export async function resume(project: Project, options: Options): Promise<Resume
   const facts = await readFacts(directory);
   const job: Job = { ...options, project, directory, facts, trouble: undefined };
 
-  if ((await containersOf(checkNameOf(project))).length > 0) await removeCheck(project);
+  // Nobody waits for these any more, and `deploy` starts them again.
+  await Promise.all(
+    [checkNameOf(project), migrateNameOf(project)].map(async (beside) => {
+      if ((await containersOf(beside)).length > 0) await takeDown(beside);
+    }),
+  );
 
   // Compose is only called for a version that passed its check, so one that has
   // a container but no result was cut off in its swap or its watch.
@@ -128,14 +139,32 @@ async function lookAfterDatabase(
   if (state !== 'cut off' && !(uses && wrong)) return undefined;
   try {
     job.log('looking after its database');
-    const { missing } = await pull(job, DATABASE_IMAGE);
-    const fault = missing ?? (await prepareDatabase(project, directory, false));
-    if (fault) throw new Error(fault);
+    const wentAway = unfinished !== undefined && uses && !(await databaseAnswers(project));
+    await repairDatabase(job);
+    if (wentAway) await startAgain(job, unfinished);
     return undefined;
   } catch (error) {
     job.log((error as Error).message);
     return uses ? (error as Error) : undefined;
   }
+}
+
+/** Makes the database that is there run, and throws when it does not. */
+async function repairDatabase(job: Job): Promise<void> {
+  const { missing } = await pull(job, DATABASE_IMAGE);
+  const fault = missing ?? (await prepareDatabase(job.project, job.directory, false));
+  if (fault) throw new Error(fault);
+}
+
+/**
+ * Starts a version again after its database was away. What Docker noted about it
+ * until then says nothing: that it is unhealthy, or that it crashed and waits.
+ */
+async function startAgain({ project }: Job, { deployNumber }: Version): Promise<void> {
+  const containers = await containersOf(project.name);
+  const container = containers.find((one) => one.deployNumber === deployNumber);
+  // One that never started was cut off in its swap, and that is finished first.
+  if (container && container.status !== 'created') await docker(['restart', container.id]);
 }
 
 /** Whether it runs with another password than the one its database has now. */
@@ -176,25 +205,31 @@ export async function deploy(
   }
 
   const notYet = (what: string, reason: string): Outcome => {
-    job.log(`cannot pull ${what} yet: ${reason}`);
+    job.log(`cannot ${what} yet: ${reason}`);
     const result = outcome(job, 'not yet', reason);
     return lost ? { ...result, running: null } : result;
   };
   const { missing, labels } = await pull(job, wanted.image);
-  if (missing !== undefined) return notYet(`${wanted.deployNumber}`, missing);
+  if (missing !== undefined) return notYet(`pull ${wanted.deployNumber}`, missing);
   let fault = faultIn(labels, wanted);
+  let url: string | undefined;
   // Not before its labels are right: a wrong image must not touch any data.
   if (!fault && labels.database) {
     const { missing } = await pull(job, DATABASE_IMAGE);
-    if (missing !== undefined) return notYet('its database', missing);
+    if (missing !== undefined) return notYet('pull its database', missing);
     job.log(`preparing the database for ${wanted.deployNumber}`);
     fault = await prepareDatabase(project, directory, true);
-    if (!fault) job.trouble = undefined;
+    if (!fault) {
+      job.trouble = undefined;
+      url = await addressOfDatabase(job);
+      const migrated = await dumpAndMigrate(job, wanted, url);
+      if (migrated.fault) return fail(job, wanted, migrated.fault, migrateNameOf(project));
+      if (migrated.busy) return notYet(`migrate for ${wanted.deployNumber}`, migrated.busy);
+    }
   }
-  const url = fault ? undefined : await addressFor(job, labels.database);
   fault ??= await check(job, wanted, url);
   if (fault) return fail(job, wanted, fault, checkNameOf(project));
-  await removeCheck(project);
+  await takeDown(checkNameOf(project));
   return swapAndWatch(job, wanted, url);
 }
 
@@ -269,6 +304,62 @@ function faultIn({ commit, database }: Labels, version: Version): string | undef
   return undefined;
 }
 
+/** What the calls before this one did for a version, when they gave it no result. */
+function underWayOf({ facts }: Job, { deployNumber }: Version): UnderWay {
+  if (facts.underWay?.deployNumber === deployNumber) return facts.underWay;
+  return { deployNumber, dumped: false, busyRounds: 0, databaseWentAway: false };
+}
+
+async function noteUnderWay(job: Job, version: Version, news: Partial<UnderWay>): Promise<void> {
+  job.facts.underWay = { ...underWayOf(job, version), ...news };
+  await writeFacts(job.directory, job.facts);
+}
+
+/**
+ * Lets a version change the data, after a dump of how it was. Returns what is
+ * wrong with the version, or which table keeps it waiting, if anything. It
+ * throws without a complete dump, and then nothing has changed.
+ */
+async function dumpAndMigrate(
+  job: Job,
+  version: Version,
+  databaseUrl: string,
+): Promise<{ fault?: string; busy?: string }> {
+  const { project, directory, backupsDirectory } = job;
+  const { deployNumber } = version;
+  const { dumped, busyRounds } = underWayOf(job, version);
+  // Not a second time after a call that was cut off: the migration may have run
+  // by then, and the dump from before it would be replaced.
+  if (!dumped) {
+    job.log(`dumping the database before ${deployNumber}`);
+    await dumpBefore(project, deployNumber, backupsDirectory);
+    await noteUnderWay(job, version, { dumped: true });
+    try {
+      await removeOldDumps(project, deployNumber, backupsDirectory);
+    } catch (error) {
+      job.log(`could not remove old dumps: ${error}`);
+    }
+  }
+
+  job.log(`migrating the database for ${deployNumber}`);
+  const result = await migrate(project, version, directory, databaseUrl);
+  if (typeof result === 'object') return result;
+  if (result === 'table in use') {
+    const rounds = busyRounds + 1;
+    if (rounds >= BUSY_ROUNDS) {
+      return { fault: `its migration found a table in use, ${rounds} rounds in a row` };
+    }
+    // This one changed nothing, and the data goes on until the next round, so
+    // that makes a new dump. Unless this call found one: then an earlier
+    // migration was cut off, and Postgres may have finished what it was doing.
+    await noteUnderWay(job, version, { dumped, busyRounds: rounds });
+    await takeDown(migrateNameOf(project));
+    return { busy: `a table is in use, in round ${rounds} of ${BUSY_ROUNDS}` };
+  }
+  await takeDown(migrateNameOf(project));
+  return {};
+}
+
 /** Tries a version beside the running one. Returns what is wrong with it, if anything. */
 async function check(
   job: Job,
@@ -283,7 +374,10 @@ async function check(
 
 /** The address of the database for a version, by what its image asks for. */
 async function addressFor(job: Job, database: string): Promise<string | undefined> {
-  if (database === '') return undefined;
+  return database === '' ? undefined : addressOfDatabase(job);
+}
+
+async function addressOfDatabase(job: Job): Promise<string> {
   const url = await databaseUrlIn(job.directory);
   if (url === undefined) throw new Error('the password of its database is gone');
   return url;
@@ -299,15 +393,13 @@ async function swapAndWatch(
   const before = await containersOf(job.project.name);
   const restarts = before.find((one) => one.deployNumber === deployNumber)?.restarts ?? 0;
   let fault = await start(job.project, version, job.directory, databaseUrl);
-  if (!fault) {
-    job.log(`watching ${deployNumber}`);
-    fault = await watch(job.project, version, restarts);
-  }
+  fault ??= await watchWithDatabase(job, version, restarts, databaseUrl !== undefined);
   if (fault) return fail(job, version, fault, job.project.name);
 
   await record(job, version, 'live');
   const previous = job.facts.lastGood;
   job.facts.lastGood = { deployNumber, commit, image };
+  job.facts.underWay = undefined;
   await writeFacts(job.directory, job.facts);
   job.log(`${deployNumber} is live`);
   try {
@@ -317,6 +409,34 @@ async function swapAndWatch(
     job.log(`could not remove old images: ${error}`);
   }
   return outcome(job, 'live');
+}
+
+/**
+ * Watches a version, and once more when it was its database that went away.
+ * Returns what broke, if anything did. The second time that counts against the
+ * version, because its own work may be what stops the database.
+ */
+async function watchWithDatabase(
+  job: Job,
+  version: Version,
+  restarts: number,
+  hasDatabase: boolean,
+): Promise<string | undefined> {
+  job.log(`watching ${version.deployNumber}`);
+  const fault = await watch(job.project, version, restarts);
+  if (!fault || !hasDatabase || (await databaseAnswers(job.project))) return fault;
+
+  job.log(`${fault}, and its database does not answer`);
+  if (underWayOf(job, version).databaseWentAway) {
+    // For the version that comes back.
+    await repairDatabase(job).catch((error) => job.log(error.message));
+    return `${fault}, and its database went away for the second time`;
+  }
+  // Before the repair: when that fails, the next call goes on from here.
+  await noteUnderWay(job, version, { databaseWentAway: true });
+  await repairDatabase(job);
+  await startAgain(job, version);
+  return watchWithDatabase(job, version, 0, hasDatabase);
 }
 
 /**
@@ -350,9 +470,10 @@ async function fail(
   await record(job, version, 'failed');
   // Before anything changes, so it is not watched again after a reboot from here on.
   job.facts.failed.push(deployNumber);
+  job.facts.underWay = undefined;
   await writeFacts(job.directory, job.facts);
 
-  if (composeProject === checkNameOf(job.project)) await removeCheck(job.project);
+  if (composeProject !== job.project.name) await takeDown(composeProject);
   await settle(job);
   return outcome(job, 'failed', reason);
 }

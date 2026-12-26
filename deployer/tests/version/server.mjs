@@ -32,6 +32,12 @@ const server = createServer(async (_request, response) => {
 const host = FAULT === 'is unreachable' ? '127.0.0.1' : '0.0.0.0';
 server.listen(3000, host, () => console.log('started'));
 
+if (FAULT === 'needs its database to run') {
+  setInterval(async () => {
+    if (!(await databaseAnswers())) process.exit(1);
+  }, 500);
+}
+
 setTimeout(() => {
   if (FAULT === 'crashes') {
     console.error('crashing');
