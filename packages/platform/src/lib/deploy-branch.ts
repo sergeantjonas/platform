@@ -31,6 +31,11 @@ type Options = {
   directory: string;
   /** Gives the digest of a commit's image, or `undefined` when it has none. */
   findDigest: (commit: string) => Promise<string | undefined>;
+  /**
+   * Refuses to go back to a commit by throwing. `deployed` is every commit that
+   * was ever deployed, the newest on main first.
+   */
+  mayGoBack?: ((commit: string, deployed: string[]) => Promise<void>) | undefined;
   /** Signs in to GitHub. Without it, git uses what the machine is set up with. */
   token?: string | undefined;
 };
@@ -52,6 +57,9 @@ export async function writeDeploy(wanted: Wanted, options: Options): Promise<Dep
     const tip = hashOf(git, DEPLOY);
     const last = tip === undefined ? undefined : lastDeploy(git, tip);
     const { commit, hold } = choose(git, wanted, last);
+    if (wanted.form === 'go back' && tip !== undefined) {
+      await options.mayGoBack?.(commit, deployedCommits(git, tip));
+    }
     const digest = await options.findDigest(commit);
     if (digest === undefined) {
       throw new CheckFailed(
@@ -164,6 +172,18 @@ function lastDeploy(git: Git, tip: string): Deploy | undefined {
     );
   }
   return last;
+}
+
+/**
+ * Also those that failed on the server, because their migrations can have run by
+ * then. The database has the migrations of all of them.
+ */
+function deployedCommits(git: Git, tip: string): string[] {
+  const files = everyFile(git, tip).map(parseDeploy);
+  const deployed = new Set(files.flatMap((file) => (file && isKnown(file) ? [file.commit] : [])));
+  return must(git, ['rev-list', '--topo-order', MAIN])
+    .split('\n')
+    .filter((commit) => deployed.has(commit));
 }
 
 /** The file as it was in every commit, the newest first, and empty where it was missing. */

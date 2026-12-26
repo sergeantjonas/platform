@@ -4,14 +4,8 @@ import { CheckFailed, read } from './run.ts';
 /** The contract from before the change, or why there is none to compare with. */
 export type Before = { commit: string; file: string } | { none: string };
 
-/**
- * On GitHub, "before" is the first parent of the commit: what a pull request is
- * merged into, and what `main` was before a merge. The newest `main` would be
- * wrong there, because a later merge can have added something already. On a
- * laptop it is where the work left `main`, so commits that are not pushed count.
- */
 export function contractBefore(): Before {
-  const commit = process.env.CI ? firstParent() : whereItLeftMain();
+  const commit = commitBefore();
   if (commit === undefined) return { none: 'there is no earlier commit' };
   const listed = read('git', ['ls-tree', '--name-only', commit, '--', CONTRACT_FILE], 'show');
   if (listed === '') return { none: `commit ${commit.slice(0, 7)} had no ${CONTRACT_FILE}` };
@@ -20,6 +14,18 @@ export function contractBefore(): Before {
     throw new CheckFailed(`git cannot read ${CONTRACT_FILE} from commit ${commit}.`);
   }
   return { commit, file };
+}
+
+/**
+ * The commit from before the change, or `undefined` for the first one of a repo.
+ *
+ * On GitHub, "before" is the first parent of the commit: what a pull request is
+ * merged into, and what `main` was before a merge. The newest `main` would be
+ * wrong there, because a later merge can have added something already. On a
+ * laptop it is where the work left `main`, so commits that are not pushed count.
+ */
+export function commitBefore(): string | undefined {
+  return process.env.CI ? firstParent() : whereItLeftMain();
 }
 
 function firstParent(): string | undefined {

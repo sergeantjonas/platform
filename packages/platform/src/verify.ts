@@ -2,15 +2,26 @@ import { api } from './checks/api.ts';
 import { build } from './checks/build.ts';
 import { contract } from './checks/contract.ts';
 import { format } from './checks/format.ts';
+import { migrations } from './checks/migrations.ts';
 import { page } from './checks/page.ts';
 import { types } from './checks/types.ts';
 import { readProject } from './lib/project.ts';
+import { PROJECT_FILE } from './lib/project-file.ts';
 import { CheckFailed, WrongUse } from './lib/run.ts';
 
-const checks = [
+type Check = {
+  name: string;
+  title: string;
+  run: () => void | Promise<void>;
+  /** Left out in a project without one. */
+  needsDatabase?: boolean;
+};
+
+const all: Check[] = [
   { name: 'format', title: 'Formatting and lint', run: format },
   { name: 'types', title: 'Types', run: types },
   { name: 'contract', title: 'The contract', run: contract },
+  { name: 'migrations', title: 'Migrations', run: migrations, needsDatabase: true },
   { name: 'api', title: 'API tests', run: api },
   { name: 'build', title: 'Build of the page and the image', run: build },
   { name: 'page', title: 'Page tests against the image', run: page },
@@ -21,13 +32,20 @@ const checks = [
  * fails. The same command runs on a laptop and in the pipeline.
  */
 export async function verify(wanted: string[]): Promise<void> {
-  const unknown = wanted.filter((name) => !checks.some((check) => check.name === name));
+  const unknown = wanted.filter((name) => !all.some((check) => check.name === name));
   if (unknown.length > 0) {
-    const names = checks.map((check) => check.name).join(', ');
+    const names = all.map((check) => check.name).join(', ');
     throw new WrongUse(`No check is called ${unknown.join(' or ')}. There are: ${names}.`);
   }
   // A mistake in the project file would otherwise show only after the first checks.
-  readProject();
+  const { database } = readProject();
+  const checks = all.filter((check) => database !== undefined || !check.needsDatabase);
+  const missing = wanted.find((name) => !checks.some((check) => check.name === name));
+  if (missing !== undefined) {
+    throw new CheckFailed(
+      `${PROJECT_FILE} asks for no database, so there is no ${missing} to check.`,
+    );
+  }
 
   const started = Date.now();
   for (const [index, check] of checks.entries()) {

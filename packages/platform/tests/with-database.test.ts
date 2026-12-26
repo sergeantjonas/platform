@@ -20,6 +20,7 @@ test('a project with a database passes every check in a fresh clone', {
   const { status, output } = clone.pnpm('verify');
 
   expect(status, output).toBe(0);
+  expect(output).toContain('The migration makes the tables that src/server/db/schema.ts describes');
   expect(output).toContain('Running src/server/migrate.ts from the image on an empty database');
   expect(output).toContain('a note is kept');
   const format = `{{index .Config.Labels "${DATABASE_LABEL}"}}`;

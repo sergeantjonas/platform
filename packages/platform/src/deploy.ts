@@ -1,5 +1,6 @@
 import { appendFileSync } from 'node:fs';
 import { short, type Wanted, writeDeploy } from './lib/deploy-branch.ts';
+import { needToFit } from './lib/going-back.ts';
 import { type Project, readProject } from './lib/project.ts';
 import { findDigest, imageName } from './lib/registry.ts';
 import { CheckFailed, WrongUse } from './lib/run.ts';
@@ -10,11 +11,15 @@ import { waitUntilLive } from './lib/wait.ts';
  * branch, which the server follows, and waits until the site runs it.
  */
 export async function deploy(args: string[]): Promise<void> {
-  const [given] = args;
-  if (args.length > 1 || (given && !/^(--release|[0-9a-f]{7,40})$/.test(given))) {
-    throw new WrongUse('Give nothing, the hash of a commit, or --release.');
+  const anyway = args.includes('--anyway');
+  const [given, ...more] = args.filter((arg) => arg !== '--anyway');
+  const isCommit = /^[0-9a-f]{7,40}$/.test(given ?? '');
+  if (more.length > 0 || (anyway ? !isCommit : given && given !== '--release' && !isCommit)) {
+    throw new WrongUse(
+      'Give nothing, --release, or the hash of a commit. Only after a commit there can be --anyway.',
+    );
   }
-  await report((project) => wantedBy(given, project.commit));
+  await report((project) => wantedBy(given, project.commit), anyway);
 }
 
 /** The same for a commit of main, whatever is checked out. */
@@ -22,10 +27,10 @@ export async function deployCommit(commit: string): Promise<void> {
   await report(() => ({ form: 'checked out', commit }));
 }
 
-async function report(choose: (project: Project) => Wanted): Promise<void> {
+async function report(choose: (project: Project) => Wanted, anyway = false): Promise<void> {
   let title = 'Deploy stopped';
   try {
-    const message = await bringLive(choose, (deployNumber) => {
+    const message = await bringLive(choose, anyway, (deployNumber) => {
       title = `Deploy ${deployNumber} failed`;
     });
     console.log(`\n✓ ${message}`);
@@ -39,6 +44,7 @@ async function report(choose: (project: Project) => Wanted): Promise<void> {
 
 async function bringLive(
   choose: (project: Project) => Wanted,
+  anyway: boolean,
   onWritten: (deployNumber: number) => void,
 ): Promise<string> {
   const project = readProject();
@@ -50,6 +56,7 @@ async function bringLive(
   const written = await writeDeploy(choose(project), {
     directory: '.',
     findDigest: (commit) => findDigest(image, commit),
+    mayGoBack: anyway ? undefined : needToFit,
     token: process.env.DEPLOY_TOKEN,
   });
   const { deployNumber, commit, hold } = written;
