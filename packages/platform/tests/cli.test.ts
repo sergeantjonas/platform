@@ -45,6 +45,19 @@ test.each([
   expect(platform(...args)).toEqual({ status: 2, stderr: expect.stringContaining(reason) });
 });
 
+test('dev gives a free port to the scripts of the project, or the one that is chosen', () => {
+  // Stands in for the pnpm that runs them.
+  writeFileSync(join(project, 'pnpm'), '#!/bin/sh\necho "$PORT $*"\n', { mode: 0o755 });
+  const dev = (PORT: string | undefined) =>
+    spawnSync(process.execPath, [CLI, 'dev'], {
+      cwd: project,
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${project}:${process.env.PATH}`, PORT },
+    }).stdout;
+  expect(dev(undefined)).toMatch(/^[1-9]\d{3,4} run \/\^dev:\/\n$/);
+  expect(dev('3000')).toBe('3000 run /^dev:/\n');
+});
+
 test('verify fails on a wrong project file before it checks anything', () => {
   expect(platform('verify')).toEqual({
     status: 1,

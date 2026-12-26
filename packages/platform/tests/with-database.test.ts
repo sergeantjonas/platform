@@ -1,6 +1,5 @@
 import { execFileSync } from 'node:child_process';
 import { beforeAll, expect, test, vi } from 'vitest';
-import { freePort } from '../src/dev.ts';
 import { DATABASE, DATABASE_LABEL } from '../src/lib/database.ts';
 import { newDatabaseProject } from './database-project.ts';
 
@@ -15,27 +14,24 @@ beforeAll(() => {
   return project.removeAll;
 }, 5 * MINUTES);
 
-test('every run of `pnpm dev` has a server and a page of its own', {
-  timeout: 2 * MINUTES,
-}, async () => {
-  const chosen = String(await freePort());
-  const start = (COMMIT: string, env = {}) => ({
-    COMMIT,
-    ...project.start('pnpm', ['dev'], { COMMIT, ...env }),
-  });
-  const runs = [start('one'), start('two'), start('three', { PORT: chosen })];
+test('two projects can run `pnpm dev` at once', { timeout: 3 * MINUTES }, async () => {
+  // Another folder, because Vite allows one server for each.
+  const runs = [
+    { commit: 'one', ...project.start('pnpm', ['dev'], { COMMIT: 'one' }) },
+    { commit: 'two', ...project.clone().start('pnpm', ['dev'], { COMMIT: 'two' }) },
+  ];
   try {
-    for (const { COMMIT, output } of runs) {
+    for (const { commit, output } of runs) {
       await vi.waitFor(
         async () => {
           const [, page] = /Local: +(http:\S+)/.exec(output()) ?? [];
+          expect(page, output()).toBeDefined();
           const answer = await (await fetch(`${page}api/hello`)).json();
-          expect(answer, output()).toMatchObject({ commit: COMMIT });
+          expect(answer, output()).toMatchObject({ commit });
         },
         { timeout: 30_000, interval: 200 },
       );
     }
-    expect(runs[2]?.output()).toContain(`listening at http://127.0.0.1:${chosen}`);
   } finally {
     await Promise.all(runs.map((run) => run.signal('SIGINT')));
     project.pnpm('platform', 'database', 'reset');
