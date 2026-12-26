@@ -1,6 +1,6 @@
 # Databases
 
-**Status:** Plan, agreed on 2026-12-26. Steps 1 to 3 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
+**Status:** Plan, agreed on 2026-12-26. Steps 1 to 4 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups. `@vyoh/server/database` opens a database, migrates it, and lets `/health` say when it is away. That is not in a version on npm yet. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
 
 A project that has to remember something gets its own Postgres with one line in its project file. The server makes the database at the first deploy, changes it safely at later ones, and backs it up every night. A project without that line notices nothing of all this.
 
@@ -63,23 +63,27 @@ The deployer checks the commit and the label of an image before it does anything
 
 ## In the server's code
 
-`@vyoh/server/database` has two functions, so a fix reaches every project. It uses the driver `pg` and Drizzle. A project without a database installs neither.
+`@vyoh/server/database` has two functions, so a fix reaches every project. It uses the driver `pg` and Drizzle, as optional peer dependencies: a project with a database lists both itself, and one without installs neither. Its README says how a project uses it.
 
 **`openDatabase(app, schema)`** returns a typed Drizzle `db`.
 
-- It opens at most 5 connections, and one more for `/health`, so a busy project does not look like one without a database. It stops queries that take too long, and closes when the server stops.
+- It opens at most 5 connections, and one more for `/health`, so a busy project does not look like one without a database.
+- A query gets 5 seconds, after at most 2 of waiting for a connection. So a request with one query ends within the 8 seconds that a server takes to stop. A transaction can ask for more time for itself. One that waits for something else is ended after 5 seconds too, because it keeps its locks and a migration would wait for them.
+- Postgres itself keeps these limits. When it hangs, nothing ends a query that is under way: `/health` says 503, and a server that stops takes the full 8 seconds.
+- It closes the connections when the server stops. A server that is killed, or gives up on a query, cannot do that. Postgres therefore looks every second whether whoever asked is still there. Otherwise it goes on with the query, and a restore cannot rename the database meanwhile.
 - Without a `DATABASE_URL` the app can still be made, because `platform contract` starts it to read its routes. In an image it then refuses to start.
+- It has to be called right after `createServer`. Later, `/health` would not know about the database, so it refuses.
 - It keeps the server running when the database restarts. Without a handler for that, `pg` ended the whole server. With one, the server answered 503 and was right again 0.1 seconds after the database was back.
 
-**`migrate(folder)`** runs the migrations that have not run yet, all in one transaction, so after a failure nothing has changed. It adds what Drizzle does not have:
+**`migrate(folder)`** runs the migrations that have not run yet, all in one transaction, so after a failure nothing has changed. Only Drizzle's own list of what has run can be there then, still empty, because Drizzle makes it before that transaction. A folder without migrations is a failure, because the version would otherwise go live without its tables. So a project has its first migration before its first deploy. `migrate` adds what Drizzle does not have:
 
 - A lock, so two runs wait for each other. Without it, one of two failed.
-- A limit of 2 seconds on waiting for a table that is in use, because every visitor waits behind it. It then tries again after 5 seconds, five times in all. When the table is still in use, for example by the nightly dump, it ends with exit code 75. The deployer then tries again a minute later, mostly with a new dump (see The deploy). After the fifth round the version counts as failed.
-- An end to a statement whose client is gone. Postgres otherwise went on for 7 seconds, and with this for half a second.
+- A limit of 2 seconds on waiting for a table that is in use, because every visitor waits behind it. It then tries again after 5 seconds, five times in all. When the table is still in use, for example by the nightly dump, it ends with exit code 75. The deployer then tries again a minute later, mostly with a new dump (see The deploy). After the fifth round the version counts as failed. A migration and a visitor who wait for each other count as a table in use as well: Postgres ends one of the two after a second, and that can be the migration.
+- An end to a statement whose client is gone, within a second. Postgres otherwise went on for 7 seconds in a trial.
 
 A table that a migration changes stays locked until the last migration is done. A change that rewrites a large table therefore makes visitors wait, and the limit of the deploy is the only end to that.
 
-**`/health`** answers 503 when the database does not answer, still with the commit and the deploy number. A version that cannot reach its database then never goes live, and the status page warns. Docker does not restart a container for it.
+**`/health`** answers 503 when the database does not answer, still with the commit and the deploy number. A version that cannot reach its database then never goes live, and the status page warns. Docker does not restart a container for it. The answer comes within 1.5 seconds, because the deployer counts 2 seconds without one as no answer. In a container without its database network it took 7 ms, and 0.8 seconds with a DNS server that never answered (measured on 2026-12-26). In a project with a database, `contract.json` has the 503 too. Adding or dropping it does not count as breaking.
 
 Projects start on Drizzle 1.0, which is a release candidate now (rc.6), pinned to an exact version. The stable 0.45 skips a migration that is older than the newest one that ran, needs install scripts that the template blocks, and has another folder layout that would have to be converted.
 
@@ -136,7 +140,7 @@ With the round of a minute and the check of 30 seconds, a deploy that needs all 
 - **When the database itself goes away in the minute after the swap,** that is not the version's fault. Before the deployer refuses a version, it asks the database itself. If that does not answer within 5 seconds, the deployer makes it run, starts the version again, and begins a new watch. Without that restart the new watch could end at once: Docker still calls the version unhealthy, or waits up to a minute before it starts one that crashed. The deployer does this once per deploy. The second time the version is refused, because its own work may be what stops the database. The database is made to run then too, for the version that comes back.
 - **When the new version is refused after its migration ran,** the database keeps the change, and the old version goes on with it.
 - **`platform deploy <commit>` with an older commit** works the same way. Its `migrate.ts` finds newer migrations in the database and does nothing.
-- **The check container is told that it is a check,** through the variable `DEPLOY_CHECK`, which the code finds as `app.deployment.isCheck`. It runs beside the old version, on the real data. Work that starts by itself, such as sending notifications, does not start there, so two versions never do it at the same time. A fault in such work shows only after the swap. A project without a database gets the variable too, because it can have such work as well. The migration container and the check have the same limits as the project itself.
+- **The check container is told that it is a check,** through the variable `DEPLOY_CHECK`, which the code finds as `app.deployment.isCheck` (see the README of `@vyoh/server`). It runs beside the old version, on the real data. Work that starts by itself, such as sending notifications, does not start there, so two versions never do it at the same time. A fault in such work shows only after the swap. A project without a database gets the variable too, because it can have such work as well. The migration container and the check have the same limits as the project itself.
 - **A new minor version of Postgres** comes with a new deployer, and reaches a project at its next deploy. Its database is then away while the container is replaced, which was 1.3 seconds in a trial. Until updates arrive as pull requests, the owner raises the version by hand.
 
 The pipeline does not hear why a deploy failed. A failed migration is known within seconds, and the run still waits its 10 minutes, as with a failed check.

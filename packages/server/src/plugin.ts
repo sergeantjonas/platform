@@ -3,6 +3,7 @@ import { relative, sep } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
+import { takeDatabaseCheck } from './database-check.ts';
 import { readDeployment } from './deployment.ts';
 import type { Contract } from './schemas.ts';
 
@@ -17,15 +18,17 @@ const healthContract: Contract = {
 // Projects run different versions of this package while the same tools ask them
 // all. So a field may be added here, and never renamed or removed. In plain JSON
 // Schema, because this package knows no library.
-const healthSchema = {
+const healthSchema = (status: string) => ({
   type: 'object',
   properties: {
-    status: { type: 'string', const: 'ok' },
+    status: { type: 'string', const: status },
     commit: { type: 'string' },
     deployNumber: { type: ['integer', 'null'] },
   },
   required: ['status', 'commit', 'deployNumber'],
-};
+});
+const GOOD = 'ok';
+const NO_DATABASE = 'the database does not answer';
 
 async function platform(
   app: FastifyInstance,
@@ -33,6 +36,7 @@ async function platform(
 ): Promise<void> {
   const deployment = readDeployment(options.name);
   app.decorate('deployment', deployment);
+  const databaseAnswers = takeDatabaseCheck(app);
 
   // Asked every few seconds by Docker, so its requests stay out of the logs.
   app.get(
@@ -40,11 +44,21 @@ async function platform(
     {
       logLevel: 'warn',
       config: { contract: healthContract },
-      schema: { response: { 200: healthSchema } },
+      schema: {
+        response: {
+          200: healthSchema(GOOD),
+          // Only with a database, so nothing changes in the contract of the others.
+          ...(databaseAnswers && { 503: healthSchema(NO_DATABASE) }),
+        },
+      },
     },
     async (_request, reply) => {
       reply.header('cache-control', 'no-store');
-      return { status: 'ok', commit: deployment.commit, deployNumber: deployment.deployNumber };
+      const { commit, deployNumber } = deployment;
+      if (databaseAnswers && !(await databaseAnswers())) {
+        return reply.code(503).send({ status: NO_DATABASE, commit, deployNumber });
+      }
+      return { status: GOOD, commit, deployNumber };
     },
   );
 

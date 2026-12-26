@@ -50,6 +50,55 @@ export async function notes(app: Server): Promise<void> {
 - **`contract`** is for a route that others use. It says who they are, how often to expect the data, and what a caller does when it is down: all three, or none. A route that will go gets `deprecated: true` in its `schema` first.
 - **Put every route in a plugin.** `createServer` refuses one that is added to the app directly, because whatever reads the routes would miss it.
 
+## With a database
+
+A project with a database installs `pg` and `drizzle-orm` itself, the second at exactly the version in this package's `peerDependencies`. Another project installs neither. The reasons are in [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md), under "In the server's code".
+
+```ts
+// src/server/app.ts, in buildApp
+import { type Database, openDatabase } from '@vyoh/server/database';
+import * as schema from './db/schema.ts';
+
+const app = createServer({ ... });
+const db = openDatabase(app, schema);
+app.register(notes(db), { prefix: '/api' });
+```
+
+```ts
+// src/server/notes.ts
+export const notes = (db: Database<typeof schema>) => async (app: Server) => {
+  app.get('/notes', { schema: { response: { 200: notesSchema } } }, () =>
+    db.query.notes.findMany(),
+  );
+};
+```
+
+```ts
+// src/server/migrate.ts, which the deployer starts before a new version
+import { join } from 'node:path';
+import { migrate } from '@vyoh/server/database';
+
+await migrate(join(import.meta.dirname, 'db/migrations'));
+```
+
+- **Where the database is** comes from `DATABASE_URL`. Without it the app can be made and started, and every query fails. With `NODE_ENV=production`, as in the image, `openDatabase` throws.
+- **Call `openDatabase` once, right after `createServer`.** In a plugin it throws, because `/health` is there already.
+- **`/health`** answers 503 within 2 seconds when the database does not answer, with the same fields and another `status`. The log has the reason once, and a line when the database is back.
+- **A query** may take 5 seconds, a limit that Postgres itself keeps, and so may a transaction that waits for something else. For a longer one, start its transaction with ``await tx.execute(sql`set local statement_timeout = '1min'`)``. A server that stops gives up after 8 seconds and cuts it off.
+- **There are 5 connections.** A query that finds none free for 2 seconds fails.
+- **When the server stops,** the connections close after the last request, and after the `onClose` hooks of the project's plugins.
+- **`migrate`** runs every migration in the folder that the database does not have yet. It throws when one fails, or when the folder has none. When a table stays in use, it ends the process with exit code 75, so nothing after it runs.
+
+## Work that starts by itself
+
+A new version is first tested in a container beside the old one, on the same data. `app.deployment.isCheck` is true there and nowhere else, so work such as sending notifications can wait until the version is live:
+
+```ts
+if (!app.deployment.isCheck) sendWaitingNotifications();
+```
+
+`app.deployment` is there once the app has loaded, so read it in a plugin.
+
 ## In the page
 
 ```ts
@@ -71,4 +120,4 @@ After a deploy, a tab that was already open asks for files that are gone, and th
 pnpm verify  # builds, then checks the types and runs the tests
 ```
 
-The tests use the built package, as a project does. Every run builds it once at the start, so start a watch again after a change in `src`. One of them holds `/health` to the fields that were promised: a new one is free, and none may be renamed or removed.
+The tests need Docker, for a Postgres with the settings of the server. They use the built package, as a project does. Every run builds it once at the start, so start a watch again after a change in `src`. One of them holds `/health` to the fields that were promised: a new one is free, and none may be renamed or removed.

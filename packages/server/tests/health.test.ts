@@ -43,6 +43,18 @@ test('a route can say what runs', async () => {
   expect((await app.inject('/api/name')).json()).toEqual({ name: 'test' });
 });
 
+test.each([
+  { given: 'true', isCheck: true },
+  { given: '', isCheck: false },
+  { given: undefined, isCheck: false },
+])('with DEPLOY_CHECK as $given, isCheck is $isCheck', async ({ given, isCheck }) => {
+  vi.stubEnv('DEPLOY_CHECK', given);
+  const app = build();
+  await app.ready();
+
+  expect(app.deployment.isCheck).toBe(isCheck);
+});
+
 test.each(['0', '-1', '1.5', '012', 'twelve'])(
   'a deploy number of %s stops the start',
   async (raw) => {

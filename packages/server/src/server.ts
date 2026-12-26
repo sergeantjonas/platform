@@ -1,5 +1,6 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
+import { makePlaceForCheck } from './database-check.ts';
 import { hideServerErrors } from './errors.ts';
 import platform from './plugin.ts';
 import { type Server, type ToJsonSchema, useSchemas } from './schemas.ts';
@@ -43,6 +44,7 @@ export function createServer(options: ServerOptions): Server {
   // that was set when its own plugin loaded.
   hideServerErrors(app);
   refuseRoutesOutsidePlugins(app);
+  makePlaceForCheck(app);
   const converter = useSchemas(app, toJsonSchema);
   beforeRoutes?.(app, converter);
   app.register(platform, platformOptions);
