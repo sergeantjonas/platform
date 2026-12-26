@@ -34,16 +34,24 @@ async function talkWith(gitHasEmail: boolean, given: Partial<Answers>, ...lines:
 }
 
 test('it asks for everything, and proposes the usual address', async () => {
-  const { result, said } = await talk({}, answers.name, '', answers.description, 'me');
+  const { result, said } = await talk({}, answers.name, '', answers.description, 'me', '');
   expect(result).toEqual({ ...answers, address: 'reading-list.vyoh.gg' });
   expect(said).toContain('online? (reading-list.vyoh.gg)');
+  expect(said).toContain('Does it need a database? (no)');
+});
+
+test('it takes a yes for a database, and nothing that is neither yes nor no', async () => {
+  const { database: _, ...rest } = answers;
+  const { result, said } = await talk(rest, 'postgres', 'Yes');
+  expect(result).toEqual({ ...answers, database: true });
+  expect(said).toContain('"postgres" is no answer to that. It has to be "yes" or "no".');
 });
 
 test('it does not ask for what is given', async () => {
-  const { name, audience, ...rest } = answers;
-  const { result, said } = await talk({ name, audience }, rest.address, rest.description);
+  const { address, description, ...given } = answers;
+  const { result, said } = await talk(given, address, description);
   expect(result).toEqual(answers);
-  expect(said).not.toMatch(/called|for,/);
+  expect(said).not.toMatch(/called|for,|database/);
 });
 
 test('it asks for a mail address when git has none, unless it is given', async () => {
@@ -56,7 +64,17 @@ test('it asks for a mail address when git has none, unless it is given', async (
 });
 
 test('it says what is wrong with an answer, and asks again', async () => {
-  const lines = ['My list', answers.name, 'http://x', '', '', answers.description, 'all', 'users'];
+  const lines = [
+    'My list',
+    answers.name,
+    'http://x',
+    '',
+    '',
+    answers.description,
+    'all',
+    'users',
+    'n',
+  ];
   const { result, said } = await talk({}, ...lines);
   expect(result).toMatchObject({ address: 'reading-list.vyoh.gg', audience: 'users' });
   expect(said).toContain('"name" is "My list". It has to be made of a-z');
@@ -78,7 +96,7 @@ test('a name whose folder is there already is refused before the other questions
 
 test('a text that is pasted in one go loses no line', async () => {
   const pasted = `${answers.name}\n${answers.address}\nTwo\nlines.`;
-  const { result, said } = await talk({}, pasted, 'me');
+  const { result, said } = await talk({}, pasted, 'me', 'no');
   expect(result).toEqual({ ...answers, description: 'Two' });
   expect(said).toContain('"audience" is "lines."');
 });

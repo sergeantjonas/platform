@@ -14,6 +14,23 @@ const TEMPLATE = join(dirname(MANIFEST), 'template');
 export const LEFT_BEHIND =
   /^(node_modules|dist|test-results|playwright-report|contract\.json)(\/|$)/;
 
+// The template is a project with a database. One without does not get these files,
+const DATABASE_FILES = [
+  'drizzle.config.ts',
+  'src/contract/notes.ts',
+  'src/server/db/',
+  'src/server/migrate.ts',
+  'src/server/notes.ts',
+  'tests/notes.',
+];
+// and not the lines that end in this, or what is in such a block in Markdown.
+const LINE = /^(.*) \/\/ database\n/gm;
+const BLOCK = /^<!-- database -->\n([\s\S]*?)^<!-- \/database -->\n/gm;
+
+/** Whether only a project with a database gets this file of the template. */
+export const isForDatabase = (path: string) =>
+  DATABASE_FILES.some((start) => path.startsWith(start));
+
 /** Both packages in the version of this one, because the three are released together. */
 export function publishedPackages(): Packages {
   const { version } = JSON.parse(readFileSync(MANIFEST, 'utf8'));
@@ -26,6 +43,7 @@ export function writeTemplate(folder: string, answers: Answers, packages: Packag
     const from = join(entry.parentPath, entry.name);
     const path = relative(TEMPLATE, from);
     if (!entry.isFile() || LEFT_BEHIND.test(path)) continue;
+    if (isForDatabase(path) && !answers.database) continue;
     // A leading underscore hides a file from the tools here: npm leaves a
     // .gitignore out of a package, and Biome and pnpm would take their files as
     // settings of this repo.
@@ -43,13 +61,19 @@ function manifest(text: string, answers: Answers, packages: Packages): string {
   file.description = answers.description;
   file.dependencies['@vyoh/server'] = packages['@vyoh/server'];
   file.devDependencies['@vyoh/platform'] = packages['@vyoh/platform'];
+  if (!answers.database) {
+    for (const library of ['drizzle-orm', 'pg']) delete file.dependencies[library];
+    for (const library of ['drizzle-kit', '@types/pg']) delete file.devDependencies[library];
+    delete file.scripts['db:generate'];
+    file.scripts['dev:server'] = file.scripts['dev:server'].replace('platform database run ', '');
+  }
   return `${JSON.stringify(file, null, 2)}\n`;
 }
 
 function fill(path: string, text: string, answers: Answers): string {
   const description = plain(extname(path), answers.description);
   return (
-    text
+    forDatabase(text, answers.database)
       // Before the name, which it starts with.
       .replaceAll('project-name.vyoh.gg', answers.address)
       .replaceAll('project-name', answers.name)
@@ -57,6 +81,10 @@ function fill(path: string, text: string, answers: Answers): string {
       // As a function, because a `$` in a plain text would have a meaning.
       .replaceAll('One sentence about the project.', () => description)
   );
+}
+
+function forDatabase(text: string, database: boolean): string {
+  return text.replace(LINE, database ? '$1\n' : '').replace(BLOCK, database ? '$1' : '');
 }
 
 const CHARACTERS: Record<string, Record<string, string>> = {

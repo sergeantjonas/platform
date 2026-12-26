@@ -14,6 +14,9 @@ pnpm dev                # the page on http://localhost:5173, the API behind it
 pnpm verify             # the checks a change has to pass
 pnpm format             # fixes formatting and what the linter can fix
 pnpm platform contract  # writes contract.json, after a change to a route that others use
+<!-- database -->
+pnpm db:generate        # writes a migration, after a change to a table
+<!-- /database -->
 ```
 
 `pnpm verify` stops at the first check that fails. A name runs one check alone,
@@ -28,6 +31,33 @@ such as `pnpm verify api`. The checks are:
    size in Chromium
 
 The last one fetches both browsers the first time, about 170 MB.
+<!-- database -->
+
+Between `contract` and `api` comes `migrations`: the migrations make the tables
+that the code names, and the version from before can work after each of them.
+
+## The database
+
+It is Postgres, in Docker on this machine. `pnpm dev` starts it and runs the
+migrations that wait. Its data stays until `pnpm platform database reset`. The
+tests have databases of their own.
+
+To change a table, change `src/server/db/schema.ts`, run `pnpm db:generate`, and
+commit the folder that this writes. `pnpm dev` runs it the next time it starts.
+While a migration runs on the server, the version from before still answers. So
+removing, renaming or requiring a column takes two merges. The README of
+`@vyoh/platform` says how, under "Migrations".
+
+The table `notes` and its route are an example. Replace them before the project
+goes online, because removing that table takes two merges after that:
+
+1. Put your own tables in `src/server/db/schema.ts`, and change the code and the
+   tests that use `notes`.
+2. Remove the folder in `src/server/db/migrations`, and run `pnpm db:generate`.
+3. Run `pnpm platform database reset`, if `pnpm dev` has run.
+4. Make it part of the first commit, with `git commit --amend`. Then run
+   `pnpm verify`, which compares the migrations with those of that commit.
+<!-- /database -->
 
 ## The pipeline
 

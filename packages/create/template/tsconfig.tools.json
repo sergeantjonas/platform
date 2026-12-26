@@ -1,4 +1,9 @@
 {
   "extends": "@vyoh/platform/tsconfig/tools",
-  "include": ["tests/**/*.spec.ts", "vite.config.ts", "playwright.config.ts"]
+  "include": [
+    "tests/**/*.spec.ts",
+    "drizzle.config.ts", // database
+    "vite.config.ts",
+    "playwright.config.ts"
+  ]
 }

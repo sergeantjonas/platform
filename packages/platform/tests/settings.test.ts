@@ -27,13 +27,15 @@ test('a project gets the settings of TypeScript by name', () => {
   }
 });
 
-test('a project gets the settings of Biome by name, and its contract is left alone', () => {
+test('a project gets the settings of Biome by name, and what a command wrote is left alone', () => {
   run('git', 'init', '--quiet');
   write('.gitignore', 'node_modules\n');
   // With a list of its own, which is added to the shared one.
   const own = '{ "includes": ["!generated"] }';
   write('biome.json', `{\n  "extends": ["@vyoh/platform/biome"],\n  "files": ${own}\n}\n`);
   write('contract.json', '{"written":"by a command"}');
+  mkdirSync(join(project, 'src/server/db/migrations/1_start'), { recursive: true });
+  write('src/server/db/migrations/1_start/snapshot.json', '{"written":"by drizzle-kit"}');
   write('index.ts', "export const quotes = 'single';\n");
   expect(run('biome', 'ci')).toMatchObject({ status: 0 });
 

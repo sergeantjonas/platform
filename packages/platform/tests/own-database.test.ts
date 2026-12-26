@@ -31,14 +31,14 @@ test('two projects run side by side, and their data is there after a restart', a
   const [one, other] = [newProject('one'), newProject('other')];
   const [here, there] = await Promise.all([startServer(one), startServer(other)]);
 
-  await here.add('from the first run');
+  here.add('from the first run');
   expect(await here.notes()).toEqual(['from the first run']);
   expect(await there.notes()).toEqual([]);
 
   await here.stop();
   const again = await startServer(one);
-  await again.add('from the second run');
-  expect(await again.notes()).toEqual(['from the first run', 'from the second run']);
+  again.add('from the second run');
+  expect(await again.notes()).toEqual(['from the second run', 'from the first run']);
 
   await again.stop();
   expect(one.run('platform', 'database', 'reset').output).toContain('is gone');
@@ -128,7 +128,7 @@ test('has the columns', async () => {
   await client.end();
   expect(fields.map((field) => field.name)).toEqual(${names});
 });`;
-  project.write('tests/columns.test.ts', columns('["id", "body"]'));
+  project.write('tests/columns.test.ts', columns('["id", "body", "created_at"]'));
   const watch = project.start('vitest', ['--watch', 'columns']);
   cleanups.push(() => watch.signal('SIGINT'));
   const passed = (times: number) => () =>
@@ -139,17 +139,20 @@ test('has the columns', async () => {
     'src/server/db/migrations/20261202090000_title/migration.sql',
     'alter table notes add title text;',
   );
-  project.write('tests/columns.test.ts', columns('["id", "body", "title"]'));
+  project.write('tests/columns.test.ts', columns('["id", "body", "created_at", "title"]'));
   await vi.waitFor(passed(2), { timeout: 30_000 });
 
   // A mistake ends no watch: the files say it, and the next change can be good.
   const next = 'src/server/db/migrations/20261203090000_more/migration.sql';
   project.write(next, 'alter tabel notes add more text;');
-  project.write('tests/columns.test.ts', columns('["id", "body", "title", "more"]'));
+  project.write('tests/columns.test.ts', columns('["id", "body", "created_at", "title", "more"]'));
   const says = () => expect(watch.output()).toContain('syntax error at or near "tabel"');
   await vi.waitFor(says, { timeout: 30_000 });
   project.write(next, 'alter table notes add more text;');
-  project.write('tests/columns.test.ts', `${columns('["id", "body", "title", "more"]')}\n`);
+  project.write(
+    'tests/columns.test.ts',
+    `${columns('["id", "body", "created_at", "title", "more"]')}\n`,
+  );
   await vi.waitFor(passed(3), { timeout: 30_000 });
 });
 
@@ -183,6 +186,14 @@ test('takes long', async () => {
 }, 90_000);
 `;
 
+const ADD = `
+import { Client } from 'pg';
+const client = new Client({ connectionString: process.env.DATABASE_URL });
+await client.connect();
+await client.query('insert into notes (body) values ($1)', [process.argv[1]]);
+await client.end();
+`;
+
 function testDatabases({ name }: Project): string[] {
   const filter = ['--filter', `name=${name}_test`];
   const names = execFileSync('docker', ['ps', '--all', ...filter, '--format', '{{.Names}}']);
@@ -202,14 +213,16 @@ async function startServer(project: Project) {
   });
   return {
     stop,
-    notes: async () =>
-      ((await (await fetch(`${url}/api/notes`)).json()) as { notes: string[] }).notes,
-    add: (body: string) =>
-      fetch(`${url}/api/notes`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ body }),
-      }),
+    notes: async () => {
+      const answer = await (await fetch(`${url}/api/notes`)).json();
+      return (answer as { notes: { body: string }[] }).notes.map(({ body }) => body);
+    },
+    /** With another command, because the project's route only reads. */
+    add: (body: string) => {
+      const args = ['--input-type=module', '--eval', ADD, body];
+      const { status, output } = project.run('platform', 'database', 'run', 'node', ...args);
+      expect(status, output).toBe(0);
+    },
   };
 }
 

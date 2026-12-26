@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline';
-import { type Answers, mistakesInAnswer, usualAddress } from './answers.ts';
+import { type Answers, isYes, mistakesInAnswer, usualAddress } from './answers.ts';
 
 /** Whoever was asked ended it, with Ctrl-C or Ctrl-D. */
 export class Stopped extends Error {}
@@ -25,7 +25,7 @@ export async function ask(
 
   const answerTo = async (question: keyof Answers, text: string, usual = ''): Promise<string> => {
     const known = given[question];
-    if (known !== undefined) return known;
+    if (typeof known === 'string') return known;
     for (;;) {
       terminal.setPrompt(usual ? `${text} (${usual}) ` : `${text} `);
       if (!ended) terminal.prompt();
@@ -43,7 +43,9 @@ export async function ask(
     const address = await answerTo('address', 'Where will it be online?', usualAddress(name));
     const description = await answerTo('description', 'What is it, in one sentence?');
     const audience = await answerTo('audience', 'Who is it for, "users" or "me"?');
-    const answers = { ...given, name, address, description, audience } as Answers;
+    const database =
+      given.database ?? isYes(await answerTo('database', 'Does it need a database?', 'no'));
+    const answers = { ...given, name, address, description, audience, database } as Answers;
     if (needed.includes('email')) {
       const why = 'git has no mail address for a new project.';
       answers.email = await answerTo('email', `${why} Which one goes in its commits?`);

@@ -2,5 +2,6 @@
   "$schema": "./node_modules/@vyoh/platform/project.schema.json",
   "name": "project-name", // a-z, 0-9 and dashes; folder, image and container
   "address": "project-name.vyoh.gg",
+  "database": "postgres-18", // database
   "audience": "users" // "users", or "me" for a personal tool
 }

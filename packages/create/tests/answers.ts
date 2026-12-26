@@ -5,4 +5,5 @@ export const answers: Answers = {
   address: 'books.vyoh.gg',
   description: 'Keeps "notes" & <lists> for {me}, and costs $& nothing.',
   audience: 'me',
+  database: false,
 };

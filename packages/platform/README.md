@@ -53,7 +53,7 @@ The tools are the project's own, so it lists them in its `devDependencies`. The 
 
 ## A database for the work
 
-A project with a database gets one on this machine too, in Docker, with the Postgres and the settings of the server.
+A project with a database gets one on this machine too, in Docker, with the Postgres and the settings of the server. `pnpm create @vyoh --database` makes a project with everything in this section and the next.
 
 ```jsonc
 // package.json, under "scripts"
@@ -76,7 +76,7 @@ With this, every test file has a database of its own, with all migrations and wi
 
 While a migration runs, the version from before still answers visitors, and it comes back when the new one is refused. So `verify` runs the migrations on a database of its own, and refuses a change when:
 
-- `src/server/db/schema.ts` describes something that no migration makes. Run `pnpm db:generate`.
+- `src/server/db/schema.ts` describes something that no migration makes. Run `pnpm db:generate`, which is `drizzle-kit generate`.
 - the version from before cannot work after one of the new migrations: something it names is gone or has another type, or it can no longer add a row. A text may get more room. On GitHub that version is the commit before this one, and in a pull request also the one that is live. On a laptop it is the commit where the work left `main`.
 - a migration that is on `main` was changed or removed. It may have run on the server already, so a new one has to change it.
 
@@ -163,7 +163,7 @@ A route that will go gets `deprecated: true` in its `schema`.
 { "extends": ["@vyoh/platform/biome"] }
 ```
 
-A project names its own files under `include`. A list of its own in `biome.json`, under `files.includes`, is added to the shared one. So it names only what else to skip, such as `"!generated"`, and does not start with `"**"`. This repo is checked with the same settings.
+A project names its own files under `include`. A list of its own in `biome.json`, under `files.includes`, is added to the shared one. So it names only what else to skip, such as `"!generated"`, and does not start with `"**"`. The shared one skips `contract.json` and the folder `db/migrations`, which commands write. This repo is checked with the same settings.
 
 ## Working on it
 

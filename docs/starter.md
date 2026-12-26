@@ -47,12 +47,14 @@ src/web/                             router, example page, one button, styles
 tests/api.test.ts, page.spec.ts, image.spec.ts
 ```
 
+A project with a database has more files, which are in [`database.md`](database.md) under "What a project does".
+
 The reload of an old tab after a deploy is in `@vyoh/server/page`, because it is the browser's half of how the server answers a missing file, so a fix has to reach every project. The query client in `src/web/query-client.ts` is a project's own: it is a few lines that a project may want to change.
 
 - It is one package. Browser libraries are in `devDependencies`, because Vite bundles them and the image installs only `dependencies`.
 - Fastify serves the API and the built page, so a project is one image on one address. The API lives under `/api` in every project. That is a fixed rule and not a setting, like `/health` and the port.
 - Node 26 runs the Fastify code's TypeScript directly. Only the page has a build step. So server code names imported files with `.ts` and uses no enums or parameter properties.
-- In the template the files are as they are in a project, and are checked by this repo's own Biome. Three have an underscore in front of their name. npm would leave a `.gitignore` out of the package, and Biome and pnpm would take `biome.json` and `pnpm-workspace.yaml` as settings of this repo.
+- In the template the files are as they are in a project, and are checked by this repo's own Biome. Three have an underscore in front of their name. npm would leave a `.gitignore` out of the package, and Biome and pnpm would take `biome.json` and `pnpm-workspace.yaml` as settings of this repo. The template is a project with a database, and `create` leaves the marked parts out for one without.
 - `package.json` pins the exact Node version in `devEngines.runtime`. pnpm downloads it into its own store and runs every script with it, so the Node on the machine is not used. The image takes the same version from that line.
 - `GET /api/hello` returns the name, the commit and the start time. The page shows them, so a deploy is visible in the browser.
 - pnpm blocks install scripts and waits a day before it installs a new version. Packages under `@vyoh` skip the wait. A fresh clone installs by itself the first time a script runs, so `pnpm verify` is the only command it needs.
@@ -66,7 +68,7 @@ The tests it starts with:
 
 ## The commands
 
-**`pnpm create @vyoh`** asks for a name, an address (`<name>.vyoh.gg` by default), one sentence about the project, and who it is for. Each answer can also be a flag, and is then not asked. A wrong name or address is refused with the message that `platform verify` gives, from the same rules. When git has no mail address for a new project, it asks for that too and keeps it in the project's own git settings. That happens on a machine that picks the address by the remote, because a new project has none. It writes the files, installs, runs the checks and makes the first commit. Nothing leaves the laptop. With `--packages` it takes the two other packages from a checkout of this repo instead of from npm, as files in the project. A project that is not launched is an experiment: it has no pipeline, so no check blocks it.
+**`pnpm create @vyoh`** asks for a name, an address (`<name>.vyoh.gg` by default), one sentence about the project, who it is for, and whether it needs a database (no by default). Each answer can also be a flag, and is then not asked. With a yes, the project also has an example table and its first migration (see [`database.md`](database.md)). A wrong name or address is refused with the message that `platform verify` gives, from the same rules. When git has no mail address for a new project, it asks for that too and keeps it in the project's own git settings. That happens on a machine that picks the address by the remote, because a new project has none. It writes the files, installs, runs the checks and makes the first commit. Nothing leaves the laptop. With `--packages` it takes the two other packages from a checkout of this repo instead of from npm, as files in the project. A project that is not launched is an experiment: it has no pipeline, so no check blocks it.
 
 **`pnpm platform launch`** puts the project online, using the laptop's `gh` sign-in and its ssh access to the server. It is run twice, because someone has to merge the change to the server's list in between. Each run looks at what is there and does the rest, so it can be stopped at any point.
 

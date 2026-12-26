@@ -1,6 +1,6 @@
 # Databases
 
-**Status:** Plan, agreed on 2026-12-26. Steps 1 to 5 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups. `@vyoh/server/database` opens a database, migrates it, and lets `/health` say when it is away. `@vyoh/platform` gives a project its database for development and tests, checks its migrations and its image, and restores or tests a backup. None of the packages' part is in a version on npm yet. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
+**Status:** Plan, agreed on 2026-12-26. Steps 1 to 5 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups. `@vyoh/server/database` opens a database, migrates it, and lets `/health` say when it is away. `@vyoh/platform` gives a project its database for development and tests, checks its migrations and its image, and restores or tests a backup. Of step 6, `pnpm create @vyoh` asks whether a project needs a database, and `launch` refuses a name that still has one. None of the packages' part is in a version on npm yet. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
 
 A project that has to remember something gets its own Postgres with one line in its project file. The server makes the database at the first deploy, changes it safely at later ones, and backs it up every night. A project without that line notices nothing of all this.
 
@@ -26,7 +26,14 @@ drizzle.config.ts
 src/server/db/schema.ts        the tables, with one as an example
 src/server/db/migrations/      written by `pnpm db:generate`, and committed
 src/server/migrate.ts          runs the migrations; the deployer starts this file
+src/server/notes.ts            an example route that reads the table
+src/contract/notes.ts          the schema of its answer
+tests/notes.test.ts, notes.spec.ts
 ```
+
+The example route only reads. A project can go online as it was made, and a route that writes would then be open to anyone. The example can go without a trace until the project is launched, as its README says. After that, removing its table takes two merges, like that of any other.
+
+The template has no relations between tables, and `openDatabase` takes none: a join works without them. A project that wants them needs a change in `@vyoh/server` first.
 
 Everything the server needs is under `src/server`, so it reaches the image without a change to the Dockerfile. `src/server/migrate.ts` has a fixed place, like `/health` and the port. A project that uses another tool than Drizzle puts its own code in that file. It ends with 0 when all is done, with 75 only when a table was in use and nothing has changed, and with anything else when it failed.
 

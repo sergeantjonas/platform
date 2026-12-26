@@ -6,28 +6,13 @@ import { newDatabaseProject } from './database-project.ts';
 const NAME = `platform-test-${process.pid}`;
 const MINUTES = 60_000;
 
+// `try.ts` of @vyoh/create runs every check of a project with a database. These
+// are the ways in which its image fails.
 let project: ReturnType<typeof newDatabaseProject>;
 beforeAll(() => {
   project = newDatabaseProject(NAME);
   return project.removeAll;
 }, 5 * MINUTES);
-
-test('a project with a database passes every check in a fresh clone', {
-  timeout: 10 * MINUTES,
-}, () => {
-  const clone = project.clone();
-
-  const { status, output } = clone.pnpm('verify');
-
-  expect(status, output).toBe(0);
-  expect(output).toContain('The migration makes the tables that src/server/db/schema.ts describes');
-  expect(output).toContain('Running src/server/migrate.ts from the image on an empty database');
-  expect(output).toContain('a note is kept');
-  const format = `{{index .Config.Labels "${DATABASE_LABEL}"}}`;
-  const image = `${NAME}:${clone.head()}`;
-  expect(docker('image', 'inspect', '--format', format, image)).toBe(DATABASE);
-  expect(leftBehind()).toEqual([]);
-});
 
 test('an image without migrations fails before it starts', { timeout: 5 * MINUTES }, () => {
   project.remove('src/server/db/migrations');
@@ -38,6 +23,9 @@ test('an image without migrations fails before it starts', { timeout: 5 * MINUTE
   expect(status, output).toBe(1);
   expect(output).toContain("scandir '/app/src/server/db/migrations'");
   expect(output).toContain('src/server/migrate.ts ended with exit code 1');
+  const label = `{{index .Config.Labels "${DATABASE_LABEL}"}}`;
+  const image = `${NAME}:${project.head()}`;
+  expect(docker('image', 'inspect', '--format', label, image)).toBe(DATABASE);
   expect(leftBehind()).toEqual([]);
 });
 
