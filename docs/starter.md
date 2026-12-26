@@ -75,7 +75,7 @@ Before it makes anything, it refuses what cannot work:
 - The `gh` sign-in misses a right. It names the right, with the command that adds it. It always needs `repo`. It needs `workflow` only when git signs in to GitHub through `gh`, over https: with an ssh key GitHub does not ask for it.
 - The repo is private, has other commits, belongs to someone else, or has another default branch than `main`. Or the remote called `origin` is not on GitHub.
 - The name, the address or the repo is on the server's list for another project, or in an open pull request for that list.
-- The name is in use by a Compose project on the server, or the deployer still has the folder of an earlier project with that name. It would refuse the first deploy numbers of the new one. The list shows neither, so `launch` asks the server over ssh, and also which ports are in use there.
+- The name is in use by a Compose project on the server, or the deployer still has the folder of an earlier project with that name. It would refuse the first deploy numbers of the new one. Or the name still has a database there (see [`database.md`](database.md), "When a project goes away"). The list shows none of these, so `launch` asks the server over ssh, and also which ports are in use there.
 - Another site answers at the address. A free one gives nginx's own 404 page.
 
 The first run:

@@ -10,6 +10,9 @@ import { askServer, deployerLog, type InUse, inDeployer } from './lib/server.ts'
 import { type Entry, freePort, LIST, readList, withEntry } from './lib/server-list.ts';
 import { type Answer, visit } from './lib/visit.ts';
 
+// More than one command, and the first makes a last dump.
+const REMOVE_DATABASE =
+  'How is in the README of the deployer, under "To remove a database":\n  https://github.com/sergeantjonas/platform/blob/main/deployer/README.md#databases';
 // GitHub Actions, so nothing else can report a green `verify`.
 const ACTIONS = 15368;
 const NEVER_GONE = [{ type: 'deletion' }, { type: 'non_fast_forward' }];
@@ -236,6 +239,12 @@ async function findPlace(
   if (inUse.names.includes(name)) {
     throw new CheckFailed(
       `something else on the server is called "${name}" already. Choose another name, in ${PROJECT_FILE} and package.json.`,
+    );
+  }
+  // Before the folder, because removing that leaves the database.
+  if (inUse.databases.includes(name)) {
+    throw new CheckFailed(
+      `the server still has the database of an earlier project called "${name}". Choose another name, in ${PROJECT_FILE} and package.json, or remove that database first. ${REMOVE_DATABASE}`,
     );
   }
   if (inUse.folders.includes(name)) {

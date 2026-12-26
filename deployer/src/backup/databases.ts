@@ -1,4 +1,4 @@
-import { VOLUME_LABEL } from '../database.ts';
+import { VOLUME_LABEL } from '../../../packages/platform/src/lib/database.ts';
 import { docker } from '../docker.ts';
 
 export type Database = {

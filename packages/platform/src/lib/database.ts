@@ -6,6 +6,8 @@
 
 /** In an image, what it asks for. Without it, or empty, a project has no database. */
 export const DATABASE_LABEL = 'gg.vyoh.database';
+/** On a volume, the project whose data it holds. A backup finds databases by it. */
+export const VOLUME_LABEL = 'gg.vyoh.database-of';
 /** The only database there is. A newer Postgres cannot read the data of an older one. */
 export const DATABASE = 'postgres-18';
 export const MAJOR = '18';

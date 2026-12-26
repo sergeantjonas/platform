@@ -11,14 +11,13 @@ import {
   makerArguments,
   SERVICE,
   setUp,
+  VOLUME_LABEL,
 } from '../../packages/platform/src/lib/database.ts';
 import { composeUp, databaseNameOf } from './compose.ts';
 import type { Project } from './deploy.ts';
 import { type Container, containersOf, DockerRefused, docker } from './docker.ts';
 import { PRIVATE, replaceFile } from './files.ts';
 
-/** On a volume, the project whose data it holds. A backup finds databases by it. */
-export const VOLUME_LABEL = 'gg.vyoh.database-of';
 const PASSWORD = 'database-password';
 const READY_MS = 30_000;
 // A site is down while this is asked, and a busy database still answers.
