@@ -55,6 +55,21 @@ const stopDatabase = ({ name }: Project) =>
   docker(['compose', '--project-name', `${name}_database`, 'stop']);
 
 describe.concurrent('the data of a project', () => {
+  // First, because it takes the longest and the others fit beside it.
+  test('is not waited for longer than three minutes', async (context) => {
+    const { expect } = context;
+    const fault = 'never ends its migration, with a database';
+    const { project, next } = await withData('endless', 2156, context, fault);
+    const { outcome } = await deployAndListen(project, next);
+    expect(outcome).toEqual({
+      result: 'failed',
+      reason: 'its migration was not done within 3 minutes',
+      running: 1,
+    });
+    expect(await stateOf(`${project.name}_migrate`)).toBe('');
+    expect(await ask(project.port)).toBe(1);
+  });
+
   test('is dumped and changed before the check, and stays changed when the version is refused', async (context) => {
     const { expect } = context;
     const fault = 'turns unhealthy, with a database';
@@ -181,20 +196,6 @@ describe.concurrent('the data of a project', () => {
       expect(said).not.toContain('dumping the database before 2');
     }
     expect((await stat(join(dumps, 'before-2.dump'))).mtimeMs).toBe(mtimeMs);
-  });
-
-  test('is not waited for longer than three minutes', async (context) => {
-    const { expect } = context;
-    const fault = 'never ends its migration, with a database';
-    const { project, next } = await withData('endless', 2156, context, fault);
-    const { outcome } = await deployAndListen(project, next);
-    expect(outcome).toEqual({
-      result: 'failed',
-      reason: 'its migration was not done within 3 minutes',
-      running: 1,
-    });
-    expect(await stateOf(`${project.name}_migrate`)).toBe('');
-    expect(await ask(project.port)).toBe(1);
   });
 
   test('says why a migration failed, and the version gets no further', async (context) => {
