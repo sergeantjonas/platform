@@ -9,6 +9,7 @@ pnpm create @vyoh --name hello …  does not ask what is given
   --address      where it will be online; <name>.vyoh.gg when left out
   --description  one sentence about the project
   --audience     "users", or "me" for a personal tool
+  --database     gives it a Postgres database; without this it has none
   --email        the mail address for its commits, needed when git has none
   --packages     a checkout of the platform repo, to copy its packages into the
                  project instead of installing them from npm`;
@@ -17,15 +18,16 @@ type Flags = { given: Partial<Answers>; packages: string | undefined; help: bool
 
 /** Reads what is given on the command line, and fails with everything that is wrong in it. */
 export function readFlags(args: string[]): Flags {
-  const { packages, help = false, ...typed } = parse(args);
+  const { packages, help = false, database, ...typed } = parse(args);
   if (help) return { given: {}, packages, help };
-  const given = Object.fromEntries(
+  const texts = Object.fromEntries(
     Object.entries(typed).map(([question, value]) => [question, value.trim()]),
   );
-  const mistakes = Object.entries(given).flatMap(([question, value]) =>
+  const mistakes = Object.entries(texts).flatMap(([question, value]) =>
     mistakesInAnswer(question as keyof Answers, value),
   );
   if (mistakes.length > 0) throw new WrongUse(mistakes.join('\n'));
+  const given = database === undefined ? texts : { ...texts, database };
   return { given, packages, help };
 }
 
@@ -36,6 +38,7 @@ function parse(args: string[]) {
     address: text,
     description: text,
     audience: text,
+    database: { type: 'boolean' },
     email: text,
     packages: text,
     help: { type: 'boolean', short: 'h' },
@@ -48,7 +51,7 @@ function parse(args: string[]) {
   }
 }
 
-/** What a project cannot do without. An address is not on it, because it has a usual one. */
+/** What a project cannot do without. An address has a usual one, and a database is left out. */
 export function neededAnswers(gitHasEmail: boolean): (keyof Answers)[] {
   return ['name', 'description', 'audience', ...(gitHasEmail ? [] : ['email' as const])];
 }
@@ -66,5 +69,5 @@ export function withoutAsking(given: Partial<Answers>, needed: (keyof Answers)[]
   if (missing.length > 0) {
     throw new WrongUse(`${missing.join('\n')}\nGive each as a flag. --help lists them.`);
   }
-  return { address: usualAddress(given.name ?? ''), ...given } as Answers;
+  return { address: usualAddress(given.name ?? ''), database: false, ...given } as Answers;
 }

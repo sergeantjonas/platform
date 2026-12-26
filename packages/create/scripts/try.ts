@@ -1,16 +1,17 @@
-// Makes a project the way a person does: with this package as npm would send it,
-// and with the two others from this commit. That runs every check of the project,
-// so a fault in one of the three packages, or in how they fit, shows here.
+// Makes a project of each kind the way a person does: with this package as npm
+// would send it, and with the two others from this commit. That runs every check
+// of the project, so a fault in one of the three packages, or in how they fit,
+// shows here.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, sep } from 'node:path';
-import { LEFT_BEHIND } from '../src/template.ts';
+import { isForDatabase, LEFT_BEHIND } from '../src/template.ts';
 
 // Two runs at the same time must not share an image.
-const NAME = `create-try-${process.pid}`;
+const NAMES = { without: `create-try-${process.pid}`, with: `create-try-${process.pid}-database` };
 const REPO = join(import.meta.dirname, '../../..');
 const TEMPLATE = join(import.meta.dirname, '../template');
 const folder = mkdtempSync(join(tmpdir(), 'create-'));
@@ -50,41 +51,57 @@ try {
     const libraries = ['exec', 'playwright', 'install-deps', 'webkit', 'chromium'];
     run('pnpm', libraries, TEMPLATE);
   }
-  // With every character that has a meaning in one of the files, and too long for
-  // one line of code.
-  const description =
-    'Keeps "notes" & <lists> for {me}, costs $& nothing, and says so in a sentence that has to be broken in two.';
-  const answers = [
-    '--name',
-    NAME,
-    '--description',
-    description,
-    '--audience',
-    'me',
-    '--email',
-    EMAIL,
-  ];
-  run('pnpm', ['dlx', `file:${join(folder, packed)}`, ...answers, '--packages', REPO], folder);
-
-  // npm can leave a file out, and the checks of a project do not need them all.
-  const template = git(TEMPLATE, 'ls-files', '--cached', '--others', '--exclude-standard');
-  const wanted = template
-    .split('\n')
-    .filter((file) => !LEFT_BEHIND.test(file))
-    .map((file) => file.replace(/(^|\/)_([^/]*)$/, '$1$2'));
-  wanted.push('contract.json', 'pnpm-lock.yaml', 'vyoh-platform-….tgz', 'vyoh-server-….tgz');
-  const project = join(folder, NAME);
-  const committed = git(project, 'ls-files').replace(/-[0-9a-f]{10}\.tgz$/gm, '-….tgz');
-  assert.deepEqual(committed.split('\n').sort(), wanted.sort());
-  assert.equal(git(project, 'status', '--porcelain'), '', 'Something is not in the first commit.');
-  assert.equal(git(project, 'rev-list', '--count', 'main'), '1', 'There is not one commit.');
-  assert.equal(git(project, 'remote'), '', 'The project has a remote.');
-  assert.equal(git(project, 'log', '--format=%ae %ce'), `${EMAIL} ${EMAIL}`);
+  const command = `file:${join(folder, packed)}`;
+  makeProject(command, NAMES.without, false);
+  makeProject(command, NAMES.with, true);
 } catch (error) {
   console.error(`\n✗ No good project came out: ${(error as Error).message}`);
   process.exitCode = 1;
 } finally {
   rmSync(folder, { recursive: true, force: true });
   // Only there when the project did not get to its first commit.
-  spawnSync('docker', ['image', 'rm', '--force', `${NAME}:uncommitted`], { stdio: 'ignore' });
+  for (const name of Object.values(NAMES)) {
+    spawnSync('docker', ['image', 'rm', '--force', `${name}:uncommitted`], { stdio: 'ignore' });
+  }
+}
+
+/** Makes one with the command, and looks at what is in its first commit. */
+function makeProject(command: string, name: string, database: boolean): void {
+  // With every character that has a meaning in one of the files, and too long for
+  // one line of code.
+  const description =
+    'Keeps "notes" & <lists> for {me}, costs $& nothing, and says so in a sentence that has to be broken in two.';
+  const answers = [
+    '--name',
+    name,
+    '--description',
+    description,
+    '--audience',
+    'me',
+    '--email',
+    EMAIL,
+    ...(database ? ['--database'] : []),
+  ];
+  run('pnpm', ['dlx', command, ...answers, '--packages', REPO], folder);
+
+  // npm can leave a file out, and the checks of a project do not need them all.
+  const template = git(TEMPLATE, 'ls-files', '--cached', '--others', '--exclude-standard');
+  const wanted = template
+    .split('\n')
+    .filter((file) => !LEFT_BEHIND.test(file) && (database || !isForDatabase(file)))
+    .map((file) => file.replace(/(^|\/)_([^/]*)$/, '$1$2'));
+  wanted.push('contract.json', 'pnpm-lock.yaml', 'vyoh-platform-….tgz', 'vyoh-server-….tgz');
+  const project = join(folder, name);
+  const committed = git(project, 'ls-files').replace(/-[0-9a-f]{10}\.tgz$/gm, '-….tgz');
+  assert.deepEqual(committed.split('\n').sort(), wanted.sort());
+  assert.equal(git(project, 'status', '--porcelain'), '', 'Something is not in the first commit.');
+  assert.equal(git(project, 'rev-list', '--count', 'main'), '1', 'There is not one commit.');
+  assert.equal(git(project, 'remote'), '', 'The project has a remote.');
+  assert.equal(git(project, 'log', '--format=%ae %ce'), `${EMAIL} ${EMAIL}`);
+  for (const kind of ['container', 'volume', 'network']) {
+    const all = kind === 'container' ? ['--all'] : [];
+    const left = ['ls', ...all, '--quiet', '--filter', `name=${name}`];
+    const found = execFileSync('docker', [kind, ...left], { encoding: 'utf8' });
+    assert.equal(found, '', `The checks left a ${kind} behind in Docker.`);
+  }
 }

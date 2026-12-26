@@ -85,6 +85,7 @@ await migrate(join(import.meta.dirname, 'db/migrations'));
 - **Call `openDatabase` once, right after `createServer`.** In a plugin it throws, because `/health` is there already.
 - **`/health`** answers 503 within 2 seconds when the database does not answer, with the same fields and another `status`. The log has the reason once, and a line when the database is back.
 - **A query** may take 5 seconds, a limit that Postgres itself keeps, and so may a transaction that waits for something else. For a longer one, start its transaction with ``await tx.execute(sql`set local statement_timeout = '1min'`)``. A server that stops gives up after 8 seconds and cuts it off.
+- **Relations between tables are not known.** `openDatabase` takes only the tables, so `db.query` has no `with`. A join works: `db.select().from(notes).leftJoin(…)`.
 - **There are 5 connections.** A query that finds none free for 2 seconds fails.
 - **When the server stops,** the connections close after the last request, and after the `onClose` hooks of the project's plugins.
 - **`migrate`** runs every migration in the folder that the database does not have yet. It throws when one fails, or when the folder has none. When a table stays in use, it ends the process with exit code 75, so nothing after it runs.

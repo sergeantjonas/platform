@@ -2,26 +2,37 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterAll, expect, test } from 'vitest';
+import { DATABASE, MIGRATION_FILE } from '../../platform/src/lib/database.ts';
 import { parseProjectFile } from '../../platform/src/lib/project-file.ts';
 import { publishedPackages, writeTemplate } from '../src/template.ts';
 import { answers } from './answers.ts';
 
 const REPO = join(import.meta.dirname, '../../..');
-const project = mkdtempSync(join(tmpdir(), 'template-'));
-afterAll(() => rmSync(project, { recursive: true }));
+const { read, files } = write(false);
+const withDatabase = write(true);
 
-writeTemplate(project, answers, {
-  '@vyoh/platform': 'file:./vyoh-platform-1.tgz',
-  '@vyoh/server': 'file:./vyoh-server-2.tgz',
-});
-const read = (path: string) => readFileSync(join(project, path), 'utf8');
-const files = readdirSync(project, { recursive: true, withFileTypes: true })
-  .filter((entry) => entry.isFile())
-  .map((entry) => relative(project, join(entry.parentPath, entry.name)));
+function write(database: boolean) {
+  const project = mkdtempSync(join(tmpdir(), 'template-'));
+  afterAll(() => rmSync(project, { recursive: true }));
+  writeTemplate(
+    project,
+    { ...answers, database },
+    {
+      '@vyoh/platform': 'file:./vyoh-platform-1.tgz',
+      '@vyoh/server': 'file:./vyoh-server-2.tgz',
+    },
+  );
+  return {
+    read: (path: string) => readFileSync(join(project, path), 'utf8'),
+    files: readdirSync(project, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => relative(project, join(entry.parentPath, entry.name))),
+  };
+}
 
 test('the answers are where they belong', () => {
   const { $schema: _, ...file } = parseProjectFile(read('platform.jsonc'));
-  const { description, ...rest } = answers;
+  const { description, database: _database, ...rest } = answers;
   expect(file).toEqual(rest);
   expect(JSON.parse(read('package.json'))).toMatchObject({
     name: 'reading-list',
@@ -44,9 +55,47 @@ test('a sentence stays a sentence in every kind of file', () => {
 });
 
 test('nothing of the template is left', () => {
-  for (const file of files) {
-    expect(read(file), file).not.toMatch(/project-name|One sentence about|workspace:/);
+  for (const project of [{ read, files }, withDatabase]) {
+    for (const file of project.files) {
+      expect(project.read(file), file).not.toMatch(
+        /project-name|One sentence about|workspace:|\/\/ database$|<!--/m,
+      );
+    }
   }
+});
+
+test('a project without a database has nothing of one', () => {
+  for (const file of files) {
+    expect(`${file} ${read(file)}`).not.toMatch(/database|drizzle|migrations\/|\/notes|"pg"/i);
+  }
+});
+
+test('a project with a database has everything for it', () => {
+  const { read, files } = withDatabase;
+  expect(parseProjectFile(read('platform.jsonc')).database).toBe(DATABASE);
+  expect(files).toEqual(expect.arrayContaining(['drizzle.config.ts', MIGRATION_FILE]));
+  // Without its snapshot, the next `pnpm db:generate` would make every table again.
+  const migrations = files.filter((file) => file.startsWith('src/server/db/migrations/'));
+  expect(migrations.map((file) => file.split('/').at(-1)).sort()).toEqual([
+    'migration.sql',
+    'snapshot.json',
+  ]);
+  expect(JSON.parse(read('package.json')).scripts).toMatchObject({
+    'dev:server': 'platform database run node --watch src/server/main.ts',
+    'db:generate': 'drizzle-kit generate',
+  });
+  expect(read('README.md')).toContain('## The database');
+  expect(read('AGENTS.md')).toContain('takes two merges');
+});
+
+// The server's package was tested with these, and Drizzle is a release candidate.
+test('Drizzle and pg have the versions of @vyoh/server', () => {
+  const server = JSON.parse(readFileSync(join(REPO, 'packages/server/package.json'), 'utf8'));
+  const { dependencies, devDependencies } = JSON.parse(withDatabase.read('package.json'));
+  const { pg, 'drizzle-orm': drizzle, '@types/pg': types } = server.devDependencies;
+  expect(dependencies).toMatchObject({ pg, 'drizzle-orm': drizzle });
+  expect(devDependencies).toMatchObject({ '@types/pg': types, 'drizzle-kit': drizzle });
+  expect(server.peerDependencies['drizzle-orm']).toBe(drizzle);
 });
 
 test('files that cannot have their own name in the template get it back', () => {

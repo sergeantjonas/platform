@@ -3,8 +3,11 @@ import { parseProjectFile } from '../../platform/src/lib/project-file.ts';
 import { isEnough, neededAnswers, readFlags, withoutAsking } from '../src/flags.ts';
 import { answers } from './answers.ts';
 
-const flags = (given: Record<string, string>) =>
-  Object.entries(given).flatMap(([name, value]) => [`--${name}`, value]);
+const flags = (given: Record<string, string | boolean>) =>
+  Object.entries(given).flatMap(([name, value]) => {
+    if (typeof value === 'string') return [`--${name}`, value];
+    return value ? [`--${name}`] : [];
+  });
 
 test('every answer can be a flag, and then nothing is asked', () => {
   const { given, packages } = readFlags(flags({ ...answers, packages: '../platform' }));
@@ -18,6 +21,11 @@ test('an address that is left out follows from the name', () => {
   const { given } = readFlags(flags(rest));
   expect(isEnough(given, neededAnswers(true))).toBe(true);
   expect(withoutAsking(given, neededAnswers(true)).address).toBe('reading-list.vyoh.gg');
+});
+
+test('a project gets a database only when that is asked', () => {
+  const { given } = readFlags(flags({ ...answers, database: true }));
+  expect(withoutAsking(given, neededAnswers(true))).toEqual({ ...answers, database: true });
 });
 
 test('a wrong answer is refused in the words of `platform verify`', () => {

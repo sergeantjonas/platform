@@ -33,4 +33,25 @@ What is unusual here. The README has the commands and the layout.
   dependency that needs its script stops the install until it is listed there.
 - **A new pnpm version changes two things** in `packageManager`: the number and
   the hash behind it.
+<!-- database -->
+- **After a change in `src/server/db/schema.ts`, run `pnpm db:generate`** and
+  commit what it writes. A migration that is on `main` is never changed or
+  removed: a new one corrects it. Only the example can be replaced, until the
+  project is online. "The database" in the README says how.
+- **Removing or renaming a column, or making one required, takes two merges,**
+  because the version from before still runs while a migration does. To remove
+  one, the first merge takes it out of `schema.ts`, without `pnpm db:generate`:
+  that would drop it right away. When the column is required, that merge also
+  needs a migration by hand that makes it optional. Once this is live, the second
+  merge runs `pnpm db:generate`. Read "Migrations" in the README of
+  `@vyoh/platform` first.
+- **These places are fixed:** `src/server/db/schema.ts`, which exports every
+  table, `src/server/db/migrations`, and `src/server/migrate.ts`, which the
+  deployer starts.
+- **`DATABASE_URL` is set for you,** by `pnpm dev`, in the tests and on the
+  server. Every test file has an empty database of its own.
+- **`drizzle-orm` and `drizzle-kit` have the exact version that `@vyoh/server`
+  asks for.** Change them only together with that package.
+- **The checks `migrations` and `api` need Docker too,** for a database.
+<!-- /database -->
 - **Run `pnpm verify` before a commit.** Its last two checks need Docker.

@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!contract.json"]
+    "includes": ["**", "!contract.json", "!**/db/migrations"]
   },
   "formatter": {
     "enabled": true,

@@ -5,6 +5,7 @@ import { mistakesIn, type ProjectFile } from '../../platform/src/lib/project-fil
 export type Answers = Pick<ProjectFile, 'name' | 'address' | 'audience'> & {
   /** One sentence about the project. */
   description: string;
+  database: boolean;
   /** For the commits of this project. Left out when git finds one by itself. */
   email?: string;
 };
@@ -16,6 +17,9 @@ export type Answers = Pick<ProjectFile, 'name' | 'address' | 'audience'> & {
 export function mistakesInAnswer(question: keyof Answers, value: string | undefined): string[] {
   if (question === 'description') return mistakesInSentence(value);
   if (question === 'email') return mistakesInEmail(value);
+  if (question === 'database') {
+    return isYesOrNo(value) ? [] : [`"${value}" is no answer to that. It has to be "yes" or "no".`];
+  }
   const mistakes = mistakesIn(question, value);
   if (question === 'name' && value !== undefined && mistakes.length === 0) {
     const folder = resolve(value);
@@ -40,5 +44,8 @@ function mistakesInEmail(value: string | undefined): string[] {
     `"email" is ${JSON.stringify(value)}. It has to be a mail address, as in you@example.com.`,
   ];
 }
+
+const isYesOrNo = (value = '') => /^(y|yes|n|no)$/i.test(value);
+export const isYes = (value: string) => /^y/i.test(value);
 
 export const usualAddress = (name: string) => `${name}.vyoh.gg`;

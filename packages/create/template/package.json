@@ -15,11 +15,12 @@
   },
   "scripts": {
     "dev": "pnpm run \"/^dev:/\"",
-    "dev:server": "node --watch src/server/main.ts",
+    "dev:server": "platform database run node --watch src/server/main.ts",
     "dev:web": "vite",
     "build": "vite build && platform compress dist/web",
     "start": "node src/server/main.ts",
     "format": "biome check --write",
+    "db:generate": "drizzle-kit generate",
     "verify": "platform verify",
     "push": "platform push",
     "deploy": "platform deploy"
@@ -32,11 +33,13 @@
     "@tanstack/react-query": "5.108.9",
     "@tanstack/react-router": "1.172.0",
     "@types/node": "26.6.12",
+    "@types/pg": "8.23.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
     "@vyoh/platform": "workspace:*",
     "class-variance-authority": "0.7.1",
+    "drizzle-kit": "1.0.0-rc.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwindcss": "4.3.5",
@@ -46,7 +49,9 @@
   },
   "dependencies": {
     "@vyoh/server": "workspace:*",
+    "drizzle-orm": "1.0.0-rc.6",
     "fastify": "5.12.10",
+    "pg": "8.23.1",
     "zod": "4.6.7"
   }
 }

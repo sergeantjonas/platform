@@ -5,7 +5,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -13,12 +12,9 @@ import {
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, sep } from 'node:path';
 import { type Packages, writeTemplate } from '../../create/src/template.ts';
-import server from '../../server/package.json' with { type: 'json' };
 
 const REPO = join(import.meta.dirname, '../../..');
-const DATABASE_FILES = join(import.meta.dirname, 'with-database');
 const TEMPLATE_MODULES = join(REPO, 'packages/create/template/node_modules');
-const SERVER_MODULES = join(REPO, 'packages/server/node_modules');
 
 // What pnpm and Vitest add for this repo would hide what the project itself lacks.
 const added = /^(npm_|pnpm_config_|pnpm_script|vitest|node_env$|base_url$|force_color$)/i;
@@ -58,14 +54,6 @@ export function newDatabaseProject(name: string) {
   const project = {
     ...checkout,
     removeAll,
-    /** The last commit in an empty folder, as the pipeline gets it. */
-    clone() {
-      const fresh = join(root, 'clone');
-      must('git', 'clone', '--quiet', folder, fresh);
-      const { must: mustThere, ...clone } = checkoutIn(fresh);
-      mustThere('git', 'remote', 'set-url', 'origin', origin);
-      return clone;
-    },
   };
   try {
     const packages = {
@@ -119,18 +107,15 @@ export function newLinkedProject(name: string) {
 /** Returns the environment that finds their commands. */
 function linkPackages(folder: string): NodeJS.ProcessEnv {
   const modules = join(folder, 'node_modules');
-  const link = (from: string, library: string) => {
+  const link = (library: string) => {
     mkdirSync(dirname(join(modules, library)), { recursive: true });
-    symlinkSync(join(from, library), join(modules, library));
+    symlinkSync(join(TEMPLATE_MODULES, library), join(modules, library));
   };
   for (const entry of readdirSync(TEMPLATE_MODULES)) {
-    if (entry === '.bin' || /^[a-z]/.test(entry)) link(TEMPLATE_MODULES, entry);
+    if (entry === '.bin' || /^[a-z]/.test(entry)) link(entry);
     if (!entry.startsWith('@')) continue;
-    for (const library of readdirSync(join(TEMPLATE_MODULES, entry))) {
-      link(TEMPLATE_MODULES, `${entry}/${library}`);
-    }
+    for (const library of readdirSync(join(TEMPLATE_MODULES, entry))) link(`${entry}/${library}`);
   }
-  for (const library of ['pg', 'drizzle-orm']) link(SERVER_MODULES, library);
   const path = `${join(modules, '.bin')}${delimiter}${env.PATH}`;
   // As on a laptop, also when these tests run on GitHub.
   return { PATH: path, CI: '' };
@@ -142,20 +127,9 @@ export function withAnswer(answer: string): NodeJS.ProcessEnv {
   return { NODE_OPTIONS: `--import=data:text/javascript,${code}` };
 }
 
-/** The template with what a project with a database adds to it. */
 function writeFiles(folder: string, name: string, packages: Packages): void {
-  const answers = { name, address: `${name}.vyoh.gg`, audience: 'me', description: 'A test.' };
-  writeTemplate(folder, answers as Parameters<typeof writeTemplate>[1], packages);
-  cpSync(DATABASE_FILES, folder, { recursive: true });
-  change(
-    folder,
-    'platform.jsonc',
-    '"audience": "me"',
-    '"audience": "me", "database": "postgres-18"',
-  );
-  const { pg, 'drizzle-orm': drizzle, '@types/pg': types } = server.devDependencies;
-  const libraries = `"pg": "${pg}", "drizzle-orm": "${drizzle}", "@types/pg": "${types}",`;
-  change(folder, 'package.json', '"dependencies": {', `"dependencies": { ${libraries}`);
+  const text = { name, address: `${name}.vyoh.gg`, description: 'A test.' };
+  writeTemplate(folder, { ...text, audience: 'me', database: true }, packages);
 }
 
 function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {
@@ -239,14 +213,4 @@ function pack(name: string, folder: string): string {
   } finally {
     rmSync(packed, { recursive: true });
   }
-}
-
-function change(folder: string, file: string, from: string, to: string): void {
-  const path = join(folder, file);
-  const text = readFileSync(path, 'utf8');
-  if (!text.includes(from)) throw new Error(`${file} has no ${from}`);
-  writeFileSync(
-    path,
-    text.replace(from, () => to),
-  );
 }
