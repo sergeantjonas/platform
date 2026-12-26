@@ -1,9 +1,14 @@
-import { spawnSync } from 'node:child_process';
-import { setTimeout as sleep } from 'node:timers/promises';
-import { databaseService, MAKE_DATA, SERVICE, setUp } from './database.ts';
-import { CheckFailed } from './run.ts';
+// The databases on a laptop and in the pipeline. The Postgres is the one of the
+// server, and only what surrounds it differs.
 
-/** No secret: only this machine can reach the databases that get it. */
+import { spawn, spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { DATABASE_IMAGE, databaseService, MAKE_DATA, MIGRATION_FILE, setUp } from './database.ts';
+import { CheckFailed, read, run } from './run.ts';
+
+/** No secret: these databases hold nothing real, and listen on this machine only. */
 export const PASSWORD = 'local';
 const READY_SECONDS = 30;
 
@@ -23,26 +28,133 @@ export function ownDatabaseService(volume: string) {
   };
 }
 
+/** Pulls it with its progress on screen, which Compose would do without a word. */
+export function needDatabaseImage(): void {
+  if (read('docker', ['image', 'inspect', DATABASE_IMAGE]) === undefined) {
+    run('docker', ['pull', DATABASE_IMAGE]);
+  }
+}
+
 /**
  * Waits until the project can sign in, after making the role and the database
- * where they are missing. `compose` is the command with its file and its name.
+ * where they are missing. `exec` is the Docker command that runs something in
+ * its container.
  */
-export async function letIn(compose: string[]): Promise<void> {
-  const psql = ['psql', '--username', 'postgres', '--no-psqlrc', '--output', '/dev/null'];
-  const command = [...compose, 'exec', '--no-TTY', SERVICE, ...psql];
+export async function letIn(exec: string[], isGone: () => boolean = () => false): Promise<void> {
   const deadline = Date.now() + READY_SECONDS * 1000;
   for (;;) {
-    const { status, stderr } = spawnSync('docker', command, {
-      input: setUp(PASSWORD),
-      encoding: 'utf8',
-      timeout: Math.max(1, deadline - Date.now()),
+    const { status, stderr } = psql(exec, setUp(PASSWORD), {
+      limitMs: Math.max(1, deadline - Date.now()),
     });
     if (status === 0) return;
-    if (Date.now() >= deadline) {
+    if (isGone() || Date.now() >= deadline) {
       throw new CheckFailed(
         `The database was not ready within ${READY_SECONDS} seconds:\n${stderr.trim()}`,
       );
     }
-    await sleep(100);
+    await sleep(50);
+  }
+}
+
+function psql(exec: string[], sql: string, { database = 'postgres', limitMs = 0 } = {}) {
+  const command = ['psql', '--username', 'postgres', '--dbname', database];
+  const options = ['--no-psqlrc', '--quiet', '--tuples-only', '--no-align'];
+  return spawnSync('docker', [...exec, ...command, ...options, '--set', 'ON_ERROR_STOP=1'], {
+    input: sql,
+    encoding: 'utf8',
+    // Zero means no limit.
+    timeout: limitMs,
+  });
+}
+
+/** Runs SQL as the administrator, and fails with what Postgres said. */
+export function ask(container: string, sql: string, database = 'postgres'): string {
+  const { status, stdout, stderr } = psql(execIn(container), sql, { database });
+  if (status !== 0) throw new CheckFailed(`The database refused it: ${stderr.trim()}`);
+  return stdout.trim();
+}
+
+/** Where `app` finds a database on this machine. */
+export const localUrl = (port: number, database = 'app') =>
+  `postgres://app:${PASSWORD}@127.0.0.1:${port}/${database}`;
+
+/**
+ * Runs the project's migrations, in a process of their own as on the server:
+ * `migrate` of @vyoh/server ends the process that it runs in. What they say is
+ * only shown when they fail.
+ */
+export function runMigrations(url: string, folder = '.'): void {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [MIGRATION_FILE], {
+    cwd: folder,
+    encoding: 'utf8',
+    env: { ...process.env, DATABASE_URL: url },
+  });
+  if (status !== 0) {
+    throw new CheckFailed(
+      `${MIGRATION_FILE} ended with exit code ${status}:\n${stdout}${stderr}`.trimEnd(),
+    );
+  }
+}
+
+const execIn = (container: string) => ['exec', '--interactive', container];
+
+export type Throwaway = {
+  container: string;
+  port: number;
+  stop: () => Promise<void>;
+};
+
+// What it holds may be lost, so it does not wait for a disk.
+const IN_A_HURRY = ['fsync=off', 'synchronous_commit=off', 'full_page_writes=off'];
+// Its data is in memory, with a copy per test file.
+const MEMORY = '1g';
+
+// More than once, because a Postgres that is still starting ignores the first.
+const UNTIL_INPUT_ENDS =
+  '"$@" & cat >/dev/null; while kill -INT $! 2>/dev/null; do sleep 0.1; done; wait';
+
+/**
+ * Starts an empty Postgres with its data in memory. It is gone when `stop` is
+ * called, and also when this process is killed: it ends when its input does.
+ */
+export async function startThrowaway(project: string): Promise<Throwaway> {
+  needDatabaseImage();
+  const container = `${project}_test_${randomBytes(4).toString('hex')}`;
+  const { user, entrypoint, command } = databaseService('');
+  const owned = 'uid=70,gid=70';
+  const settings = [...IN_A_HURRY, 'max_wal_size=128MB', 'max_connections=100'];
+  const child = spawn(
+    'docker',
+    [
+      ...['run', '--rm', '--interactive', '--init', '--name', container, '--user', user],
+      ...['--memory', MEMORY, '--publish', '127.0.0.1::5432', '--read-only', '--tmpfs', '/tmp'],
+      ...['--tmpfs', `/var/run/postgresql:${owned}`, '--tmpfs', `/var/lib/postgresql:${owned}`],
+      ...['--env', 'MAKE=yes', '--entrypoint', 'sh', DATABASE_IMAGE, '-c'],
+      ...[`${MAKE_DATA}\n${UNTIL_INPUT_ENDS}`, 'sh'],
+      ...[...entrypoint, ...command, ...settings.flatMap((setting) => ['-c', setting])],
+    ],
+    { stdio: ['pipe', 'ignore', 'pipe'] },
+  );
+  let said = '';
+  const listen = (text: string) => {
+    said += text;
+  };
+  child.stderr.on('data', listen);
+  const gone = once(child, 'exit');
+  const stop = async () => {
+    child.stdin.end();
+    await gone;
+  };
+  const isGone = () => child.exitCode !== null;
+  try {
+    await letIn(execIn(container), isGone);
+    const port = Number(read('docker', ['port', container, '5432'])?.split(':').at(-1));
+    if (!port) throw new CheckFailed('Docker does not say on which port the database is.');
+    // What Postgres says from now on is in the answers too, and a watch lasts long.
+    child.stderr.off('data', listen).resume();
+    return { container, port, stop };
+  } catch (error) {
+    await stop();
+    throw new CheckFailed(`${(error as Error).message}\nIts log:\n${said.trim()}`);
   }
 }

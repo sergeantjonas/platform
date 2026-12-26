@@ -7,24 +7,33 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, sep } from 'node:path';
-import { writeTemplate } from '../../create/src/template.ts';
+import { delimiter, dirname, join, sep } from 'node:path';
+import { type Packages, writeTemplate } from '../../create/src/template.ts';
 import server from '../../server/package.json' with { type: 'json' };
 
 const REPO = join(import.meta.dirname, '../../..');
 const DATABASE_FILES = join(import.meta.dirname, 'with-database');
+const TEMPLATE_MODULES = join(REPO, 'packages/create/template/node_modules');
+const SERVER_MODULES = join(REPO, 'packages/server/node_modules');
 
 // What pnpm and Vitest add for this repo would hide what the project itself lacks.
-const added = /^(npm_|pnpm_config_|pnpm_script|vitest|node_env$|base_url$)/i;
+const added = /^(npm_|pnpm_config_|pnpm_script|vitest|node_env$|base_url$|force_color$)/i;
 const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !added.test(name))),
   PATH: process.env.PATH?.split(delimiter)
     .filter((path) => !path.startsWith(REPO + sep))
     .join(delimiter),
+  // The pipeline asks for colours, and a test could not read what comes out then.
+  NO_COLOR: '1',
   GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_AUTHOR_NAME: 'test',
+  GIT_AUTHOR_EMAIL: 'test@example.com',
+  GIT_COMMITTER_NAME: 'test',
+  GIT_COMMITTER_EMAIL: 'test@example.com',
 };
 
 /**
@@ -61,18 +70,7 @@ export function newDatabaseProject(name: string) {
       '@vyoh/platform': pack('platform', folder),
       '@vyoh/server': pack('server', folder),
     };
-    const answers = { name, address: `${name}.vyoh.gg`, audience: 'me', description: 'A test.' };
-    writeTemplate(folder, answers as Parameters<typeof writeTemplate>[1], packages);
-    cpSync(DATABASE_FILES, folder, { recursive: true });
-    change(
-      folder,
-      'platform.jsonc',
-      '"audience": "me"',
-      '"audience": "me", "database": "postgres-18"',
-    );
-    const { pg, 'drizzle-orm': drizzle, '@types/pg': types } = server.devDependencies;
-    const libraries = `"pg": "${pg}", "drizzle-orm": "${drizzle}", "@types/pg": "${types}",`;
-    change(folder, 'package.json', '"dependencies": {', `"dependencies": { ${libraries}`);
+    writeFiles(folder, name, packages);
 
     must('git', 'init', '--quiet', '--initial-branch=main');
     must('git', 'remote', 'add', 'origin', origin);
@@ -87,10 +85,66 @@ export function newDatabaseProject(name: string) {
   }
 }
 
-function checkoutIn(folder: string) {
-  const options = { cwd: folder, env };
+/**
+ * The same project with the packages of this repo linked and not installed. It is
+ * there at once, for what needs no image. Never run pnpm in it: that would write
+ * through the links.
+ */
+export function newLinkedProject(name: string) {
+  const root = mkdtempSync(join(tmpdir(), 'linked-'));
+  const folder = join(root, 'project');
+  mkdirSync(folder);
+  writeFiles(folder, name, { '@vyoh/platform': 'linked', '@vyoh/server': 'linked' });
+  const { must, ...checkout } = checkoutIn(folder, linkPackages(folder));
+  must('git', 'init', '--quiet', '--initial-branch=main');
+  return {
+    ...checkout,
+    name,
+    removeAll: () => rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+/** Returns the environment that finds their commands. */
+function linkPackages(folder: string): NodeJS.ProcessEnv {
+  const modules = join(folder, 'node_modules');
+  const link = (from: string, library: string) => {
+    mkdirSync(dirname(join(modules, library)), { recursive: true });
+    symlinkSync(join(from, library), join(modules, library));
+  };
+  for (const entry of readdirSync(TEMPLATE_MODULES)) {
+    if (entry === '.bin' || /^[a-z]/.test(entry)) link(TEMPLATE_MODULES, entry);
+    if (!entry.startsWith('@')) continue;
+    for (const library of readdirSync(join(TEMPLATE_MODULES, entry))) {
+      link(TEMPLATE_MODULES, `${entry}/${library}`);
+    }
+  }
+  for (const library of ['pg', 'drizzle-orm']) link(SERVER_MODULES, library);
+  return { PATH: `${join(modules, '.bin')}${delimiter}${env.PATH}` };
+}
+
+/** The template with what a project with a database adds to it. */
+function writeFiles(folder: string, name: string, packages: Packages): void {
+  const answers = { name, address: `${name}.vyoh.gg`, audience: 'me', description: 'A test.' };
+  writeTemplate(folder, answers as Parameters<typeof writeTemplate>[1], packages);
+  cpSync(DATABASE_FILES, folder, { recursive: true });
+  change(
+    folder,
+    'platform.jsonc',
+    '"audience": "me"',
+    '"audience": "me", "database": "postgres-18"',
+  );
+  const { pg, 'drizzle-orm': drizzle, '@types/pg': types } = server.devDependencies;
+  const libraries = `"pg": "${pg}", "drizzle-orm": "${drizzle}", "@types/pg": "${types}",`;
+  change(folder, 'package.json', '"dependencies": {', `"dependencies": { ${libraries}`);
+}
+
+function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {
+  const options = { cwd: folder, env: { ...env, ...changes } };
   const run = (command: string, args: string[]) => {
-    const { status, stdout, stderr } = spawnSync(command, args, { ...options, encoding: 'utf8' });
+    const { status, stdout, stderr } = spawnSync(command, args, {
+      ...options,
+      encoding: 'utf8',
+    });
     return { status, output: `${stdout}${stderr}` };
   };
   const must = (command: string, ...args: string[]) => {
@@ -99,29 +153,53 @@ function checkoutIn(folder: string) {
     return output.trim();
   };
   return {
+    folder,
     must,
     /** Runs a script of the project, or a command of its packages. */
     pnpm: (...args: string[]) => run('pnpm', args),
+    run: (command: string, ...args: string[]) => run(command, args),
     /** Starts something that goes on, in a group of its own, as a terminal does. */
-    start(command: string, ...args: string[]) {
-      const child = spawn(command, args, { ...options, detached: true, stdio: 'ignore' });
-      const ended = once(child, 'exit');
+    start(command: string, args: string[], more: NodeJS.ProcessEnv = {}) {
+      const child = spawn(command, args, {
+        ...options,
+        env: { ...options.env, ...more },
+        detached: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+      const ended = once(child, 'exit').then(([code]) => code as number | null);
+      let output = '';
+      for (const stream of [child.stdout, child.stderr]) {
+        stream.on('data', (text) => {
+          output += text;
+        });
+      }
       return {
-        /** Reaches everything it started, as Ctrl+C does. Resolves when it has ended. */
-        async signal(signal: NodeJS.Signals): Promise<void> {
+        output: () => output,
+        /** Its exit code. */
+        ended,
+        /**
+         * Reaches everything it started, as Ctrl+C does, or only the program
+         * itself. Resolves when that has ended.
+         */
+        async signal(signal: NodeJS.Signals, { alone = false } = {}): Promise<void> {
           if (child.pid === undefined) throw new Error(`${command} did not start.`);
-          process.kill(-child.pid, signal);
+          const isOver = child.exitCode !== null || child.signalCode !== null;
+          if (!isOver) process.kill(alone ? child.pid : -child.pid, signal);
           await ended;
         },
       };
     },
-    write: (file: string, text: string) => writeFileSync(join(folder, file), text),
+    write(file: string, text: string): void {
+      mkdirSync(dirname(join(folder, file)), { recursive: true });
+      writeFileSync(join(folder, file), text);
+    },
     remove: (path: string) => rmSync(join(folder, path), { recursive: true }),
     head: () => must('git', 'rev-parse', 'HEAD'),
-    commit() {
-      const who = ['-c', 'user.name=test', '-c', 'user.email=test@example.com'];
+    /** Commits everything, and returns the hash. */
+    commit(): string {
       must('git', 'add', '--all');
-      must('git', ...who, 'commit', '--quiet', '--message', 'change');
+      must('git', 'commit', '--quiet', '--message', 'change');
+      return must('git', 'rev-parse', 'HEAD');
     },
   };
 }

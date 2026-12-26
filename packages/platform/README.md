@@ -21,15 +21,17 @@ Its rules are in [`src/lib/project-file.ts`](https://github.com/sergeantjonas/pl
 ## The commands
 
 ```sh
-pnpm platform launch              # puts the project online, in two runs
-pnpm platform contract            # writes contract.json from the routes
-pnpm platform verify              # every check a change has to pass
-pnpm platform verify build page   # only these checks, in their own order
-pnpm platform push                # uploads the image that verify built
-pnpm platform deploy              # brings the checked-out commit live
-pnpm platform deploy <commit>     # goes back to a commit, and holds the next merges
-pnpm platform deploy --release    # ends the hold with the newest commit of main
-pnpm platform compress <folder>   # writes the compressed copies of a built page
+pnpm platform launch                  # puts the project online, in two runs
+pnpm platform contract                # writes contract.json from the routes
+pnpm platform database run <command>  # runs a command with the project's database
+pnpm platform database reset          # starts that database over
+pnpm platform verify                  # every check a change has to pass
+pnpm platform verify build page       # only these checks, in their own order
+pnpm platform push                    # uploads the image that verify built
+pnpm platform deploy                  # brings the checked-out commit live
+pnpm platform deploy <commit>         # goes back to a commit, and holds the next merges
+pnpm platform deploy --release        # ends the hold with the newest commit of main
+pnpm platform compress <folder>       # writes the compressed copies of a built page
 ```
 
 `verify` stops at the first check that fails:
@@ -44,6 +46,27 @@ pnpm platform compress <folder>   # writes the compressed copies of a built page
 The tools are the project's own, so it lists them in its `devDependencies`. The image build runs the project's `build` script, which is `vite build && platform compress dist/web`.
 
 `deploy` writes to the `deploy` branch of the project, which the server follows, and waits until the site runs that commit. In the pipeline, `DEPLOY_TOKEN` holds the token it signs in to GitHub with.
+
+## A database for the work
+
+A project with a database gets one on this machine too, in Docker, with the Postgres and the settings of the server.
+
+```jsonc
+// package.json, under "scripts"
+"dev:server": "platform database run node --watch src/server/main.ts"
+```
+
+`database run` starts the project's database when it does not run, runs `src/server/migrate.ts`, and starts the command with the address in `DATABASE_URL`. The data stays, and so does the container, which takes about 15 MB when nobody uses it. The databases of two projects can run side by side, because each has a container and a free port of its own. A copy of the project in another folder shares its database. A migration that is added while the command runs is there after the next start.
+
+```ts
+// vitest.config.ts
+import { testDatabase } from '@vyoh/platform/vitest';
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({ test: { include: ['tests/**/*.test.ts'], ...testDatabase } });
+```
+
+With this, every test file has a database of its own, with all migrations and without data. `DATABASE_URL` is set before the file imports the app. The Postgres of a run has its data in memory, and is gone when the run ends or is killed. A watch and an editor keep it, and run a new migration before the next tests. When a migration was changed after it ran, start the watch again. A project with a `globalSetup` or `setupFiles` of its own puts them in one list with these.
 
 ## Going online
 

@@ -46,7 +46,7 @@ test('Ctrl+C in a migration that never ends leaves nothing behind', {
   project.write('src/server/migrate.ts', 'setInterval(() => {}, 1_000);\n');
   project.commit();
 
-  const verify = project.start('pnpm', 'verify', 'build', 'page');
+  const verify = project.start('pnpm', ['verify', 'build', 'page']);
   const isMigrating = () => expect(leftBehind().join()).toContain('migration');
   await vi.waitFor(isMigrating, { timeout: 2 * MINUTES, interval: 200 });
   await verify.signal('SIGINT');

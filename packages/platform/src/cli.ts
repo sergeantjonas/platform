@@ -5,21 +5,24 @@ import { CheckFailed, WrongUse } from './lib/run.ts';
 const commands: Record<string, () => Promise<(args: string[]) => void | Promise<void>>> = {
   launch: async () => (await import('./launch.ts')).launch,
   contract: async () => (await import('./contract.ts')).contract,
+  database: async () => (await import('./database.ts')).database,
   verify: async () => (await import('./verify.ts')).verify,
   push: async () => (await import('./push.ts')).push,
   deploy: async () => (await import('./deploy.ts')).deploy,
   compress: async () => (await import('./compress.ts')).compress,
 };
 
-const USAGE = `pnpm platform launch              puts the project online, in two runs
-pnpm platform contract            writes contract.json from the routes
-pnpm platform verify              every check a change has to pass
-pnpm platform verify build page   only these checks, in their own order
-pnpm platform push                uploads the image that verify built
-pnpm platform deploy              brings the checked-out commit live
-pnpm platform deploy <commit>     goes back to a commit, and holds the next merges
-pnpm platform deploy --release    ends the hold with the newest commit of main
-pnpm platform compress <folder>   writes the compressed copies of a built page`;
+const USAGE = `pnpm platform launch                  puts the project online, in two runs
+pnpm platform contract                writes contract.json from the routes
+pnpm platform database run <command>  runs a command with the project's database
+pnpm platform database reset          starts that database over
+pnpm platform verify                  every check a change has to pass
+pnpm platform verify build page       only these checks, in their own order
+pnpm platform push                    uploads the image that verify built
+pnpm platform deploy                  brings the checked-out commit live
+pnpm platform deploy <commit>         goes back to a commit, and holds the next merges
+pnpm platform deploy --release        ends the hold with the newest commit of main
+pnpm platform compress <folder>       writes the compressed copies of a built page`;
 
 const [name = '', ...args] = process.argv.slice(2);
 try {
