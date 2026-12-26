@@ -68,7 +68,7 @@ A version with another value in the second one is refused.
 
 It is a container that needs Docker's socket, the server's own network, a volume on `/state` and a folder of the server on `/backups`. Without that last one it dumps nothing, and so brings no version live that has a database. Only one may run at a time. It can be stopped at any point, and goes on where it was when it starts again.
 
-The Compose file it runs from on the server is in the private repo `infra`. The list is there too, so git reads it over ssh with a key. That file sets `GIT_SSH_COMMAND` for it.
+The Compose file it runs from on the server is in the private repo `infra`. That file runs the [nightly backups](#nightly-backups) too. The list is in `infra` as well, so git reads it over ssh with a key. The Compose file sets `GIT_SSH_COMMAND` for it.
 
 | Variable            | Holds                                          | Without it           |
 | ------------------- | ---------------------------------------------- | -------------------- |

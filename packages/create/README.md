@@ -34,9 +34,11 @@ pnpm waits a day before it installs a new version. A project skips that wait for
 pnpm config set --location=global --json minimumReleaseAgeExclude '["@vyoh/*"]'
 ```
 
+`pnpm create @vyoh` can still take an older version that pnpm remembers: it made a project on 0.1.0 while 0.2.0 was on npm (2026-12-26). `pnpm create @vyoh@<version>` gets the one you name.
+
 ## With a database
 
-The project then also has `src/server/db/schema.ts` with an example table, the first migration, `src/server/migrate.ts`, a route that reads the table, and tests for that. `pnpm dev` starts the database, and `pnpm db:generate` writes the next migration. The project's own README says how to change a table, and how to replace the example before the project goes online. Such a project can go online from build step 7 of [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md) on. What the server does with the database is in there too.
+The project then also has `src/server/db/schema.ts` with an example table, the first migration, `src/server/migrate.ts`, a route that reads the table, and tests for that. `pnpm dev` starts the database, and `pnpm db:generate` writes the next migration. The project's own README says how to change a table, and how to replace the example before the project goes online. What the server does with the database is in [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md).
 
 To give a project that is there already a database, make one with `--database` beside it and take over what is different.
 
