@@ -245,7 +245,7 @@ A version that fails its check never shows its number. The deployer knows it aft
 - After a good deploy it removes that project's images except the current one and the one that was last good before it, which is the way back. It never cleans up images of others. Docker has an older and a newer way to store images, and they list them differently. GitHub's machines use the older one and the laptop the newer, so the tests cover both.
 - Its image holds Node, git, ssh for the private list, and the `docker` command with Compose from Docker's own image. Its first process is `tini`, because Node ignores a stop there: it then took 10 seconds and a kill (tested).
 
-**Database changes** come with the next slice, and the deployer has their place from the start: between the pull and the check. A change has to work with the previous version too, so going back never touches the database. Removing or renaming a column therefore takes two deploys.
+**Database changes** run between the pull and the check, after a dump. A change has to work with the previous version too, so going back never touches the database. Removing or renaming a column therefore takes two deploys. This is not built yet. The plan is in [`database.md`](database.md).
 
 The check in step 3 runs before the project's own Compose file is used. Inside that file, as a `depends_on` step, it takes the site down. Compose stops the old container even when the check fails (tested with Compose 5.5.0 on 2026-12-24). In the same test, coming back from an unhealthy version took 14 seconds, almost all of it waiting for the health check to give up. With the deployer's own questions, the previous version is back after 5 seconds when the new one answers with errors or not at all, after 7 when nobody can reach it, and within 1 when it crashes. That is measured on the laptop, from the first visit without an answer to the first good one (2026-12-24). On the server, visited over the internet, it took 5.2 seconds with a version that answered with errors from 15 seconds after its start.
 
@@ -257,7 +257,7 @@ The check in step 3 runs before the project's own Compose file is used. Inside t
 - A project for `me` asks for a password, the same one for all of them, except on `/health`. The deployer refuses a list with an entry that does not say who it is for, and the script opens only what says `users`. Nginx checks the password on every request, so it is stored in a form that is fast to check: 0.14 ms, where bcrypt took 40 (on the laptop). Such a form is also fast to guess, so the password is long and random. The project does not get to see it.
 - The entry has HTTP/2, compresses API answers, and keeps its connections to a project open. On the laptop it was as fast as the entry `hello` had for itself, side by side. On the server, nginx adds about 0.1 ms to a request.
 - The certificate fits every other site under `vyoh.gg` too, so a browser may ask for those over the connection it has with a project. Without HTTP/2 on such a site, nginx answers 421, and Safari's engine shows that. So HTTP/2 is on for the whole server.
-- Let's Encrypt gives such a certificate only after a check through DNS. One record passes the name of that check, `_acme-challenge.vyoh.gg`, on to the server, where certbot answers it on port 53, only during a renewal. So the server has no access to the DNS settings. Nothing warns yet when a renewal fails.
+- Let's Encrypt gives such a certificate only after a check through DNS. One record passes the name of that check, `_acme-challenge.vyoh.gg`, on to the server, where certbot answers it on port 53, only during a renewal. So the server has no access to the DNS settings. The status page warns when the certificate is not renewed in time.
 
 ## Build steps
 
@@ -285,9 +285,9 @@ Each step fits one session and is merged on its own. The deploy comes first, bec
 
 | What | When |
 |---|---|
-| Database, with a backup before each migration | the next slice |
+| Database, with a dump before each deploy and backups every night: see [`database.md`](database.md) | the next slice |
 | Claude plugin, and the check that asks a reason for a library outside the default stack | any time, now that the packages are out |
-| Updates that arrive as pull requests, and the command that rewrites managed files and `contract.json` | before the second project |
+| Updates that arrive as pull requests, and the command that rewrites managed files and `contract.json` | after the database, and before the second project |
 | A caller's copy of a contract with generated types, compared with the owner's current file so that a field marked `deprecated` is noticed, and announced facts in the contract | the first project that uses another's data |
 | The devhub keeps the record of what should be live, and replaces the `deploy` branches | once the devhub has a database and sign-in |
 | Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |

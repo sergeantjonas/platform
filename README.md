@@ -1,6 +1,6 @@
 # platform
 
-What every project on `vyoh.gg` shares. How it fits together, and what comes later, is in [`docs/starter.md`](docs/starter.md).
+What every project on `vyoh.gg` shares. How it fits together, and what comes later, is in [`docs/starter.md`](docs/starter.md). The plan for databases is in [`docs/database.md`](docs/database.md).
 
 | Folder                                     | Holds                                                              |
 | ------------------------------------------ | ------------------------------------------------------------------ |
