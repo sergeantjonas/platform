@@ -10,9 +10,9 @@ FROM docker:29.8.2-cli AS docker
 
 FROM node:${NODE_VERSION}-trixie-slim
 # age seals the copies of databases that leave the server. ssh is for the server's
-# list, which is in a private repo. tini passes a stop on to Node and cleans up
-# after commands that were cut off, which Node does not do as the first process
-# of a container.
+# list, which is in a private repo, and for sending copies to another server. tini
+# passes a stop on to Node and cleans up after commands that were cut off, which
+# Node does not do as the first process of a container.
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends age ca-certificates git openssh-client tini \
     && rm -rf /var/lib/apt/lists/*

@@ -45,6 +45,8 @@ const run = (...args: string[]) => execFileSync('docker', args, { encoding: 'utf
 const lines = (text: string) => text.split('\n').filter(Boolean);
 
 const LOCAL = `${PREFIX}version`;
+/** A server that takes copies over SSH. */
+export const RECEIVER = `${PREFIX}receiver`;
 
 /** Builds the versions, and starts a registry on this machine to pull them from. */
 export default function setup(project: TestProject) {
@@ -56,6 +58,8 @@ export default function setup(project: TestProject) {
   // The deployer pulls it before it starts the clock on a database.
   run('pull', '--quiet', DATABASE_IMAGE);
   const registry = `localhost:${run('port', name, '5000').split(':').at(-1)}`;
+  const node = ['--build-arg', `NODE_VERSION=${process.versions.node}`];
+  run('build', '--quiet', '--tag', RECEIVER, ...node, join(import.meta.dirname, 'receiver'));
 
   const built = FAULTS.map((fault, index) => {
     const local = `${LOCAL}:${index}`;
@@ -109,7 +113,7 @@ function removeEverything() {
   if (networks.length > 0) run('network', 'rm', ...networks);
   const volumes = lines(run('volume', 'ls', '--quiet', ...named));
   if (volumes.length > 0) run('volume', 'rm', ...volumes);
-  const names = [LOCAL, `localhost:*/${LOCAL}`, `localhost:*/${OWNER}/*`];
+  const names = [LOCAL, RECEIVER, `localhost:*/${LOCAL}`, `localhost:*/${OWNER}/*`];
   const references = names.flatMap((name) => ['--filter', `reference=${name}`]);
   const images = lines(run('images', '--quiet', ...references));
   if (images.length > 0) run('rmi', '--force', ...new Set(images));
