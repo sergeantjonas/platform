@@ -21,13 +21,14 @@ const TEMPLATE_MODULES = join(REPO, 'packages/create/template/node_modules');
 const SERVER_MODULES = join(REPO, 'packages/server/node_modules');
 
 // What pnpm and Vitest add for this repo would hide what the project itself lacks.
-// The pipeline asks for colours, and a test could not read what comes out then.
 const added = /^(npm_|pnpm_config_|pnpm_script|vitest|node_env$|base_url$|force_color$)/i;
 const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !added.test(name))),
   PATH: process.env.PATH?.split(delimiter)
     .filter((path) => !path.startsWith(REPO + sep))
     .join(delimiter),
+  // The pipeline asks for colours, and a test could not read what comes out then.
+  NO_COLOR: '1',
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_AUTHOR_NAME: 'test',
   GIT_AUTHOR_EMAIL: 'test@example.com',
