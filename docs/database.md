@@ -154,7 +154,7 @@ Every night, for each of them:
 
 A dump that fails step 2 is not sent, and ends in `.untested`. A night that was missed or cut off is done when the runner is back, and at most three times, because something in it could be what stops the runner.
 
-For a database of 68 MB, the first three took 3.8 seconds.
+For a database of 86 MB, the first three took 2.7 seconds.
 
 **Where copies go** is a list in the runner's settings. It has one place now, a bucket at Backblaze with a lock of 30 days, which nobody can shorten. The second server becomes another kind of place in that list, before Backblaze. The key on the server can only write in that bucket, and the runner refuses any other, every night again. A copy is tried three times. When the answer comes too late, Backblaze can end up with the same copy twice, and both go after their 30 days.
 
@@ -188,7 +188,7 @@ The deployer does the restore itself, as a round of that project. So it never ru
 - **A deploy that was cut off after its dump** makes a new one after a restore, because the first one has the other data. That one is replaced.
 - **An app that someone stopped by hand** is started once the restored database is in place, and left alone when the restore fails before that.
 
-With 68 MB, restoring and swapping took 2 seconds together. What was replaced stays until someone removes it.
+With 86 MB, a restore by the deployer took 2.3 seconds, and the site was away for half a second of that. What was replaced stays until someone removes it.
 
 **On a new server,** the project is deployed first, which gives it an empty database. The copy from Backblaze is opened on the laptop and put in `/backups/<name>`, and then the same command restores it. What visitors write in between ends up in `app_before_<time>`.
 

@@ -190,7 +190,7 @@ The server is x86. On a Mac with an Apple chip, `verify` runs the same checks on
 
 A known security problem in a dependency is reported and does not block a merge.
 
-This repo has the same merge rule and the same jobs, for the deployer's image, with `release` in the place of `deploy`. That job offers the packages to npm. A run takes about six minutes. The deployer's tests need four of them, because they watch good versions for the full minute. Making a project from the packages and checking it takes 80 seconds (2026-12-25). Both are in one job, one after the other, because the deployer's tests are sensitive to load.
+This repo has the same merge rule and the same jobs, for the deployer's image, with `release` in the place of `deploy`. That job offers the packages to npm. A run takes about eight minutes. The deployer's tests need five of them, because they watch good versions for the full minute. Making a project from the packages and checking it takes 80 seconds (2026-12-25). Both are in one job, one after the other, because the deployer's tests are sensitive to load.
 
 ## The deploy
 

@@ -10,7 +10,7 @@ What every project on `vyoh.gg` shares. How it fits together, and what comes lat
 | [`deployer/`](deployer/)                   | runs on the server and keeps every project at the version it wants |
 
 ```sh
-pnpm verify      # everything the pipeline checks; needs Docker, and takes about four minutes on a laptop
+pnpm verify      # everything the pipeline checks; needs Docker, and takes about six minutes on a laptop
 pnpm run format  # fixes the formatting
 ```
 
