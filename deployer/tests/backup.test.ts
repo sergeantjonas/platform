@@ -26,8 +26,16 @@ import { databaseContainerOf, prepareDatabase } from '../src/database.ts';
 import { docker, dockerOutput } from '../src/docker.ts';
 import { dump } from '../src/dump.ts';
 import { query } from './halfway.ts';
+import { platform, start } from './platform.ts';
 import { folders, projectOf, removeAfterwards } from './projects.ts';
-import { BUCKET, type Fault, standInForBackblaze, standInForHealthchecks } from './stand-ins.ts';
+import {
+  BUCKET,
+  type Fault,
+  READER,
+  REMOVER,
+  standInForBackblaze,
+  standInForHealthchecks,
+} from './stand-ins.ts';
 
 const { stateDirectory, backupsDirectory } = folders;
 const image = readImage().tag;
@@ -127,6 +135,76 @@ describe('a night', () => {
     const left = ['--filter', `name=${project.name}_database_test`];
     expect(await docker(['ps', '--all', '--quiet', ...left])).toBe('');
     expect(await docker(['volume', 'ls', '--quiet', ...left])).toBe('');
+  });
+
+  test('sends copies that `platform backup drill` can open and restore', async (context) => {
+    const { expect } = context;
+    const { project, database } = await projectWithData('drill', context);
+    await query(project, 'insert into kept values (43)');
+    const { address, copies } = await standInForBackblaze(context);
+    const { ok } = await night([database], options({ places: [placeAt(address)] }));
+    expect(ok).toBe(true);
+    const newest = copies[0]?.name;
+    const older = { name: `${project.name}/nightly-2026-12-01T02-30-00Z.dump.age`, content: 'old' };
+    const content = Buffer.from(older.content);
+    copies.push(
+      { ...older, content },
+      { ...older, name: older.name.replace('01T', '02T'), content },
+    );
+
+    const home = join(backupsDirectory, 'home');
+    const settings = join(home, '.config/vyoh/backups.json');
+    await mkdir(join(home, 'tmp'), { recursive: true });
+    await mkdir(join(home, '.config/vyoh'), { recursive: true });
+    await writeFile(join(home, 'key'), secretKey);
+    const file = { ...READER, bucket: BUCKET, identity: '~/key', address };
+    await writeFile(settings, JSON.stringify(file), { mode: 0o600 });
+    // The stand-in for age only sees this folder.
+    const env = { ...process.env, HOME: home, TMPDIR: join(home, 'tmp') };
+    const drill = (...args: string[]) => platform(['backup', 'drill', ...args], { env });
+
+    // Of another project, whose name comes later.
+    copies.push({ name: `other/${DUMP}.age`, content: copies[0]?.content ?? Buffer.alloc(0) });
+    const good = await drill();
+    expect(good.status, good.output).toBe(0);
+    expect(good.output).toMatch(new RegExp(`✓ ${newest}: .* kB, tables: 1, rows: 2\n✓ other/`));
+
+    expect(good.output).not.toContain(READER.key);
+
+    copies.push({ name: `broken/${DUMP}.age`, content });
+    copies.push({ name: `changed/${DUMP}.age`, content, sha1: 'of something else' });
+    const broken = await drill();
+    expect(broken.status).toBe(1);
+    expect(broken.output).toMatch(/✗ broken\n✗ changed\n✓ .*\n✓ other\//);
+    expect(broken.output).toMatch(/broken\/.*age could not open the copy/);
+    expect(broken.output).toMatch(/changed\/.*is not what was uploaded/);
+    expect(broken.output).not.toContain(READER.key);
+
+    // While the dump is there in plain.
+    const slow = join(home, 'slow');
+    await mkdir(slow);
+    const waits = `#!/bin/sh\n[ "$1" = --version ] && exit\nfor to; do last=$from; from=$to; done
+echo plain >"$(echo "$from" | sed s/age$/dump/)"; sleep 60\n`;
+    await writeFile(join(slow, 'age'), waits, { mode: 0o755 });
+    for (const signal of ['SIGINT', 'SIGHUP'] as const) {
+      const path = `${slow}:${process.env.PATH}`;
+      const run = start(['backup', 'drill', 'other'], { ...env, PATH: path });
+      const files = async () => (await readdir(join(home, 'tmp'), { recursive: true })).join();
+      await expect.poll(files, { timeout: 20_000 }).toContain('copy.dump');
+      expect(await run.signal(signal)).not.toBe(0);
+      expect(await files()).toBe('');
+    }
+
+    expect((await drill('nobody')).output).toContain('there is no copy of nobody');
+    await writeFile(settings, JSON.stringify({ ...file, ...REMOVER }));
+    const harmful = await drill();
+    expect(harmful.output).toContain('without a right to write or delete');
+    expect(harmful.output).not.toContain(REMOVER.key);
+    await chmod(settings, 0o644);
+    expect((await drill()).output).toContain('others can read ~/.config/vyoh/backups.json');
+
+    expect(await readdir(join(home, 'tmp'))).toEqual([]);
+    expect(await docker(['ps', '--all', '--quiet', '--filter', 'name=drill_test_'])).toBe('');
   });
 
   test('says which databases failed and why, and still does the others', async (context) => {

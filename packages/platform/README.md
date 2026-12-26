@@ -32,6 +32,8 @@ pnpm platform deploy                    # brings the checked-out commit live
 pnpm platform deploy <commit>           # goes back to a commit, and holds the next merges
 pnpm platform deploy <commit> --anyway  # the same, also when its tables are gone
 pnpm platform deploy --release          # ends the hold with the newest commit of main
+pnpm platform backup restore <project>  # puts a dump that is on the server back
+pnpm platform backup drill              # tests the copies at Backblaze
 pnpm platform compress <folder>         # writes the compressed copies of a built page
 ```
 
@@ -90,6 +92,31 @@ To make an optional column required, the first merge has only `.notNull()` in `s
 It looks at tables and columns, and not at views, indexes or rules such as `unique`. The tables are read from `src/server/db/schema.ts`, which has to export all of them, and the migrations are the folders in `src/server/db/migrations`. A project that brings another tool than Drizzle has only the image test.
 
 `platform deploy <commit>` asks the same before it goes back: whether that commit can work with the migrations of every version that was ever deployed. This needs Docker on the laptop. `--anyway` skips the question.
+
+## Backups
+
+The deployer dumps a database before every deploy, and every night a second program does and sends a sealed copy to Backblaze. Both commands run on the owner's laptop, in any project.
+
+**`platform backup restore <project>`** shows the dumps on the server and asks which one to put back. It needs `ssh vyoh`. The deployer does the work, within a minute or after the deploy that is under way, and the command waits until it says how that went. The data from before stays on the server under another name, and the command ends with the line that removes it. To skip the question, give the name of the dump behind the project.
+
+On a new server, deploy the project first, which gives it an empty database. Then download a copy from the bucket, open it, and put it where the deployer looks. After that, the same command restores it:
+
+```sh
+age --decrypt --identity <private key> --output <dump> <dump>.age
+ssh vyoh 'docker exec --interactive platform_deployer-deployer-1 sh -c "umask 077; cat > /backups/<project>/<dump>"' < <dump>
+```
+
+**`platform backup drill`** gets the newest copy of every project from Backblaze, opens it with the private key, restores it in a Postgres of its own, and removes everything again. With the name of a project it takes only that one. It needs [`age`](https://age-encryption.org) and a file that only you can read:
+
+```jsonc
+// ~/.config/vyoh/backups.json, with mode 600
+{
+  "bucket": "<name>",
+  "keyId": "…", // a key that may only list and read the files of this bucket
+  "key": "…",
+  "identity": "~/.config/vyoh/backups.key" // the private key; it may have a password
+}
+```
 
 ## Going online
 

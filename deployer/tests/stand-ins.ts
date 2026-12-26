@@ -16,6 +16,13 @@ type Context = Pick<TestContext, 'onTestFinished'>;
 const LATE_MS = 3_000;
 export const BUCKET = 'copies';
 
+/** The owner's key, which reads what the key of the server wrote. */
+export const READER = { keyId: 'the-reader', key: 'the-readers-key' };
+/** One that can do more than that. */
+export const REMOVER = { keyId: 'the-remover', key: 'the-removers-key' };
+/** Backblaze gives at most so many names at once, and has more for who asks on. */
+const PER_PAGE = 2;
+
 /** Answers like Backblaze, with the given faults first, one per call of that kind. */
 export async function standInForBackblaze(
   context: Context,
@@ -26,7 +33,8 @@ export async function standInForBackblaze(
     namePrefix: null,
   },
 ) {
-  const copies: { name: string; content: Buffer }[] = [];
+  /** With `sha1`, one that is not what it was any more. */
+  const copies: { name: string; content: Buffer; sha1?: string }[] = [];
   const calls: string[] = [];
   const address = await listen(context, async (request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? '', 'http://localhost');
@@ -41,6 +49,17 @@ export async function standInForBackblaze(
     const refuse = () => json(response, 401, { status: 401, code: 'unauthorized', message: 'no' });
 
     if (pathname === '/b2api/v4/b2_authorize_account') {
+      const owner = [READER, REMOVER].find(
+        (one) => authorization === `Basic ${btoa(`${one.keyId}:${one.key}`)}`,
+      );
+      if (owner) {
+        const more = owner === REMOVER ? ['deleteFiles'] : [];
+        const buckets = [{ id: 'id-of-copies', name: BUCKET }];
+        const capabilities = ['listFiles', 'readFiles', ...more];
+        const rights = { capabilities, buckets, namePrefix: null };
+        const storageApi = { apiUrl: here, downloadUrl: here, allowed: rights };
+        return json(response, 200, { authorizationToken: 'reader', apiInfo: { storageApi } });
+      }
       calls.push('sign in');
       if (authorization !== `Basic ${btoa('the-id:the-key')}`) return refuse();
       const storageApi = { apiUrl: here, allowed };
@@ -48,6 +67,20 @@ export async function standInForBackblaze(
         authorizationToken: 'account',
         apiInfo: { storageApi },
       });
+    }
+    if (pathname === '/b2api/v4/b2_list_file_names') {
+      if (authorization !== 'reader' || searchParams.get('bucketId') !== 'id-of-copies') {
+        return refuse();
+      }
+      return json(response, 200, listOf(copies, searchParams));
+    }
+    if (pathname.startsWith(`/file/${BUCKET}/`)) {
+      if (authorization !== 'reader') return refuse();
+      const copy = copies.find(({ name }) => pathname === `/file/${BUCKET}/${name}`);
+      if (!copy) return json(response, 404, { status: 404, code: 'not_found', message: 'no' });
+      const sha1 = createHash('sha1').update(copy.content).digest('hex');
+      response.writeHead(200, { 'x-bz-content-sha1': copy.sha1 ?? sha1 });
+      return response.end(copy.content);
     }
     if (pathname === '/b2api/v4/b2_get_upload_url') {
       calls.push('target');
@@ -76,6 +109,25 @@ export async function standInForBackblaze(
     say(fault, { contentSha1: fault === 'kept something else' ? 'another' : sha1 });
   });
   return { address, copies, calls };
+}
+
+/** By name, and with a delimiter everything behind it as one folder. */
+function listOf(copies: { name: string }[], asked: URLSearchParams) {
+  const [prefix, delimiter] = [asked.get('prefix') ?? '', asked.get('delimiter')];
+  const start = asked.get('startFileName') ?? '';
+  const names = copies
+    .map(({ name }) => name)
+    .filter((name) => name.startsWith(prefix))
+    .map((name) => {
+      const end = delimiter === null ? -1 : name.indexOf(delimiter, prefix.length);
+      return end === -1 ? name : name.slice(0, end + 1);
+    });
+  const found = [...new Set(names)].sort().filter((name) => name >= start);
+  const files = found.slice(0, PER_PAGE).map((fileName) => ({
+    fileName,
+    action: fileName.endsWith('/') ? 'folder' : 'upload',
+  }));
+  return { files, nextFileName: found[PER_PAGE] ?? null };
 }
 
 const busy = { status: 503, code: 'service_unavailable', message: 'no tomes available' };

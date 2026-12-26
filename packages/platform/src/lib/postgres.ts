@@ -106,7 +106,7 @@ export type Throwaway = {
 
 // What it holds may be lost, so it does not wait for a disk.
 const IN_A_HURRY = ['fsync=off', 'synchronous_commit=off', 'full_page_writes=off'];
-// Its data is in memory, with a copy per test file.
+// Room for data in memory, with a copy per test file.
 const MEMORY = '1g';
 
 // More than once, because a Postgres that is still starting ignores the first.
@@ -114,21 +114,26 @@ const UNTIL_INPUT_ENDS =
   '"$@" & cat >/dev/null; while kill -INT $! 2>/dev/null; do sleep 0.1; done; wait';
 
 /**
- * Starts an empty Postgres with its data in memory. It is gone when `stop` is
- * called, and also when this process is killed: it ends when its input does.
+ * Starts an empty Postgres with its data in memory, or on the disk when there
+ * can be much of it. It is gone when `stop` is called, and also when this process
+ * is killed: it ends when its input does.
  */
-export async function startThrowaway(project: string): Promise<Throwaway> {
+export async function startThrowaway(project: string, { onDisk = false } = {}): Promise<Throwaway> {
   needDatabaseImage();
   const container = `${project}_test_${randomBytes(4).toString('hex')}`;
   const { user, entrypoint, command } = databaseService('');
   const owned = 'uid=70,gid=70';
+  // A volume without a name goes with its container.
+  const data = onDisk
+    ? ['--volume', '/var/lib/postgresql']
+    : ['--tmpfs', `/var/lib/postgresql:${owned}`];
   const settings = [...IN_A_HURRY, 'max_wal_size=128MB', 'max_connections=100'];
   const child = spawn(
     'docker',
     [
       ...['run', '--rm', '--interactive', '--init', '--name', container, '--user', user],
       ...['--memory', MEMORY, '--publish', '127.0.0.1::5432', '--read-only', '--tmpfs', '/tmp'],
-      ...['--tmpfs', `/var/run/postgresql:${owned}`, '--tmpfs', `/var/lib/postgresql:${owned}`],
+      ...['--tmpfs', `/var/run/postgresql:${owned}`, ...data],
       ...['--env', 'MAKE=yes', '--entrypoint', 'sh', DATABASE_IMAGE, '-c'],
       ...[`${MAKE_DATA}\n${UNTIL_INPUT_ENDS}`, 'sh'],
       ...[...entrypoint, ...command, ...settings.flatMap((setting) => ['-c', setting])],

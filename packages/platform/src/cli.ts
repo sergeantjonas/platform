@@ -9,6 +9,7 @@ const commands: Record<string, () => Promise<(args: string[]) => void | Promise<
   verify: async () => (await import('./verify.ts')).verify,
   push: async () => (await import('./push.ts')).push,
   deploy: async () => (await import('./deploy.ts')).deploy,
+  backup: async () => (await import('./backup.ts')).backup,
   compress: async () => (await import('./compress.ts')).compress,
 };
 
@@ -23,6 +24,8 @@ pnpm platform deploy                    brings the checked-out commit live
 pnpm platform deploy <commit>           goes back to a commit, and holds the next merges
 pnpm platform deploy <commit> --anyway  the same, also when its tables are gone
 pnpm platform deploy --release          ends the hold with the newest commit of main
+pnpm platform backup restore <project>  puts a dump that is on the server back
+pnpm platform backup drill              tests the copies at Backblaze
 pnpm platform compress <folder>         writes the compressed copies of a built page`;
 
 const [name = '', ...args] = process.argv.slice(2);
