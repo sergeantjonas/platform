@@ -1,6 +1,6 @@
 # Databases
 
-**Status:** Plan, agreed on 2026-12-26. Steps 1 to 7 are done: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups. `@vyoh/server/database` opens a database, migrates it, and lets `/health` say when it is away. `@vyoh/platform` gives a project its database for development and tests, checks its migrations and its image, and restores or tests a backup. `pnpm create @vyoh` asks whether a project needs a database, and `launch` refuses a name that still has one. The packages have their part of this from version 0.2.0 on. Only `platform backup drill` without the name of a project needs the version after that. The server has the new deployer and the program for the backups since 2026-12-26, so a project with a database can go online. None has yet: that is step 8, the proof. The steps are at the end.
+**Status:** Plan, agreed on 2026-12-26. Steps 1 to 7 are done: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups, and sends them to our own second server and to Backblaze. `@vyoh/server/database` opens a database, migrates it, and lets `/health` say when it is away. `@vyoh/platform` gives a project its database for development and tests, checks its migrations and its image, and restores or tests a backup. `pnpm create @vyoh` asks whether a project needs a database, and `launch` refuses a name that still has one. The packages have their part of this from version 0.2.0 on. Only `platform backup drill` without the name of a project needs the version after that. The server has the new deployer and the program for the backups since 2026-12-26, so a project with a database can go online. None has yet: that is step 8, the proof. The steps are at the end.
 
 A project that has to remember something gets its own Postgres with one line in its project file. The server makes the database at the first deploy, changes it safely at later ones, and backs it up every night. A project without that line notices nothing of all this.
 
@@ -173,7 +173,10 @@ A dump that fails step 2 is not sent, and ends in `.untested`. A night that was 
 
 For a database of 86 MB, the first three took 2.7 seconds.
 
-**Where copies go** is a list in the runner's settings. It has one place now, a bucket at Backblaze with a lock of 30 days, which nobody can shorten. The second server becomes another kind of place in that list, before Backblaze. The key on the server can only write in that bucket, and the runner refuses any other, every night again. A copy is tried three times. When the answer comes too late, Backblaze can end up with the same copy twice, and both go after their 30 days.
+**Where copies go** is a list in the runner's settings, with two places. The same encrypted copy goes to each. When one place fails, the other still gets its copy, and the night is a failure. A copy is tried three times in each place.
+
+1. **Our own second server** keeps copies for 90 days. The runner signs in there over SSH with a key that is for nothing else, and can add a copy but never list, read, change or remove one. The server answers with the checksum of what it stored, and removes old copies itself. The runner knows the server's own SSH key beforehand and refuses any other, because someone in between could otherwise say that a copy is stored.
+2. **A bucket at Backblaze** is the last copy. It has a lock of 30 days, which nobody can shorten. The key on the server can only write in that bucket, and the runner refuses any other, every night again. When the answer comes too late, Backblaze can end up with the same copy twice, and both go after their 30 days.
 
 **What comes from the scripts of Engram and vyoh.gg:** the three calls to Backblaze, because rclone asks for lists of buckets and files, which a key that can only write may not see. Also no half files under a real name, a checksum that Backblaze verifies, new attempts after a failure, and no passwords in the list of processes.
 
@@ -183,9 +186,9 @@ For a database of 86 MB, the first three took 2.7 seconds.
 
 **Dumps on the server** are in `/backups/<name>`, a folder that the deployer and the runner share and only root can read. `/backups` is what their containers see of `/var/backups/platform` on the server. That one is made by hand, and without it neither of the two starts. The program that makes one lets `pg_dump` run in the database's container and writes what comes out to a file that ends in `.partial`. That gets its real name when it is complete. The deployer cleans up only files called `before-…`, and the runner only `nightly-…`.
 
-**What can be lost** is a day, when the disk of the server dies. A mistake that nobody notices for 30 days cannot be undone.
+**What can be lost** is a day, when the disk of the server dies. A mistake that nobody notices for 90 days cannot be undone, or for 30 when the second server is lost. Someone who asked to be removed stays in the copies as long.
 
-**What is not in a dump** is the role `app` and its password. The deployer makes both again. The settings of the runner, with the public key and the key for Backblaze, are in a file on the server until secrets have their own place. A script in `infra` looks whether the bucket has its lock, and then makes the two keys for Backblaze. The one that only writes goes in that file, and the one that only reads on the laptop. The private key of `age` is with the owner.
+**What is not in a dump** is the role `app` and its password. The deployer makes both again. The settings of the runner, with the public key and the key for Backblaze, are in a file on the server until secrets have their own place. A script in `infra` looks whether the bucket has its lock, and then makes the two keys for Backblaze. The one that only writes goes in that file, and the one that only reads on the laptop. The key for the second server was made on the first one and never leaves it. The private key of `age` is with the owner.
 
 vyoh.gg and Engram keep their own database and backups for now.
 
@@ -207,11 +210,11 @@ The deployer does the restore itself, as a round of that project. So it never ru
 
 With 86 MB, a restore by the deployer took 2.3 seconds, and the site was away for half a second of that. What was replaced stays until someone removes it.
 
-**On a new server,** the project is deployed first, which gives it an empty database. The copy from Backblaze is opened on the laptop and put in `/backups/<name>`, and then the same command restores it (tried with a deployer that started empty). What visitors write in between ends up in `app_before_<time>`.
+**On a new server,** the project is deployed first, which gives it an empty database. The newest copy, from the second server or from Backblaze, is opened on the laptop and put in `/backups/<name>`, and then the same command restores it (tried with a deployer that started empty). What visitors write in between ends up in `app_before_<time>`.
 
 ## When a project goes away
 
-The database never goes with it. When a project leaves the server's list, or drops the line from its project file, its database stays, keeps running and is backed up. `verify` then no longer looks at migrations. The README of the deployer gets the commands that remove the database by hand: a last dump, the database with its volume, and the dumps in `/backups`. What is at Backblaze stays there until its 30 days are over, also when it holds data of people who asked to be removed.
+The database never goes with it. When a project leaves the server's list, or drops the line from its project file, its database stays, keeps running and is backed up. `verify` then no longer looks at migrations. The README of the deployer gets the commands that remove the database by hand: a last dump, the database with its volume, and the dumps in `/backups`. What is at Backblaze stays there until its 30 days are over, also when it holds data of people who asked to be removed. The second server keeps the last copies of a project that sends nothing any more, until someone removes them there by hand.
 
 `launch` refuses a new project with a name that still has a database on the server, and says where those commands are. A project that left the list and comes back is refused too, as it already was for its deploy numbers. The check goes by the label on the volume, so it also finds a database that does not run. Dumps alone do not stop it.
 
@@ -228,9 +231,9 @@ Each step fits one session and is merged on its own. The parts that touch data c
 5. **`@vyoh/platform`.** The field in the project file, the label in the Dockerfile, `platform database`, the database for the tests, the check on migrations, the same question in `platform deploy <commit>`, the image test with a database, and `platform backup restore` and `drill`. Done when the 12 cases of the prototype are tests, and a stand-in for a live site with an older commit is compared too. `restore` works against a deployer on the laptop, also one that starts empty, and `drill` against the stand-in for Backblaze.
 6. **The template, `create` and `launch`.** The question, the added files, and the refusal of a name that still has data. Then the packages are released. Done when this repo's pipeline makes and checks a project of each kind, and the extra time on GitHub's machine is known.
 7. **The server.** Done on 2026-12-26. The new deployer, the runner, the bucket with its lock and its two keys, and the check at healthchecks.io. The owner said yes to each change before it was made. Done when `hello` runs as before, a night without databases reports itself, and a failure sends a mail.
-8. **The proof.** A throwaway project with a database goes online. It gets a migration that passes in the pipeline and fails on the server's data, and a version that is refused after its migration. The deployer is stopped in each step. A column is removed, in one merge and then in two. The data is damaged and restored, once from the server's copy and once from Backblaze. The project is then taken off the list and removed. After that `hello` gets a small database, and keeps it. Done when all of that went as written here, and the first copy of `hello` came back from Backblaze.
+8. **The proof.** A throwaway project with a database goes online. It gets a migration that passes in the pipeline and fails on the server's data, and a version that is refused after its migration. The deployer is stopped in each step. A column is removed, in one merge and then in two. A night puts the same encrypted copy in both places. The data is damaged and restored, once from a dump on the server and once from Backblaze. The project is then taken off the list and removed. After that `hello` gets a small database, and keeps it. Done when all of that went as written here, and the first copy of `hello` came back from Backblaze.
 
-**The second server** gets a step of its own, any time after step 7: the nightly copies go there first, and Backblaze stays the last copy. The server is there since 2026-12-26 and can receive them. A program that sends can add a copy, and never read, change or remove one. The server removes them itself after 90 days. What is left is the new kind of place in the runner, and its key. How to send is in the README of the private repo `infra`, under Receiving backups.
+**The second server** got a step of its own between steps 7 and 8. Done on 2026-12-26. The new kind of place in the runner, its key, and the server's own settings. Done when a file sent with the runner's code and key is there with the right checksum and opens on the laptop, and the key cannot list, read, change or remove it. No project has a database yet, so the first real copy there is part of step 8. How to send is in the README of the private repo `infra`, under Receiving backups.
 
 `hello` does not need a database. It gets one because it is the first project to receive every change of the platform. Without it, nothing on the server would use the database steps or the backups until the next real project.
 
@@ -241,7 +244,7 @@ In this slice `hello` is updated by hand: the version of `@vyoh/platform` and of
 | What | When |
 |---|---|
 | Moving a project to a new major version of Postgres, as a command | when 18 has to go, or a project wants something newer |
-| One copy a month for a year | the first project where a mistake can stay hidden for a month |
+| One copy a month for a year | the first project where a mistake can stay hidden for three months |
 | Saving every change as it happens, so less than a day can be lost | the first project that cannot lose a day |
 | The devhub shows the age, the size and the last test of every backup | with the devhub |
 | A limit on the disk space of one project | the first project that stores files or grows fast |
