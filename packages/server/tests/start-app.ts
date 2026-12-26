@@ -2,17 +2,18 @@ import { type ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import { afterEach } from 'vitest';
+import { afterAll } from 'vitest';
 
 const running = new Set<ChildProcess>();
-afterEach(() => {
+// Not after each test, because some run at the same time.
+afterAll(() => {
   for (const child of running) child.kill('SIGKILL');
   running.clear();
 });
 
-/** Starts the app, and gives its address, its log and a way to stop it. */
-export async function startApp() {
-  const child = spawn(process.execPath, [join(import.meta.dirname, 'app.ts')], {
+/** Starts an app, and gives its address, its log and a way to stop it. */
+export async function startApp(file = 'app.ts', env: NodeJS.ProcessEnv = {}) {
+  const child = spawn(process.execPath, [join(import.meta.dirname, file)], {
     env: {
       ...process.env,
       HOST: '127.0.0.1',
@@ -20,6 +21,7 @@ export async function startApp() {
       COMMIT: 'abc',
       DEPLOY_NUMBER: '3',
       LOG_LEVEL: 'info',
+      ...env,
     },
     stdio: ['ignore', 'pipe', 'inherit'],
   });

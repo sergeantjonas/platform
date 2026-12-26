@@ -5,6 +5,11 @@ export type Deployment = {
   commit: string;
   /** Rises with every deploy; `null` when nothing deployed this process. */
   deployNumber: number | null;
+  /**
+   * True in the container that tests a new version. The old one still runs
+   * beside it, on the same data, so work that starts by itself has to wait.
+   */
+  isCheck: boolean;
   startedAt: Date;
 };
 
@@ -21,6 +26,7 @@ export function readDeployment(name: string, env: NodeJS.ProcessEnv = process.en
     name,
     commit: env.COMMIT || 'unknown',
     deployNumber: readDeployNumber(env.DEPLOY_NUMBER),
+    isCheck: env.DEPLOY_CHECK === 'true',
     startedAt: new Date(),
   };
 }
