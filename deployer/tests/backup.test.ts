@@ -74,7 +74,9 @@ async function projectWithData(name: string, { onTestFinished }: TestContext) {
   return { project, database, dumps: join(backupsDirectory, project.name) };
 }
 
-describe.concurrent('a night', () => {
+// Not at the same time: each takes a network, and Docker has room for about 30,
+// which the other files use too.
+describe('a night', () => {
   test('makes a dump, tests it, and sends a copy that only the owner can open', async (context) => {
     const { expect } = context;
     const { project, database, dumps } = await projectWithData('night', context);
@@ -129,7 +131,6 @@ describe.concurrent('a night', () => {
 
   test('says which databases failed and why, and still does the others', async (context) => {
     const { expect } = context;
-    // One after the other: they share this machine with the tests that watch the time.
     const stopped = await projectWithData('night-stopped', context);
     await mkdir(stopped.dumps);
     await writeFile(join(stopped.dumps, 'nightly-2026-12-26T02-30-00Z.dump.untested'), '');

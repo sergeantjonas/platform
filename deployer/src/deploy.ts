@@ -17,6 +17,7 @@ import { saveEvidence } from './evidence.ts';
 import { type Facts, readFacts, type UnderWay, writeFacts } from './files.ts';
 import { addToHistory } from './history.ts';
 import { migrate } from './migrate.ts';
+import { endLeftovers } from './swap.ts';
 import { waitForAnswer, waitForCheck, watch } from './watch.ts';
 
 export type Project = {
@@ -101,6 +102,8 @@ export async function resume(project: Project, options: Options): Promise<Resume
     await swapAndWatch(job, unfinished, await addressFor(job, unfinished.database));
   }
 
+  // A restore that was cut off can still be swapping, and must not find the project there.
+  if (facts.restoring || facts.stoppedToRestore) await endLeftovers(project);
   const { trouble } = job;
   try {
     await settle(job);
@@ -150,7 +153,7 @@ async function lookAfterDatabase(
 }
 
 /** Makes the database that is there run, and throws when it does not. */
-async function repairDatabase(job: Job): Promise<void> {
+export async function repairDatabase(job: Job): Promise<void> {
   const { missing } = await pull(job, DATABASE_IMAGE);
   const fault = missing ?? (await prepareDatabase(job.project, job.directory, false));
   if (fault) throw new Error(fault);
@@ -259,7 +262,7 @@ function refuseNonsense(mistakes: string[]): void {
   if (mistakes.length > 0) throw new Error(`Cannot deploy with ${mistakes.join(' and ')}.`);
 }
 
-type Job = Options &
+export type Job = Options &
   Pick<Resumed, 'facts' | 'trouble'> & {
     project: Project;
     directory: string;
@@ -480,10 +483,11 @@ async function fail(
 
 /**
  * Leaves the last good version running, and nothing when there is none. Changes
- * nothing when that is already so, also when someone stopped it by hand. It
- * gets a new password only when its database has that password too.
+ * nothing when that is already so, also when someone stopped it by hand, but it
+ * starts what was stopped for a restore. It gets a new password only when its
+ * database has that password too.
  */
-async function settle(job: Job): Promise<void> {
+export async function settle(job: Job): Promise<void> {
   const { project, directory, facts, log, trouble } = job;
   const containers = await containersOf(project.name);
   const { lastGood } = facts;
@@ -499,16 +503,28 @@ async function settle(job: Job): Promise<void> {
   const outdated = !trouble && own.some((one) => hasOldAddress(one, url));
   // There are two of it when its start with a new password was cut off.
   const started = own.length === 1 && own[0]?.status !== 'created';
-  if (started && !outdated && others.length === 0) return;
+  const stopped = facts.stoppedToRestore && own[0]?.status === 'exited';
+  if (started && !stopped && !outdated && others.length === 0) {
+    // Docker can still be stopping it, for a restore that was cut off just then.
+    if (!facts.restoring) await forgetStop(job);
+    return;
+  }
 
-  const step = outdated ? 'giving the new password of its database to' : 'going back to';
-  log(`${step} ${lastGood.deployNumber}`);
+  const back = stopped ? 'starting' : 'going back to';
+  log(`${outdated ? 'giving the new password of its database to' : back} ${lastGood.deployNumber}`);
   const fault = await bringBack(job, lastGood, others).catch(String);
   if (fault || !(await waitForAnswer(project))) {
     const why = fault ?? 'it does not answer';
     throw new Error(`The site is down. ${lastGood.deployNumber} did not come back: ${why}`);
   }
+  await forgetStop(job);
   log(`${lastGood.deployNumber} is back`);
+}
+
+async function forgetStop({ directory, facts }: Job): Promise<void> {
+  if (!facts.stoppedToRestore) return;
+  facts.stoppedToRestore = undefined;
+  await writeFacts(directory, facts);
 }
 
 /** Starts the last good version in the place of others. Returns why it could not, if so. */
@@ -529,5 +545,12 @@ async function bringBack(
     // Killed and not stopped: a version that hangs would take ten seconds to go.
     others.length > 0 && docker(['rm', '--force', ...others.map((one) => one.id)]),
   ]);
-  return start(job.project, lastGood, job.directory, url);
+  const fault = await start(job.project, lastGood, job.directory, url);
+  if (fault) {
+    // Docker has forgotten the networks that this one did not get to. It would
+    // start the next time, without its database and without a word about it.
+    const failed = await containersOf(job.project.name);
+    if (failed.length > 0) await docker(['rm', '--force', ...failed.map((one) => one.id)]);
+  }
+  return fault;
 }

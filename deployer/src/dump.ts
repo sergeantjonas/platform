@@ -9,7 +9,8 @@ import { moveInPlace, PRIVATE, syncFolder } from './files.ts';
 const LIMIT_MS = 2 * 60 * 1000;
 const KEPT = 5;
 const PARTIAL = '.partial';
-const nameOf = (deployNumber: number) => `before-${deployNumber}.dump`;
+/** Of the dump from before a deploy. */
+export const nameOf = (deployNumber: number) => `before-${deployNumber}.dump`;
 // The nightly dumps are in the same folder, and are not for this program to remove.
 const OURS = /^before-\d+\.dump(\.partial)?$/;
 

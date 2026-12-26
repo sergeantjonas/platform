@@ -11,7 +11,7 @@ pnpm run push  # uploads the image that verify built; the pipeline does this
 
 Run these in this folder. The formatting, and the versions of Node and the tools, belong to the whole repo: see its [`README.md`](../README.md).
 
-The tests need Docker and git and take about four minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2150 to 2191. Everything they make is called `deployer-test-…` and is removed afterwards.
+The tests need Docker and git and take about five minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2150 to 2199. Everything they make is called `deployer-test-…` and is removed afterwards.
 
 ## What it reads
 
@@ -98,6 +98,27 @@ A project whose image asks for one gets a Postgres of its own. Its Compose proje
 - Exit code 75 means that a table was in use. The next round tries again with a new dump, and after the fifth round the version has failed. When an earlier round was cut off in the migration, the first dump stays.
 - A dump that fails stops the deploy, and the next round tries again. The version that runs goes on. The log says `cannot dump its database`, with the reason.
 
+**To restore a dump,** put a request in the project's folder, until `platform backup restore` does this. The first command shows the dumps. The last one shows how it went, about a minute later:
+
+```sh
+docker exec platform_deployer-deployer-1 ls -l /backups/<name>
+docker exec platform_deployer-deployer-1 sh -c 'cd /state/<name> && echo "{\"dump\":\"<file>\",\"askedAt\":\"$(date -u +%FT%TZ)\"}" >restore.new && mv restore.new restore.json'
+docker exec platform_deployer-deployer-1 cat /state/<name>/restore-result.json
+```
+
+The next round of the project puts the dump in a new database, runs the migrations of the live version on it, stops the project, swaps the two and starts it again. A new version waits for that.
+
+- **`restored`:** the data from before is still there, under the name in `replaced`. It takes room until you remove it, and what was written after the dump is only in there:
+
+  ```sh
+  docker compose --project-name <name>_database exec --no-TTY database psql --username postgres --command 'drop database <replaced>'
+  ```
+
+- **`failed`:** the project runs on the database that was there, unless `reason` says something else. A request is tried once, so put a new one to try again. When the migration failed, `failed-restore.txt` has its log.
+- **`refused`:** nothing was touched. It takes only a file in `/backups/<name>` that ends in `.dump`, and not the one from before the deploy that is live: go back to the version before that first. A request of more than an hour ago is refused too.
+
+A copy from somewhere else can be put in that folder first, with `docker cp`. The project has to be live, with a database.
+
 **To remove a database,** first remove the project as above, or deploy a version that asks for none. Then make a last dump, and look whether it lists the tables:
 
 ```sh
@@ -168,15 +189,18 @@ disk: 41.3 GB free
 
 A deploy that was overtaken by a newer one before it had a result has no line in the history. When a number has two lines, the last one counts.
 
-| File                            | Holds                                                                                                           |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `history.jsonl`                 | one line per deploy: project, number, commit, result and time                                                   |
-| `projects.json`                 | the last list that could be read, for a start without a network                                                 |
-| `<name>/facts.json`             | the last good version, the deploy numbers that failed, and what a deploy without a result did with its database |
-| `<name>/compose.yaml`           | the Compose file of the version that runs                                                                       |
-| `<name>/check.yaml`             | the same for the check container                                                                                |
-| `<name>/migrate.yaml`           | the same for its migration                                                                                      |
-| `<name>/database.yaml`          | the same for its database                                                                                       |
-| `<name>/database-password`      | the password of its database: a new one is made when it is lost                                                 |
-| `<name>/failed-<number>.txt`    | why that deploy failed, with its log and exit codes                                                             |
-| `list.git`, `<name>/deploy.git` | copies of the branches it reads, which it makes again when needed                                               |
+| File                            | Holds                                                                                                      |
+| ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `history.jsonl`                 | one line per deploy: project, number, commit, result and time                                              |
+| `projects.json`                 | the last list that could be read, for a start without a network                                            |
+| `<name>/facts.json`             | the last good version, the deploy numbers that failed, and what a deploy or a restore without a result did |
+| `<name>/compose.yaml`           | the Compose file of the version that runs                                                                  |
+| `<name>/check.yaml`             | the same for the check container                                                                           |
+| `<name>/migrate.yaml`           | the same for its migration                                                                                 |
+| `<name>/database.yaml`          | the same for its database                                                                                  |
+| `<name>/database-password`      | the password of its database: a new one is made when it is lost                                            |
+| `<name>/failed-<number>.txt`    | why that deploy failed, with its log and exit codes                                                        |
+| `<name>/failed-restore.txt`     | the same for the last restore of which the migration failed                                                |
+| `<name>/restore.json`           | a dump that someone wants restored, until that has a result                                                |
+| `<name>/restore-result.json`    | how the last restore went                                                                                  |
+| `list.git`, `<name>/deploy.git` | copies of the branches it reads, which it makes again when needed                                          |
