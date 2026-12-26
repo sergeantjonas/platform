@@ -129,6 +129,8 @@ docker exec platform_deployer-deployer-1 rm -rf /backups/<name>
 docker exec platform_deployer-deployer-1 rm -f /state/<name>/database-password /state/<name>/database.yaml
 ```
 
+The sealed copies in other places are not touched by this. Those at Backblaze go by themselves. Ours on the second server do not: it keeps the last copies of a project that sends nothing any more, until someone removes the folder there.
+
 **When a repo is renamed,** its database still belongs to the old name, and the next version is refused. Change that together with the server's list, and before the next deploy, because a deploy number that failed is not tried again:
 
 ```sh
@@ -156,12 +158,24 @@ docker compose --project-name <name>_database logs --tail 50
 ```json
 {
   "recipient": "age1…",
-  "places": [{ "kind": "backblaze", "bucket": "<name>", "keyId": "…", "key": "…" }],
+  "places": [
+    {
+      "kind": "server",
+      "name": "<what the report calls it>",
+      "address": "ssh://receiver@<its address>",
+      "hostKey": "ssh-ed25519 AAAA…",
+      "identity": "/run/secrets/<the private key>"
+    },
+    { "kind": "backblaze", "bucket": "<name>", "keyId": "…", "key": "…" }
+  ],
   "reportTo": "https://hc-ping.com/<the check>"
 }
 ```
 
-`recipient` is the public key of the owner, for [`age`](https://age-encryption.org). A key for Backblaze has to have `writeFiles` for that one bucket and nothing else, or the copy is not sent.
+`recipient` is the public key of the owner, for [`age`](https://age-encryption.org). `places` is where the copies go, in that order. There are two kinds:
+
+- **`backblaze`** is a bucket there. Its key has to have `writeFiles` for that one bucket and nothing else, or the copy is not sent.
+- **`server`** is a server of our own that takes copies over SSH. `hostKey` is that server's own ed25519 key. With any other key nothing is sent, because someone in between could answer that a copy is stored. `identity` is a file in the container with the private key that signs in there, which only its owner may read. What that server has to do is below.
 
 **Every night** it takes each volume with the label `gg.vyoh.database-of`, one after the other. It dumps the database to `/backups/<name>/nightly-<time>.dump`, restores that in a Postgres of its own, and sends a sealed copy to every place as `<name>/nightly-<time>.dump.age`. The report goes to healthchecks.io and into the log:
 
@@ -178,6 +192,8 @@ disk: 41.3 GB free
 - **To do a night right away,** remove `/backups/last-night.json` and restart the container.
 - **What Postgres says about a row** that it cannot restore is only in the log, and not in the report.
 - **A database that is not the deployer's** is backed up too when its volume has the label, with a name that no other has. Compose has to run it, from an image of Postgres 18 or older. Its database is called `app`, everything in there belongs to the role `app` or `postgres`, and `postgres` can sign in from inside the container without a password. The test uses `<volume>_test` as the name of a container and a volume, and removes what has that name.
+
+**A server that takes copies** gets `store <name>/nightly-<time>.dump.age <sha256>` as the command, and the copy as its input. It answers `stored <sha256>` once it has the whole copy, also when it had the same one already. It ends with code 2 and says `refused: <why>` when the same try will never work. After anything else the copy is tried again, three times in all. A try ends after 50 minutes, so the server can let one wait for another. The places after it wait as long.
 
 ## What it keeps
 

@@ -1,7 +1,12 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { TestContext } from 'vitest';
+import { join } from 'node:path';
+import { inject, type TestContext, vi } from 'vitest';
+import type { Server } from '../src/backup/places.ts';
+import { docker, dockerOutput } from '../src/docker.ts';
+import { RECEIVER } from './versions.ts';
 
 export type Fault =
   | 'refuses'
@@ -138,6 +143,61 @@ function listOf(copies: { name: string }[], asked: URLSearchParams) {
 }
 
 const busy = { status: 503, code: 'service_unavailable', message: 'no tomes available' };
+
+export type ServerFault =
+  /** Says that another try is useless. */
+  | 'refuses'
+  | 'is busy'
+  /** In the middle of the copy. */
+  | 'breaks off'
+  /** After it stored the copy. */
+  | 'answers late'
+  | 'kept something else';
+
+/**
+ * A real SSH server that takes copies like the second server, with the given
+ * faults first, one per try. What it runs is in `receiver/`.
+ */
+export async function standInForServer(context: Context, faults: ServerFault[] = []) {
+  const name = `${RECEIVER}-${randomUUID()}`;
+  const given = ['--env', `FAULTS=${faults.map((fault) => `${fault}\n`).join('')}`];
+  await docker([
+    'run',
+    '--detach',
+    '--name',
+    name,
+    '--publish',
+    '127.0.0.1::22',
+    ...given,
+    RECEIVER,
+  ]);
+  context.onTestFinished(async () => {
+    await docker(['rm', '--force', name]);
+  });
+  await vi.waitUntil(async () => /listening/.test((await dockerOutput(['logs', name])).stderr), {
+    timeout: 20_000,
+  });
+  const read = (path: string) => docker(['exec', name, 'cat', path]);
+  const identity = join(await mkdtemp(join(inject('stateDirectory'), 'sender-')), 'key');
+  await writeFile(identity, `${await read('/sender')}\n`, { mode: 0o600 });
+  const [type, key] = (await read('/etc/ssh/ssh_host_ed25519_key.pub')).split(' ');
+  const settings: Server = {
+    kind: 'server',
+    name: 'second-server',
+    address: `ssh://receiver@127.0.0.1:${(await docker(['port', name, '22'])).split(':').at(-1)}`,
+    hostKey: `${type} ${key}`,
+    identity,
+  };
+  const ip = '{{.NetworkSettings.Networks.bridge.IPAddress}}';
+  return {
+    settings,
+    /** Where another container finds it. */
+    fromContainer: `ssh://receiver@${await docker(['inspect', '--format', ip, name])}`,
+    /** What is in a copy there. */
+    copy: (path: string) => read(`/copies/${path}`),
+    calls: async () => (await read('/copies/.calls')).split('\n'),
+  };
+}
 
 /** Answers like healthchecks.io, with the given answers first. */
 export async function standInForHealthchecks(context: Context, answers: string[] = []) {

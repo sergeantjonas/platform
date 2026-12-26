@@ -1,5 +1,9 @@
+import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { once } from 'node:events';
 import { createReadStream } from 'node:fs';
+import { open } from 'node:fs/promises';
+import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { ask, Refused } from './ask.ts';
 
@@ -21,6 +25,18 @@ export type Backblaze = {
   key: string;
   /** Where its API is. Only the tests give another one. */
   address?: string;
+};
+
+export type Server = {
+  kind: 'server';
+  /** What the report calls it. */
+  name: string;
+  /** Such as `ssh://receiver@192.0.2.1`. */
+  address: string;
+  /** Its own SSH key, as `ssh-ed25519 AAAA…`. */
+  hostKey: string;
+  /** The file with the private key that signs in there. */
+  identity: string;
 };
 
 const LIMITS = { answerMs: 30_000, uploadMs: 10 * 60 * 1000 };
@@ -55,7 +71,7 @@ export function backblaze(settings: Backblaze, limits = LIMITS): Place {
       limitMs: limits.answerMs,
     });
     // Backblaze keeps nothing when what arrives has another checksum.
-    const sha1 = await sha1Of(path);
+    const sha1 = await checksumOf('sha1', path);
     const stored = await ask('uploading', target.uploadUrl, {
       headers: {
         authorization: target.authorizationToken,
@@ -72,12 +88,86 @@ export function backblaze(settings: Backblaze, limits = LIMITS): Place {
   return { name: 'Backblaze', send };
 }
 
+/** Longer than the 45 minutes after which it gives up itself, and says why. */
+const TAKES_AT_MOST_MS = 50 * 60 * 1000;
+
+/**
+ * A server that takes a copy over SSH, and never gives, changes or removes one.
+ * It has one command, `store <name> <sha256>`, and answers `stored <sha256>`. The
+ * same copy again gets the same answer.
+ */
+export function server(settings: Server, limitMs = TAKES_AT_MOST_MS): Place {
+  const { address, hostKey, identity } = settings;
+  const options = {
+    BatchMode: 'yes',
+    ConnectTimeout: '10',
+    // Notices within a minute that the other side is gone, also while it waits.
+    ServerAliveInterval: '15',
+    // As an option and not with -i, which goes on to other keys without the file.
+    IdentityFile: identity,
+    IdentitiesOnly: 'yes',
+    IdentityAgent: 'none',
+    // Only this key and no list of known ones: someone in between could
+    // otherwise answer that a copy is stored.
+    StrictHostKeyChecking: 'yes',
+    HostKeyAlgorithms: 'ssh-ed25519',
+    KnownHostsCommand: `/bin/echo %H ${hostKey}`,
+    UserKnownHostsFile: 'none',
+    GlobalKnownHostsFile: 'none',
+  };
+  const ssh = [
+    '-F',
+    'none',
+    ...Object.entries(options).flatMap(([option, value]) => ['-o', `${option}=${value}`]),
+    address,
+  ];
+
+  async function send(path: string, name: string): Promise<void> {
+    const sha256 = await checksumOf('sha256', path);
+    const file = await open(path);
+    try {
+      const child = spawn('ssh', [...ssh, `store ${name} ${sha256}`], {
+        stdio: [file.fd, 'pipe', 'pipe'],
+        timeout: limitMs,
+        killSignal: 'SIGKILL',
+      });
+      const [answer, errors, [code, signal]] = await Promise.all([
+        textOf(child.stdout),
+        textOf(child.stderr),
+        once(child, 'close'),
+      ]);
+      if (child.killed) throw new Error(`sending: no answer within ${limitMs / 1000} seconds`);
+      if (code !== 0) {
+        const lines = errors.split('\n');
+        const refused = lines.find((line) => line.startsWith('refused: '));
+        // Its own way to say that the same try will never work.
+        const Fault = refused && code === 2 ? Refused : Error;
+        // The last line of ssh only says that it failed, and the reason is before it.
+        const why = refused ?? (lines.slice(-3).join(' ') || `ssh ended with ${code ?? signal}`);
+        throw new Fault(`sending: ${why.slice(0, 300)}`);
+      }
+      if (answer !== `stored ${sha256}`) {
+        throw new Error('sending: it did not say that it has this copy');
+      }
+    } finally {
+      await file.close();
+    }
+  }
+
+  return { name: settings.name, send };
+}
+
+const textOf = async (stream: Readable | null) =>
+  Buffer.concat((await stream?.toArray()) ?? [])
+    .toString()
+    .trim();
+
 type Bucket = { id: string; name: string | null };
 
 const list = (names: unknown[] | undefined | null) => names?.join(', ') || 'nothing it names';
 
-async function sha1Of(path: string): Promise<string> {
-  const hash = createHash('sha1');
+async function checksumOf(algorithm: 'sha1' | 'sha256', path: string): Promise<string> {
+  const hash = createHash(algorithm);
   await pipeline(createReadStream(path), hash);
   return hash.digest('hex');
 }

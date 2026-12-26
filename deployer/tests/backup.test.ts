@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   chmod,
+  copyFile,
   mkdir,
   mkdtemp,
   readdir,
@@ -18,7 +20,7 @@ import { tryAgain } from '../src/backup/ask.ts';
 import { findDatabases, type Tables } from '../src/backup/databases.ts';
 import { lastDue } from '../src/backup/every-night.ts';
 import { night, type Options } from '../src/backup/night.ts';
-import { backblaze } from '../src/backup/places.ts';
+import { backblaze, type Place, type Server, server } from '../src/backup/places.ts';
 import { reportTo } from '../src/backup/report.ts';
 import { parseSettings } from '../src/backup/settings.ts';
 import { testRestore } from '../src/backup/test-restore.ts';
@@ -33,8 +35,10 @@ import {
   type Fault,
   READER,
   REMOVER,
+  type ServerFault,
   standInForBackblaze,
   standInForHealthchecks,
+  standInForServer,
 } from './stand-ins.ts';
 
 const { stateDirectory, backupsDirectory } = folders;
@@ -263,9 +267,14 @@ echo plain >"$(echo "$from" | sed s/age$/dump/)"; sleep 60\n`;
     const upload: Fault[] = ['refuses', 'breaks off', 'refuses'];
     const broken = await standInForBackblaze(context, { upload });
     const good = await standInForBackblaze(context);
-    const places = [placeAt(broken.address), placeAt(good.address)];
+    // Nothing listens there.
+    const address = 'ssh://receiver@127.0.0.1:1';
+    const hostKey = 'ssh-ed25519 AAAA';
+    const away = server({ kind: 'server', name: 'away', address, hostKey, identity: '/none' });
+    const places = [away, placeAt(broken.address), placeAt(good.address)];
     const { ok, report } = await night([database], options({ places }));
     expect(ok).toBe(false);
+    expect(report).toMatch(/FAILED: not sent to away: sending: ssh: connect to .* refused, FAILED/);
     expect(report).toContain(
       'FAILED: not sent to Backblaze: uploading: 503 service_unavailable: no tomes available\n',
     );
@@ -312,15 +321,16 @@ echo plain >"$(echo "$from" | sed s/age$/dump/)"; sleep 60\n`;
 
 describe.concurrent('sending a copy', () => {
   const CONTENT = 'a sealed copy';
-  const send = async (address: string) => {
+  const sendTo = async (place: Place) => {
     const path = join(await mkdtemp(join(stateDirectory, 'copy-')), 'copy');
     await writeFile(path, CONTENT);
     await tryAgain(
-      () => placeAt(address).send(path, 'notes/copy.age'),
+      () => place.send(path, 'notes/copy.age'),
       10,
       () => {},
     );
   };
+  const send = (address: string) => sendTo(placeAt(address));
 
   for (const [call, fault] of [
     ['signIn', 'refuses'],
@@ -368,6 +378,49 @@ describe.concurrent('sending a copy', () => {
       expect(calls).toEqual(['sign in']);
     });
   }
+
+  // Only what waits for an answer that is late has to be quick.
+  const limitOf = (fault: ServerFault) => (fault === 'answers late' ? 6_000 : 60_000);
+  for (const [fault, message] of [
+    ['is busy', 'refused: another copy is still arriving'],
+    ['breaks off', /closed|reset|Broken pipe|ended with/],
+    ['answers late', 'no answer within 6 seconds'],
+    ['kept something else', 'it did not say that it has this copy'],
+  ] as const) {
+    test(`works the third time when a server ${fault} twice`, async (context) => {
+      const { expect } = context;
+      const { settings, copy, calls } = await standInForServer(context, [fault, fault]);
+      await sendTo(server(settings, limitOf(fault)));
+      expect(await copy('notes/copy.age')).toBe(CONTENT);
+      const sha256 = createHash('sha256').update(CONTENT).digest('hex');
+      expect(await calls()).toEqual(Array(3).fill(`store notes/copy.age ${sha256}`));
+    });
+
+    test(`stops after the third time when a server ${fault}, and says so`, async (context) => {
+      const { expect } = context;
+      const { settings, calls } = await standInForServer(context, [fault, fault, fault]);
+      const error = await sendTo(server(settings, limitOf(fault))).catch((error) => error);
+      expect(error.message).toMatch(/^sending: /);
+      expect(error.message).toMatch(message);
+      expect(await calls()).toHaveLength(3);
+    });
+  }
+
+  test('stops at once when a server refuses', async (context) => {
+    const { expect } = context;
+    const { settings, calls } = await standInForServer(context, ['refuses']);
+    const wanted = 'sending: refused: another copy has this name';
+    await expect(sendTo(server(settings))).rejects.toThrow(wanted);
+    expect(await calls()).toHaveLength(1);
+  });
+
+  test('sends nothing to a server with another key', async (context) => {
+    const { expect } = context;
+    const { settings, calls } = await standInForServer(context);
+    const other: Server = { ...settings, hostKey: settings.hostKey.replace(/.{8}$/, 'AAAAAAAA') };
+    await expect(sendTo(server(other))).rejects.toThrow('Host key verification failed');
+    await expect(calls()).rejects.toThrow('No such file');
+  });
 });
 
 describe.concurrent('the report', () => {
@@ -395,12 +448,22 @@ describe.concurrent('the report', () => {
 test('the settings are refused without saying what is in them', ({ expect }) => {
   const place = { kind: 'backblaze', bucket: BUCKET, keyId: 'the-id', key: 'the-key' };
   const good = { recipient, places: [place], reportTo: 'https://hc-ping.com/the-check' };
-  expect(parseSettings(JSON.stringify(good)).places.map(({ name }) => name)).toEqual(['Backblaze']);
+  const second: Server = {
+    kind: 'server',
+    name: 'second-server',
+    address: 'ssh://receiver@192.0.2.1',
+    hostKey: 'ssh-ed25519 AAAA',
+    identity: '/run/secrets/key',
+  };
+  const both = parseSettings(JSON.stringify({ ...good, places: [second, place] }));
+  expect(both.places.map(({ name }) => name)).toEqual(['second-server', 'Backblaze']);
   const wrong: [object, string][] = [
     [{ recipient: 'AGE-SECRET-KEY-1' }, '"recipient" is not a public key of age.'],
     [{ places: [] }, '"places" names no place for the copies.'],
     [{ places: [{ ...place, kind: 'ftp' }] }, 'place 1 is of an unknown kind.'],
-    [{ places: [place, { ...place, key: '' }] }, 'place 2 has no "key".'],
+    [{ places: [place, { ...place, key: '' }] }, 'place 2 has no "key", or a wrong one.'],
+    [{ places: [{ ...second, address: '-oX' }] }, 'place 1 has no "address", or a wrong one.'],
+    [{ places: [{ ...second, hostKey: '' }] }, 'place 1 has no "hostKey", or a wrong one.'],
     [{ reportTo: 'the-check' }, '"reportTo" is not an address.'],
   ];
   for (const [change, mistake] of wrong) {
@@ -421,7 +484,8 @@ test('a night is due once a day', ({ expect }) => {
 test('the runner does a night that was missed, once, and gives up when it keeps being cut off', async (context) => {
   const { expect, onTestFinished } = context;
   const { project, database } = await projectWithData('runner', context);
-  const [copies, checks] = [
+  const [second, copies, checks] = [
+    await standInForServer(context),
     await standInForBackblaze(context),
     await standInForHealthchecks(context),
   ];
@@ -437,9 +501,13 @@ exec /usr/local/bin/docker "$@"
   await writeFile(join(files, 'docker'), wrapper);
   await chmod(join(files, 'docker'), 0o755);
   const address = fromContainer(copies.address);
-  const place = { kind: 'backblaze', bucket: BUCKET, keyId: 'the-id', key: 'the-key', address };
-  const settings = { recipient, places: [place], reportTo: fromContainer(checks.address) };
+  const places = [
+    { ...second.settings, address: second.fromContainer, identity: '/settings/key' },
+    { kind: 'backblaze', bucket: BUCKET, keyId: 'the-id', key: 'the-key', address },
+  ];
+  const settings = { recipient, places, reportTo: fromContainer(checks.address) };
   await writeFile(join(files, 'backups.json'), JSON.stringify(settings));
+  await copyFile(second.settings.identity, join(files, 'key'));
 
   const container = `${project.name}-backups`;
   const inTwelveHours = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString().slice(11, 16);
@@ -470,6 +538,8 @@ exec /usr/local/bin/docker "$@"
   await says('the next night begins at ', 1);
   expect(checks.reports[0]?.text).toMatch(new RegExp(`\n${project.name}: \\d\\.\\d kB\n`));
   expect(copies.copies).toHaveLength(1);
+  const sent = `store ${copies.copies[0]?.name} `;
+  expect(await second.calls()).toEqual([expect.stringContaining(sent)]);
   await docker(['restart', container]);
   await says('the next night begins at ', 2);
   await says('backing up', 1);

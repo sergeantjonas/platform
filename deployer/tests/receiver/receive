@@ -1,0 +1,45 @@
+#!/bin/sh
+# What the program that sends gets when it signs in. The names that it takes, the
+# answers and the exit codes are those of the second server.
+set -eu
+cd /copies
+fault=$(head -n 1 .faults)
+sed -i 1d .faults
+echo "$SSH_ORIGINAL_COMMAND" >> .calls
+
+refuse() {
+    echo "refused: $2" >&2
+    exit "$1"
+}
+
+echo "$SSH_ORIGINAL_COMMAND" \
+    | grep -qxE 'store [a-z0-9][a-z0-9.-]{0,62}/[A-Za-z0-9][A-Za-z0-9._-]{0,195}\.age [0-9a-f]{64}' \
+    || refuse 2 'this only takes "store <folder>/<file>.age <sha256>"'
+# shellcheck disable=SC2086
+set -- $SSH_ORIGINAL_COMMAND
+checksum_of() { sha256sum "$1" | cut -d ' ' -f 1; }
+
+case "$fault" in
+    refuses) refuse 2 'another copy has this name' ;;
+    'is busy') refuse 1 'another copy is still arriving' ;;
+    'breaks off')
+        head -c 5 > /dev/null
+        # The end of the connection that belongs to this user.
+        pkill -9 -u receiver sshd-session
+        exit 1
+        ;;
+esac
+if [ -e "$2" ]; then
+    [ "$(checksum_of "$2")" = "$3" ] || refuse 2 'another copy has this name'
+    cat > /dev/null
+else
+    mkdir -p "$(dirname "$2")"
+    cat > .receiving
+    [ "$(checksum_of .receiving)" = "$3" ] || refuse 1 'what arrived has another checksum'
+    mv .receiving "$2"
+fi
+case "$fault" in
+    'answers late') sleep 30 ;;
+    'kept something else') set -- "$1" "$2" "$(echo else | sha256sum | cut -d ' ' -f 1)" ;;
+esac
+echo "stored $3"
