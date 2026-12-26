@@ -1,6 +1,6 @@
 # Databases
 
-**Status:** Plan, agreed on 2026-12-26. Steps 1 and 2 and the nightly backups of step 3 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, and runs the migrations. A second program makes the backups. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
+**Status:** Plan, agreed on 2026-12-26. Steps 1 to 3 are built: the deployer makes a database for an image that asks for one, dumps it before every deploy, runs the migrations, and restores a dump when it is asked to. A second program makes the nightly backups. No image asks for one yet, and the deployer on the server is still the one from before. The steps are at the end.
 
 A project that has to remember something gets its own Postgres with one line in its project file. The server makes the database at the first deploy, changes it safely at later ones, and backs it up every night. A project without that line notices nothing of all this.
 
@@ -154,7 +154,7 @@ Every night, for each of them:
 
 A dump that fails step 2 is not sent, and ends in `.untested`. A night that was missed or cut off is done when the runner is back, and at most three times, because something in it could be what stops the runner.
 
-For a database of 68 MB, the first three took 3.8 seconds.
+For a database of 86 MB, the first three took 2.7 seconds.
 
 **Where copies go** is a list in the runner's settings. It has one place now, a bucket at Backblaze with a lock of 30 days, which nobody can shorten. The second server becomes another kind of place in that list, before Backblaze. The key on the server can only write in that bucket, and the runner refuses any other, every night again. A copy is tried three times. When the answer comes too late, Backblaze can end up with the same copy twice, and both go after their 30 days.
 
@@ -174,19 +174,21 @@ vyoh.gg and Engram keep their own database and backups for now.
 
 ### Restoring
 
-`platform backup restore <project>` on the laptop shows the dumps that are on the server, both the nightly ones and those from before a deploy, and asks which one. It passes the choice to the deployer as a request: a file in the project's folder, with the name of the dump and the time of asking. The deployer accepts only a complete dump in `/backups/<name>`, and never a `.partial`. The command waits for the result, which the deployer writes beside the request.
+`platform backup restore <project>` on the laptop shows the dumps that are on the server, both the nightly ones and those from before a deploy, and asks which one. It passes the choice to the deployer as a request: a file in the project's folder, with the name of the dump and the time of asking. The deployer accepts only a complete dump in `/backups/<name>`, and never a `.partial` or an `.untested`. The command waits for the result, which the deployer writes beside the request. A request that is older than an hour when the deployer first sees it is refused, so a deployer that was away for a day does not take a project back a day. Until the command is there, the deployer's README says how to ask by hand.
 
 The deployer does the restore itself, as a round of that project. So it never runs at the same time as a deploy, which waits until the restore is over.
 
-1. It restores the dump into a new database beside the damaged one.
+1. It restores the dump into a new database beside the damaged one, `app_restored`.
 2. It runs `migrate.ts` of the live version on the new one, because the dump can be older.
 3. It stops the app, swaps the two by name, and starts the app. The swap waits at most 30 seconds for someone else who uses the database, such as the nightly dump.
 
-- **A request is tried once.** When a step fails, or all of it takes more than 10 minutes, the app runs again on the database that was there, the request ends, and the command says why.
-- **One that was cut off is finished by the next round.** What was replaced is called `app_before_<time of asking>`. When that name is there, the swap is done, and the round only starts the app and ends the request. Otherwise it starts the app first, and begins again with step 1. The swap itself is one transaction: a trial that failed halfway left both names as they were.
+- **A request is tried once.** When a step fails, or the first two take more than 10 minutes, the app runs again on the database that was there, the request ends, and the command says why. That is also what happens when the app does not answer within 30 seconds on the restored database: the two are swapped back. When someone else uses the database just then, that can fail too. The app then stays on the restored one, and the result says so.
+- **One that was cut off is finished by the next round.** What was replaced is called `app_before_<time of asking>`. When that name is there, the swap is done, and the round only starts the app and ends the request. Otherwise it starts the app first, and begins again with step 1, within the same 10 minutes. A swap that is still waiting in the database when the deployer is cut off is ended first. The swap itself is one transaction: a trial that failed halfway left both names as they were.
 - **After a deploy that wrote wrong values,** go back to the version before it first, and restore then. Otherwise step 2 would run the same migration again. The deployer refuses the dump from before the deploy that is live, and says this.
+- **A deploy that was cut off after its dump** makes a new one after a restore, because the first one has the other data. That one is replaced.
+- **An app that someone stopped by hand** is started once the restored database is in place, and left alone when the restore fails before that.
 
-With 68 MB, restoring and swapping took 2 seconds together. What was replaced stays until someone removes it.
+With 86 MB, a restore by the deployer took 2.3 seconds, and the site was away for half a second of that. What was replaced stays until someone removes it.
 
 **On a new server,** the project is deployed first, which gives it an empty database. The copy from Backblaze is opened on the laptop and put in `/backups/<name>`, and then the same command restores it. What visitors write in between ends up in `app_before_<time>`.
 

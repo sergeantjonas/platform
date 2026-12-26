@@ -33,7 +33,7 @@ export async function ask(what: string, url: string, question: Question): Promis
 
 export async function askForText(what: string, url: string, { headers, send, limitMs }: Question) {
   const signal = AbortSignal.timeout(limitMs);
-  // Not fetch: that kept all of a file of 629 MB in memory while it sent it.
+  // Not fetch with the file as a Blob: that keeps all of it in memory.
   const start = url.startsWith('https:') ? httpsRequest : httpRequest;
   const request = start(url, { method: send ? 'POST' : 'GET', headers, signal, agent: false });
   try {

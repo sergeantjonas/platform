@@ -5,6 +5,7 @@ import { deploy, resume, type Version } from './deploy.ts';
 import { replaceFile } from './files.ts';
 import { fileIn } from './git.ts';
 import { type Entry, parseDeploy, parseList } from './list.ts';
+import { restoreIfAsked } from './restore.ts';
 
 export type Settings = {
   stateDirectory: string;
@@ -48,7 +49,9 @@ export async function run(settings: Settings): Promise<void> {
       async (say) => {
         const options = { stateDirectory, backupsDirectory, log: say };
         const known = entries.get(name);
-        const resumed = known && (await resume(known, options));
+        // Before anything from outside is asked, which a restore does not need.
+        const resumed =
+          known && (await restoreIfAsked(known, options, await resume(known, options)));
         // The copy may be old: a project that was taken off the list meanwhile
         // is only finished, and gets no new version.
         await firstLook.promise;

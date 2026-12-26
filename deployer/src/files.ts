@@ -10,6 +10,17 @@ export type Facts = {
   failed: number[];
   /** Only while a deploy with a database has no result yet. */
   underWay?: UnderWay | undefined;
+  /** Only while a restore that someone asked for has no result yet. */
+  restoring?: Restoring | undefined;
+  /** The deployer stopped the project for a restore, and has to start it again. */
+  stoppedToRestore?: true | undefined;
+};
+
+export type Restoring = {
+  /** Of the request. */
+  askedAt: string;
+  /** The first time. It gets ten minutes, also when it was cut off. */
+  startedAt: string;
 };
 
 /** What a deploy did with its database, as far as nothing else tells. */

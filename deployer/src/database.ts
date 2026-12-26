@@ -97,7 +97,7 @@ export async function databaseContainerOf(project: Project): Promise<string> {
   return container.id;
 }
 
-const databaseContainersOf = (project: Project) =>
+export const databaseContainersOf = (project: Project) =>
   containersOf(databaseNameOf(project), `com.docker.compose.service=${SERVICE}`);
 
 async function readPassword(directory: string): Promise<string | undefined> {

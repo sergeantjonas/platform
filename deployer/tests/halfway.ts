@@ -55,10 +55,19 @@ export async function appsOf({ name }: Project) {
 }
 
 /** Asks the project's database something as its administrator. */
-export const query = ({ name }: Project, sql: string) =>
+export const query = ({ name }: Project, sql: string, database = 'app') =>
   docker([
     ...['compose', '--project-name', `${name}_database`, 'exec', '--no-TTY', 'database'],
-    ...['psql', '--username', 'postgres', '--tuples-only', '--no-align', '--command', sql, 'app'],
+    ...[
+      'psql',
+      '--username',
+      'postgres',
+      '--tuples-only',
+      '--no-align',
+      '--command',
+      sql,
+      database,
+    ],
   ]);
 
 /** Such as `database:running`, and `making` for the container that makes the data. */
@@ -75,15 +84,16 @@ export async function stateOfDatabase({ name }: Project): Promise<string> {
 }
 
 /**
- * Starts a deploy, waits until it says it is at `step` and Docker is in the
- * state that `halfway` describes, and kills it with all it started. Fails when
- * the kill came too late to leave that state behind.
+ * Starts a deploy, or without a version what a round does before one. Waits
+ * until it says it is at `step` and Docker is in the state that `halfway`
+ * describes, and kills it with all it started. Fails when the kill came too late
+ * to leave that state behind.
  */
 export async function killAt(
   step: string,
   halfway: RegExp,
   project: Project,
-  version: Version,
+  version: Version | undefined,
   look = () => stateOf(step.startsWith('checking') ? `${project.name}_check` : project.name),
 ) {
   const script = join(import.meta.dirname, 'deploy-once.ts');
