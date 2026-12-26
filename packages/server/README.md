@@ -98,7 +98,7 @@ A new version is first tested in a container beside the old one, on the same dat
 if (!app.deployment.isCheck) sendWaitingNotifications();
 ```
 
-`app.deployment` is there once the app has loaded, so read it in a plugin. The deployer says that it is a check from build step 7 of [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md) on. Before that, `isCheck` is false there too.
+`app.deployment` is there once the app has loaded, so read it in a plugin. The deployer says that it is a check through the variable `DEPLOY_CHECK`.
 
 ## In the page
 

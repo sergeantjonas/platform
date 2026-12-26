@@ -98,7 +98,7 @@ It looks at tables and columns, and not at views, indexes or rules such as `uniq
 
 ## Backups
 
-The deployer dumps a database before every deploy, and every night a second program does and sends a sealed copy to Backblaze. Both commands run on the owner's laptop, in any project. The server does its part from build step 7 of [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md) on.
+The deployer dumps a database before every deploy, and every night a second program does and sends a sealed copy to Backblaze. Both commands run on the owner's laptop, in any project. What the server does is in [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md).
 
 **`platform backup restore <project>`** shows the dumps on the server and asks which one to put back. It needs `ssh vyoh`. The deployer does the work, within a minute or after the deploy that is under way, and the command waits until it says how that went. The data from before stays on the server under another name, and the command ends with the line that removes it. To skip the question, give the name of the dump behind the project.
 
