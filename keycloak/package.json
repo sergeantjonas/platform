@@ -11,5 +11,11 @@
     "save": "node scripts/save.ts",
     "load": "node scripts/load.ts",
     "push": "node scripts/push.ts"
+  },
+  "devDependencies": {
+    "@fontsource-variable/archivo": "5.3.1",
+    "@fontsource-variable/bricolage-grotesque": "5.3.1",
+    "@types/css-tree": "3.2.0",
+    "css-tree": "3.2.1"
   }
 }
