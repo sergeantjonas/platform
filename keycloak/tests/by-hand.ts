@@ -45,7 +45,7 @@ await server.makeDatabase();
 await server.start(readImage().tag);
 await server.bringInSettings(readImage().tag);
 const settings = new Admin(server, 'settings');
-await settings.change('PUT', '', { webAuthnPolicyPasswordlessRpId: 'localhost' });
+await settings.changeRealm({ webAuthnPolicyPasswordlessRpId: 'localhost' });
 await settings.makeAccount('someone', 'welcome');
 await settings.makeNewAccount('new', 'welcome');
 const deployer = new Admin(server, 'deployer');
@@ -55,12 +55,12 @@ for (const name of Object.keys(PROJECTS) as Name[]) {
     clientId: `project-${name}`,
     baseUrl: at(name),
     redirectUris: [`${at(name)}/`],
-    attributes: { 'post.logout.redirect.uris': `${at(name)}/` },
+    attributes: { 'post.logout.redirect.uris': `${at(name)}/?out` },
   });
 }
 
 /** A page of a project, with the styles of its look. */
-function pageOf(name: Name, back: boolean): string {
+function pageOf(name: Name, signedIn: boolean): string {
   const { title, what } = PROJECTS[name];
   const signIn = (extra = {}) =>
     `${REALM}/auth?${new URLSearchParams({
@@ -68,10 +68,10 @@ function pageOf(name: Name, back: boolean): string {
       redirect_uri: `${at(name)}/`,
       ...{ response_type: 'code', scope: 'openid', ...extra },
     })}`;
-  const out = new URLSearchParams({
+  const out = `${REALM}/logout?${new URLSearchParams({
     client_id: `project-${name}`,
-    post_logout_redirect_uri: `${at(name)}/`,
-  });
+    post_logout_redirect_uri: `${at(name)}/?out`,
+  })}`;
   const link = (address: string, text: string) => `<li><a href="${address}">${text}</a></li>`;
   const others = (Object.keys(PROJECTS) as Name[]).filter((other) => other !== name);
   const only = name === 'cinema' ? 'data-mode="dark"' : '';
@@ -83,19 +83,19 @@ function pageOf(name: Name, back: boolean): string {
 <script src="/js"></script><link rel="stylesheet" href="/css">
 <style>
   body > div { max-width: 36rem } ul { display: grid; gap: 0.5rem; margin: 0.75rem 0; padding-left: 1.25rem }
-  section { margin-top: 1.5rem } main > .ui-button { width: auto; margin-top: 1rem }
+  section { margin-top: 1.5rem } main > .ui-button { width: 12rem; margin-top: 1rem }
   .modes { display: flex; gap: 0.5rem } .modes .ui-button { width: auto }
 </style>
 <div><p id="kc-header">A project on this computer</p><main><h1>${title}</h1>
-<p>${back ? 'You are signed in, and back in the project.' : `This one ${what}.`}</p>
-<a class="ui-button ui-button-primary" href="${signIn()}">Sign in</a>
+<p>This one ${what}.</p>
+<p>${signedIn ? '<b>You are signed in.</b>' : 'You are not signed in.'}</p>
+<a class="ui-button ui-button-primary" href="${signedIn ? out : signIn()}">${signedIn ? 'Sign out' : 'Sign in'}</a>
 <section><b>Accounts,</b> both with the password <b>welcome</b>
-<ul><li><b>new</b> signs in for the first time: another password, and then a passkey</li>
+<ul><li><b>new</b> signs in for the first time: choose a password, and add a passkey. Sign out, and sign in with it</li>
 <li><b>someone</b> just signs in</li></ul></section>
 <section><b>Other pages</b><ul>
-${link(signIn({ redirect_uri: 'http://localhost:1/' }), 'An error, with the way back')}
-${link(signIn({ prompt: 'login' }), 'Signing in once more, when you are signed in')}
-${link(`${REALM}/logout?${out}`, 'Signing out')}
+${link(signIn({ redirect_uri: 'http://localhost:1/' }), 'An error, with a link back to here')}
+${signedIn ? link(signIn({ prompt: 'login' }), 'Being asked for the password once more') : ''}
 <li>A page that has expired: give a wrong password, sign in as <b>new</b>, and go back once</li></ul></section>
 <section><b>Light or dark,</b> which sign-in follows
 <div class="modes">${['system', 'light', 'dark'].map(choice).join('')}</div></section>
@@ -113,7 +113,7 @@ const resources = join(theme, 'login/resources');
 const built = (kind: 'styles' | 'scripts') =>
   readFileSync(join(resources, new RegExp(`^${kind}=(.*)$`, 'm').exec(properties)?.[1] ?? ''));
 for (const name of Object.keys(PROJECTS) as Name[]) {
-  createServer(({ url = '' }, answer) => {
+  createServer(({ url = '', headers }, answer) => {
     const { pathname, searchParams } = new URL(url, at(name));
     const send = (type: string, body: string | Buffer) =>
       answer.setHeader('content-type', type).end(body);
@@ -125,7 +125,13 @@ for (const name of Object.keys(PROJECTS) as Name[]) {
     if (pathname.startsWith('/fonts/'))
       return send('font/woff2', readFileSync(join(resources, 'fonts', basename(pathname))));
     if (pathname !== '/') return answer.writeHead(404).end();
-    return send('text/html', pageOf(name, searchParams.has('code')));
+    // Kept for every project here, as Keycloak does.
+    if (searchParams.has('code') || searchParams.has('out')) {
+      const age = searchParams.has('code') ? '' : '; max-age=0';
+      const cookie = `signed-in=yes; path=/${age}`;
+      return answer.writeHead(303, { location: '/', 'set-cookie': cookie }).end();
+    }
+    return send('text/html', pageOf(name, headers.cookie?.includes('signed-in=yes') ?? false));
   }).listen(PROJECTS[name].port, 'localhost');
 }
 console.log(`Open ${at('hello')}, and stop this with ctrl+c.`);

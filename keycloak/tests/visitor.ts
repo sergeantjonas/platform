@@ -134,6 +134,17 @@ export class Admin {
       throw new Error(`${method} ${path} is ${answer.status}: ${await answer.text()}`);
   }
 
+  /**
+   * Changes the settings of the realm by hand. All of them go along, because Keycloak
+   * leaves out those for passkeys, without a word, when one of them is missing.
+   */
+  async changeRealm(changes: Record<string, unknown>): Promise<void> {
+    await this.change('PUT', '', { ...(await this.get('')), ...changes });
+    const after = await this.get('');
+    for (const [name, value] of Object.entries(changes))
+      if (after[name] !== value) throw new Error(`Keycloak left ${name} at ${after[name]}.`);
+  }
+
   /** An account as the owner makes one. Returns its id. */
   async makeAccount(
     username: string,
