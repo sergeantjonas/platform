@@ -14,6 +14,7 @@ export function seal(text: string, recipients: string[]): string {
     input: text,
     encoding: 'utf8',
   });
-  if (status !== 0) throw new CheckFailed(`age could not seal it: ${stderr?.trim()}`);
+  if (status !== 0)
+    throw new CheckFailed(`age could not seal it: ${stderr?.trim() || 'it did not start'}`);
   return stdout;
 }

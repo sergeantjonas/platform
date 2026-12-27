@@ -1,12 +1,13 @@
 import * as z from 'zod';
 import { needAge, seal } from './lib/age.ts';
-import { askValue } from './lib/ask-value.ts';
+import { hideTyping } from './lib/ask-value.ts';
 import { type Api, api, needRights, readSignIn, type SignIn } from './lib/github.ts';
 import { type Project, readProject } from './lib/project.ts';
 import { PROJECT_FILE } from './lib/project-file.ts';
 import { CheckFailed, WrongUse } from './lib/run.ts';
 import { faultInValue, SECRETS_FOLDER, sealedFile, toSeal } from './lib/secrets.ts';
 import { SERVER } from './lib/server.ts';
+import { readList } from './lib/server-list.ts';
 
 /** For whom a secret is sealed. Public keys of age, in the repo with the server's list. */
 const KEYS = `${SECRETS_FOLDER}/keys.json`;
@@ -32,9 +33,19 @@ export async function secret(args: string[]): Promise<void> {
   if (name === undefined || more.length > 0) {
     throw new WrongUse('Give the name of one secret, and not its value: the command asks for it.');
   }
-  const project = readProject();
-  needAge();
-  await giveSecret(project, name, { signIn: readSignIn(), api, askValue, seal });
+  const typing = hideTyping();
+  let hasMore: boolean;
+  try {
+    const project = readProject();
+    needAge();
+    await giveSecret(project, name, { signIn: readSignIn(), api, askValue: typing.ask, seal });
+  } finally {
+    hasMore = await typing.end();
+  }
+  if (!hasMore) return;
+  throw new CheckFailed(
+    'more was typed after the first line, and only that line is sealed. When the rest belongs to the value, close the pull request, and give the value as a file.',
+  );
 }
 
 export async function giveSecret(project: Project, name: string, world: World): Promise<void> {
@@ -50,12 +61,20 @@ export async function giveSecret(project: Project, name: string, world: World): 
   needRights(signIn, ['repo']);
   const listRepo = `${signIn.login}/infra`;
   const repo = project.repo.replace('https://github.com/', '') || `${signIn.login}/${project.name}`;
+  // The deployer opens it only for the repo that the list has.
+  const listed = readList(api, listRepo, 'main').entries.find((one) => one.name === project.name);
+  if (listed && listed.repo.toLowerCase() !== repo.toLowerCase()) {
+    throw new CheckFailed(
+      `the server's list has ${project.name} from ${listed.repo}, and this folder is ${repo}. Make them the same first.`,
+    );
+  }
   const keys = readKeys(listRepo, api);
   const file = sealedFile(project.name, name);
   const isNew = readFile(listRepo, file, 'main', api) === undefined;
 
   // Whoever puts another key there reads what is sealed after that.
   for (const [who, key] of Object.entries(keys)) console.log(`· seals it for ${who}: ${key}`);
+  if (!listed) console.log(`· the project is not on the server's list yet: seals it for ${repo}`);
   const value = await askValue(`The value of ${name} for ${project.name} (stays hidden)`);
   const fault = faultInValue(value);
   if (fault !== undefined) throw new CheckFailed(`that cannot be the value: ${fault}.`);
@@ -82,7 +101,11 @@ export async function giveSecret(project: Project, name: string, world: World): 
 /** The public keys of the project's server and of the owner. */
 function readKeys(repo: string, api: Api): Record<string, string> {
   const file = readFile(repo, KEYS, 'main', api);
-  if (file === undefined) throw new CheckFailed(`${repo} has no ${KEYS}, with the public keys.`);
+  if (file === undefined) {
+    throw new CheckFailed(
+      `${repo} has no ${KEYS}. It has to hold the public keys: { "owner": "age1…", "servers": { "${SERVER}": "age1…" } }`,
+    );
+  }
   let content: z.infer<typeof keysSchema>;
   try {
     content = keysSchema.parse(JSON.parse(file.text));
@@ -106,7 +129,9 @@ type Proposal = { file: string; content: string; branch: string; title: string; 
 function propose({ file, content, branch, title, body }: Proposal, repo: string, api: Api): string {
   const [owner] = repo.split('/');
   const pulls = `repos/${repo}/pulls`;
-  const waiting = api<{ html_url: string }[]>(`${pulls}?state=open&head=${owner}:${branch}`)?.[0];
+  const waiting = api<{ html_url: string }[]>(
+    `${pulls}?state=open&base=main&head=${owner}:${branch}`,
+  )?.[0];
   if (!waiting) {
     const main = api<{ object: { sha: string } }>(`repos/${repo}/git/ref/heads/main`);
     if (!main) throw new CheckFailed(`${repo} has no branch main.`);

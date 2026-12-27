@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeEach, expect, test, vi } from 'vitest';
+import { seal } from '../src/lib/age.ts';
 import type { Api } from '../src/lib/github.ts';
 import type { Project } from '../src/lib/project.ts';
 import { readOpened } from '../src/lib/secrets.ts';
@@ -25,7 +29,9 @@ const said: string[] = [];
 
 beforeEach(() => {
   const keys = JSON.stringify({ owner: OWNER, servers: { vyoh: SERVER, 'vyoh-argus': OWNER } });
-  github.branches = { main: { 'secrets/keys.json': keys } };
+  const entry = { name: 'hub', address: 'hub.vyoh.gg', repo: 'Me/Hub', port: 2101, audience: 'me' };
+  const list = JSON.stringify({ projects: [entry] });
+  github.branches = { main: { 'secrets/keys.json': keys, 'projects.json': list } };
   github.pulls = [];
   said.length = 0;
   vi.spyOn(console, 'log').mockImplementation((line) => said.push(line));
@@ -55,6 +61,9 @@ const api = ((path, change) => {
   }
   if (what === 'git') {
     const branch = (body.ref ?? rest).replace(/^refs\/heads\//, '');
+    // As GitHub: one that is there cannot be made, and is only moved back by force.
+    const isThere = github.branches[branch] !== undefined;
+    if (isThere !== (change?.method === 'PATCH' && body.force === true)) throw new Error('422');
     github.branches[branch] = { ...github.branches[body.sha] };
     return {};
   }
@@ -106,12 +115,14 @@ test('a second value goes into the pull request that waits, and otherwise into a
   expect(github.pulls).toHaveLength(1);
   expect(open('secret/hub/DISCORD')).toEqual({ value: VALUE });
 
-  // Merged, and the branch is still there.
+  // Merged. The branch is still there, with something that never got to main.
   github.branches.main = { ...github.branches['secret/hub/DISCORD'] };
+  github.branches['secret/hub/DISCORD'] = { 'left-behind.txt': 'of a run that was stopped' };
   github.pulls = [];
   await give('a new one');
   expect(open('main')).toEqual({ value: VALUE });
   expect(open('secret/hub/DISCORD')).toEqual({ value: 'a new one' });
+  expect(github.branches['secret/hub/DISCORD']).not.toHaveProperty(['left-behind.txt']);
   expect(github.pulls).toMatchObject([{ title: 'feat: change the secret DISCORD of hub' }]);
 });
 
@@ -141,7 +152,12 @@ test.each([
   ['a\u001b[31mb', 'it has an invisible character'],
   ['x'.repeat(32_001), 'it is longer than 32 kB'],
 ])('a value that cannot be right is not sent (%#)', async (value, reason) => {
-  await expect(give(value)).rejects.toThrow(reason);
+  const { message } = await give(value).then(
+    () => new Error('It was sent.'),
+    (error) => error,
+  );
+  expect(message).toContain(reason);
+  if (value !== '') expect(message).not.toContain(value);
   expect(Object.keys(github.branches)).toEqual(['main']);
 });
 
@@ -149,10 +165,28 @@ test('what is wrong is said before the value is asked for', async () => {
   const none = { needs: { ...project.needs, secrets: [] } };
   await expect(give(VALUE, none)).rejects.toThrow('It names none. Add it under "secrets" first');
   await expect(give(VALUE, {}, VALUE)).rejects.toThrow(/^(?!.*made-up).*It names DISCORD/);
-  github.branches.main = { 'secrets/keys.json': JSON.stringify({ owner: OWNER, servers: {} }) };
+  await expect(give(VALUE, { repo: 'https://github.com/me/fork' })).rejects.toThrow(
+    "the server's list has hub from Me/Hub, and this folder is me/fork",
+  );
+  const { 'projects.json': list = '' } = github.branches.main ?? {};
+  const keys = (text: string) => ({ 'projects.json': list, 'secrets/keys.json': text });
+  github.branches.main = keys(JSON.stringify({ owner: OWNER, servers: {} }));
   await expect(give(VALUE)).rejects.toThrow('has no key of vyoh');
-  github.branches.main = { 'secrets/keys.json': '{ "owner": "AGE-SECRET-KEY-1" }' };
+  github.branches.main = keys('{ "owner": "AGE-SECRET-KEY-1" }');
   await expect(give(VALUE)).rejects.toThrow('it is not a public key of age');
-  github.branches.main = {};
+  github.branches.main = { 'projects.json': list };
   await expect(give(VALUE)).rejects.toThrow('me/infra has no secrets/keys.json');
+});
+
+test('age gets the value as its input, where no list of processes has it', ({ onTestFinished }) => {
+  const bin = mkdtempSync(join(tmpdir(), 'age-'));
+  vi.stubEnv('PATH', `${bin}:${process.env.PATH}`);
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    rmSync(bin, { recursive: true });
+  });
+  writeFileSync(join(bin, 'age'), '#!/bin/sh\necho "$*"\ncat\n', { mode: 0o755 });
+  expect(seal(VALUE, [SERVER, OWNER])).toBe(
+    `--armor --recipient ${SERVER} --recipient ${OWNER}\n${VALUE}`,
+  );
 });

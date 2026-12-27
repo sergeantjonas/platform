@@ -111,9 +111,9 @@ A project names its secrets in `platform.jsonc`, each with an example, and gets 
 
 **`platform secret <NAME>`** gives the server the real value. It asks for it without showing it, and opens a pull request in the private repo `infra` with the file `secrets/<project>/<NAME>.age`. It needs `gh` with a sign-in, and [`age`](https://age-encryption.org). Merge that pull request, and the server has the value a minute later. A version that waits for it then goes live. One that runs already keeps the value that it has until the next deploy, which can be `pnpm platform deploy`, without a new commit.
 
-- **Only the server and the owner can open the file.** Their public keys are in `secrets/keys.json` in `infra`. The command shows both before it asks for the value.
+- **Only the server and the owner can open the file.** Their public keys are in `secrets/keys.json` in `infra`. The command shows both before it asks for the value. Wait for that question: a paste that comes earlier can show on the screen, and is refused.
 - **A value with several lines,** such as a private key, comes from a file: `pnpm platform secret GITHUB_KEY < key.pem`. Never give a value in the command itself, because the shell remembers it.
-- **To read one back,** open it on the laptop with the owner's private key: `age --decrypt --identity <private key> secrets/<project>/<NAME>.age` in `infra`.
+- **To read one back,** open it on the laptop with the owner's private key: `age --decrypt --identity <private key> secrets/<project>/<NAME>.age` in `infra`. That shows the value on the screen, in JSON.
 - **When a secret has leaked,** make a new one where it comes from first, give it with this command, and then deploy. In the history of `infra` the old file stays, still sealed.
 
 With the examples:
