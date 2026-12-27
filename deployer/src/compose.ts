@@ -90,13 +90,6 @@ export async function start(
   };
   const file = fileOf(project.name, app, project, databaseUrl);
   const path = join(directory, 'compose.yaml');
-  const fault = await up(path, file, version);
-  if (fault !== undefined) return fault;
-  // When an earlier call was cut off while it replaced the container, there are
-  // two. Compose from 5.7.0 to at least 5.8.1 then removes the old one, does not
-  // start the new one, and says that all went well. The next time it starts it.
-  const containers = await containersOf(project.name);
-  if (!containers.some((one) => one.status === 'created')) return undefined;
   return up(path, file, version);
 }
 
