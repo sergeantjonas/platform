@@ -39,13 +39,6 @@ const env = {
 };
 
 /**
- * For a command that has to do what it does on a laptop, also on GitHub. There the
- * page test first gets 222 MB of system libraries with apt-get, which took more than
- * ten minutes twice. Only tests that open a browser need those.
- */
-export const ON_LAPTOP: NodeJS.ProcessEnv = { CI: '' };
-
-/**
  * A project from the template that has a database, installed and with one
  * commit. It has everything a real one has, so its checks can all run.
  */
@@ -147,7 +140,9 @@ function linkPackages(folder: string): NodeJS.ProcessEnv {
     if (!entry.startsWith('@')) continue;
     for (const library of readdirSync(join(TEMPLATE_MODULES, entry))) link(`${entry}/${library}`);
   }
-  return { PATH: `${join(modules, '.bin')}${delimiter}${env.PATH}`, ...ON_LAPTOP };
+  const path = `${join(modules, '.bin')}${delimiter}${env.PATH}`;
+  // As on a laptop, also when these tests run on GitHub.
+  return { PATH: path, CI: '' };
 }
 
 /** The environment of a command that gets this for everything it asks with `fetch`. */
@@ -163,10 +158,9 @@ function writeFiles(folder: string, name: string, packages: Packages): void {
 
 function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {
   const options = { cwd: folder, env: { ...env, ...changes } };
-  const run = (command: string, args: string[], more: NodeJS.ProcessEnv = {}) => {
+  const run = (command: string, args: string[]) => {
     const { status, stdout, stderr, error } = spawnSync(command, args, {
       ...options,
-      env: { ...options.env, ...more },
       encoding: 'utf8',
       timeout: LIMIT_MINUTES * 60_000,
       killSignal: 'SIGKILL',
@@ -189,8 +183,6 @@ function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {
     must,
     /** Runs a script of the project, or a command of its packages. */
     pnpm: (...args: string[]) => run('pnpm', args),
-    /** Runs checks of the project, without what only a browser needs. */
-    verify: (...checks: string[]) => run('pnpm', ['verify', ...checks], ON_LAPTOP),
     run: (command: string, ...args: string[]) => run(command, args),
     /** Starts something that goes on, in a group of its own, as a terminal does. */
     start(command: string, args: string[], more: NodeJS.ProcessEnv = {}) {

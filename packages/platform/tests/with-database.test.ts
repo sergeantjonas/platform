@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { beforeAll, expect, test, vi } from 'vitest';
 import { DATABASE, DATABASE_LABEL } from '../src/lib/database.ts';
 import { NEEDS_LABEL } from '../src/lib/needs.ts';
-import { newDatabaseProject, ON_LAPTOP } from './database-project.ts';
+import { newDatabaseProject } from './database-project.ts';
 
 const NAME = `platform-test-${process.pid}`;
 const MINUTES = 60_000;
@@ -117,7 +117,7 @@ test('the app knows that its secrets are examples', async () => {
   project.remove('tests/page.spec.ts');
   project.commit();
 
-  const { status, output } = project.verify('contract', 'api', 'build', 'page');
+  const { status, output } = project.pnpm('verify', 'contract', 'api', 'build', 'page');
 
   expect(status, output).toBe(0);
   expect(output).toMatch(/Memory in use after the tests: \d+ MB of 320 MB/);
@@ -136,7 +136,7 @@ test('an image without migrations fails before it starts', { timeout: 5 * MINUTE
   project.remove('src/server/db/migrations');
   project.commit();
 
-  const { status, output } = project.verify('build', 'page');
+  const { status, output } = project.pnpm('verify', 'build', 'page');
 
   expect(status, output).toBe(1);
   expect(output).toContain("scandir '/app/src/server/db/migrations'");
@@ -153,7 +153,7 @@ test('Ctrl+C in a migration that never ends leaves nothing behind', {
   project.write('src/server/migrate.ts', 'setInterval(() => {}, 1_000);\n');
   project.commit();
 
-  const verify = project.start('pnpm', ['verify', 'build', 'page'], ON_LAPTOP);
+  const verify = project.start('pnpm', ['verify', 'build', 'page']);
   const isMigrating = () => expect(leftBehind().join()).toContain('migration');
   await vi.waitFor(isMigrating, { timeout: 2 * MINUTES, interval: 200 });
   await verify.signal('SIGINT');
