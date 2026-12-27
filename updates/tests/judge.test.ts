@@ -255,6 +255,19 @@ const cases: Case[] = [
     'names fastify as "npm:left-pad@1.3.0", which is not one exact version.',
   ],
   [
+    'the name of a library is none',
+    () => {
+      const odd = (version: string) => ({ ...root, devDependencies: { 'a\n::error::b': version } });
+      git('checkout', '--quiet', 'main');
+      git('branch', '-D', 'update');
+      at.main = push({ 'package.json': odd('1.0.0') });
+      git('branch', '-f', 'main', at.main);
+      push({ 'package.json': odd('1.0.1') });
+    },
+    'Fields',
+    'package.json names a??error?b, which is no library on npm.',
+  ],
+  [
     'a version becomes a range',
     () => pushInstead({ 'packages/api/package.json': withApi({ fastify: '^5.13.0' }) }),
     'Fields',

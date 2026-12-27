@@ -29,7 +29,8 @@ gh workflow run updates.yml --field early=monthly # also the lockfile, made from
 ## Judging a pull request
 
 ```sh
-pnpm judge hello 20  # in the root of this repo, before every merge
+pnpm judge           # in the root of this repo: every open pull request of the bot
+pnpm judge hello 20  # this one, before you merge it
 ```
 
 It checks every rule of [What merges by itself](../docs/updates.md#what-merges-by-itself), and changes nothing. It uses the sign-in of `gh`. The answer is about the one commit that it names, and with a yes it prints the line that merges exactly that commit. Run it again after a push.
@@ -39,6 +40,21 @@ It checks every rule of [What merges by itself](../docs/updates.md#what-merges-b
 - **A pull request to another branch than `main`,** from a try as above, needs `--against <branch>`. The settings of that branch are used, so name only one of your own.
 
 `lib/lockfile.ts` starts npm and pnpm, but no code of a library, and needs no key. All other files start only git, and `gh` to ask GitHub, because step 7 runs them beside the key that merges.
+
+### Agreeing with a yes
+
+`updates.yml` runs `pnpm judge` for every open pull request, right before the bot starts. The answers are on the page of the run on GitHub, under the job `judge`: `gh run list --workflow updates.yml`, and then `gh run view <id> --web`. A no does not make the run red. Only a fault in the command does, and the bot still runs then. It looks only at public repos, because it has no key.
+
+- **You agree with a yes:** merge with the line that `pnpm judge` prints. It puts "pnpm judge said yes" in the commit.
+- **You do not agree:** do not merge, and say why in a comment on the pull request.
+
+This counts how often you agreed, in a clone of a project with the newest `main`:
+
+```sh
+git log --oneline --grep "pnpm judge said yes" origin/main
+```
+
+A merge with the button on GitHub counts too, but this does not find it. The run of that morning shows the yes.
 
 ## Pull requests
 

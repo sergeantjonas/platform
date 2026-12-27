@@ -16,7 +16,7 @@ const SERVER = '@vyoh/server';
 const DRIZZLE = ['drizzle-orm', 'drizzle-kit'];
 
 // By number, because GitHub gives a name to someone else once it is free.
-const BOT = { id: 374073708, name: 'vyoh-updates' };
+export const BOT = { id: 374073708, name: 'vyoh-updates' };
 /** Who GitHub names for a commit that it made itself, for an App or on its website. */
 const GITHUB = 19864447;
 

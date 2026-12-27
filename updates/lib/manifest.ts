@@ -16,6 +16,7 @@ type Values = { from: unknown; to: unknown };
 
 const GROUPS = ['dependencies', 'devDependencies', 'optionalDependencies'];
 const [LIST, OBJECT] = [Symbol('list'), Symbol('object')];
+const NAME = /^(@[\w.~-]+\/)?[\w.~-]+$/;
 const PNPM = /^pnpm@([^+]+)(?:\+sha512\.([0-9a-f]{128}))?$/;
 
 /**
@@ -74,6 +75,8 @@ function readRaise(
     );
     const [older, newer] = versions;
     if (newer === undefined || typeof to !== 'string' || (mark !== '' && !ranges)) return wrong;
+    // It is printed, and asked for at npm.
+    if (!NAME.test(name)) return `names ${name}, which is no library on npm`;
     // What a range stood for can be higher than the version that takes its place.
     if (older === undefined) {
       return `names ${name} as ${to}, and before as ${JSON.stringify(from)}, which does not say what it was`;

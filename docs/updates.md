@@ -1,6 +1,6 @@
 # Updates
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 6 of the build steps at the end are done. `hello` runs on version 0.4.0 of the packages and deploys with a key of its own. `hello` and `platform` have the new rules, and get their updates from the bot. Until step 7 is done, someone runs `pnpm judge` for each pull request and merges it by hand.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 6 of the build steps at the end are done. `hello` runs on version 0.4.0 of the packages and deploys with a key of its own. `hello` and `platform` have the new rules, and get their updates from the bot. Until step 7 is done, someone runs `pnpm judge` for each pull request and merges it by hand. The run in the morning judges them too, as a dry run.
 
 New versions of our own packages, of libraries, of Node and of pnpm reach every project as pull requests. Small ones merge by themselves when all checks are green, and are live a few minutes later. Large ones wait for us, and so does everything in `platform`.
 
@@ -126,7 +126,7 @@ It never touches a migration or `schema.ts`. A renamed field in `platform.jsonc`
 
 ## What merges by itself
 
-`updates.yml` has three jobs, one after the other:
+`updates.yml` has two jobs now: a dry run, which judges every open pull request by all rules and merges nothing, and then Renovate. With step 7 it gets three, one after the other:
 
 1. **Compare,** without any key. It makes the lockfile of each open pull request of the bot again, and says for each commit whether it is the same.
 2. **Merge,** with the key of `vyoh-merge`, in an environment of its own. That App may write files and pull requests, and read the results of checks. The job runs only Node and our own files. It checks all other rules itself, and takes nothing else from the first job. It merges exactly the commit that it looked at.
@@ -206,7 +206,15 @@ Each step fits one session. Changing settings on GitHub waits for a yes from the
    - **On the ten pull requests of the first day,** every lockfile is the same when it is made again, also the three with pnpm 12 that did not pass by hand. It says no to all ten, because by now each is merged, closed, behind `main`, or a large version.
    - **On two new ones in `hello`** ([the libraries](https://github.com/sergeantjonas/hello/pull/23), and [Node with pnpm 12.30.0 to 12.30.1](https://github.com/sergeantjonas/hello/pull/24)), every rule held but one: they went to a branch for the trial, and not to `main`.
    - **A pull request that tries to get past it** ([the trial](https://github.com/sergeantjonas/hello/pull/22)) had two commits with the name of the bot, one pushed and one made through GitHub's API. GitHub signed neither. Its `verify` was green for another branch, and stayed green after it was moved to `main`. GitHub would have let the owner merge it. The command refuses it for both.
-7. **Merging by itself,** after some weeks of merging by hand. The second App, the two other jobs, and `launch` that adds the App to rulesets that exist already. GitHub's rule on `main` then also has to ask for the newest `main`, so that nothing is merged when `main` moves after the check. Done when a small update of `hello` goes live without anyone, and a branch that changes between the check and the merge is not merged. A deploy that is made to fail sends a mail and stops the next merge.
+7. **Merging by itself.** This can be built when all three are true:
+
+   - `pnpm judge` said yes to about five real pull requests of the bot, and the owner agreed each time.
+   - One of those was a release of our own packages.
+   - There is a second project that benefits.
+
+   Since 2026-12-27 `updates.yml` therefore judges every open pull request before the bot starts, as a dry run that merges nothing. How the owner agrees, and how that is counted, is in the [README of `updates/`](../updates/README.md#agreeing-with-a-yes).
+
+   It brings the second App, the two other jobs, and `launch` that adds the App to rulesets that exist already. GitHub's rule on `main` then also has to ask for the newest `main`, so that nothing is merged when `main` moves after the check. Done when a small update of `hello` goes live without anyone, and a branch that changes between the check and the merge is not merged. A deploy that is made to fail sends a mail and stops the next merge.
 
 **An App can be the exception that step 7 needs.** That was tried on 2026-12-27, with `vyoh-updates` as an exception in `main-writers` for a moment. It could merge a green pull request, and only with the commit that was its newest. A red one and a push to `main` were still refused. `verify` ran on its pull request without a click, and the merge started the run on `main`.
 

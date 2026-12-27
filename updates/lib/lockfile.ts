@@ -82,8 +82,11 @@ function installPnpm({ text }: Version, checksum: string | undefined, tools: str
   // On a Mac the temporary folder is a link, and npm then names what it installs otherwise.
   const folder = realpathSync(tools);
   const quiet = ['--ignore-scripts', '--no-audit', '--no-fund', '--loglevel', 'error'];
+  // Not the token that `gh` can have in here.
+  const { PATH, HOME } = process.env;
   execFileSync('npm', ['install', '--prefix', folder, ...quiet, `pnpm@${text}`], {
     cwd: folder,
+    env: { PATH, HOME },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
   const installed = JSON.parse(
