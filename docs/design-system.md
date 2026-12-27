@@ -1,6 +1,6 @@
 # Design system
 
-**Status:** Agreed on 2026-12-27. Nothing is built yet. Step 1 of the build steps at the end comes next.
+**Status:** Agreed on 2026-12-27, and being built. Step 1 of the build steps at the end is done: the tokens, two looks, the button and the field as CSS, and the script for light and dark are in [`packages/ui`](../packages/ui). Nothing uses them yet, and the package is not on npm.
 
 Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
 
@@ -31,7 +31,7 @@ A token is a CSS variable with a name for its job. There are two layers.
 **15 values that every look gives:** `background`, `card`, `popover`, `foreground`, `muted-foreground`, `border`, `input`, `primary`, `primary-foreground`, `ring`, `destructive`, `warning`, `success`, `font-sans` and `radius`. Colours have a value for light and one for dark, on one line:
 
 ```css
---card: light-dark(#eff1f5, #1e1e2e);
+--card: light-dark(#eff1f5, #19191c);
 ```
 
 **About 25 that follow from those,** until a look replaces one. Examples are the colour of a button under the pointer, the font of figures, the style of a label, the height of a button, the ground behind the page, and how something appears. `brand` is the accent of a look when its buttons have another colour, as in vyoh.gg.
@@ -50,7 +50,7 @@ A project has one look, in `src/web/look.css`. The file is the project's own. A 
 
 - Text has a contrast of 4.5 to 1. The edge of a field and the focus ring have 3 to 1. This also holds under the pointer and while a button is pressed. A button that is busy may be paler.
 - Quiet text is a colour of its own, never made see-through. In vyoh.gg, text at 60% drops to 3.36 to 1.
-- On a phone, what can be touched is 44 px high.
+- On a phone, what can be touched is 44 px high. The text in a field is at least 16 px there, because an iPhone zooms in on smaller text.
 - A state is also a word or a shape.
 - Who asked for less movement gets none.
 
@@ -76,25 +76,27 @@ The build of the project and the sign-in page both read it there. Engram will be
 
 ## The look of the platform's own pages
 
-Sign-in, the gate and the devhub share one look. The gate is the program that lets only the owner through to private projects. Its form is that of the trial "Ink": the font Hanken Grotesk, figures in JetBrains Mono, small corners, and little movement. Its colours are those of Catppuccin, a theme for code editors: Latte for light and Mocha for dark.
+Sign-in, the gate and the devhub share one look. The gate is the program that lets only the owner through to private projects. Its form is that of the trial "Ink": the font Hanken Grotesk, figures in JetBrains Mono, small corners, and little movement. Its colours for light are those of Catppuccin Latte, a theme for code editors. In dark, only the colours of the states and of the focus ring are Catppuccin's, from its Mocha. The ground is grey there, and the button has the same strong purple as in light.
 
-In light, 7 of its 12 colours missed the floor. They kept their hue and became darker. In dark none had to change. The colours of a button under the pointer and while pressed are our own. The lowest contrast of text is now 4.8 to 1 in light and 5.7 in dark. The colours are copied once and do not follow new versions of Catppuccin.
+In light, 7 of its 12 colours missed the floor. They kept their hue and became darker. The colours of a button under the pointer and while pressed are our own. The lowest contrast of text is now 4.8 to 1 in light and 4.9 in dark. The colours are copied once and do not follow new versions of Catppuccin.
 
 Grafana and `status.vyoh.gg` keep their own look.
 
-Late and broken have to stand out on these pages. So the accent, mauve, stays away from their yellow and red and from the green of fine.
+Late and broken have to stand out on these pages, so the accent stays away from their yellow and red, and from the green of fine. The strong purple is also less bright than the pale one of Mocha, which was tried first, on Mocha's blue-purple ground.
 
 ## The package
 
-`@vyoh/ui` lives in `packages/ui` of `platform` and has the version number of the other packages.
+`@vyoh/ui` lives in `packages/ui` of `platform` and gets the version number of the other packages at its release.
 
 | Part | Holds |
 |---|---|
 | `tokens.css` | the values that follow from the 15 |
 | `ui.css` | the shared parts, as classes |
+| `mode.js` | the script for light and dark |
 | `tailwind.css` | the names for Tailwind |
-| `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licences |
-| the Vite plugin | the script for light and dark, and the setting for Vite |
+| `looks/neutral.css` | the look that a project starts with |
+| `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licences, and its brief beside it |
+| the Vite plugin | puts `mode.js` in the page, and has the setting for Vite |
 | `button`, `disclosure`, `mode-switch` | the first three parts in React. `disclosure` is for rows that open |
 | `test` | the check of a look, for the page tests of a project |
 
@@ -112,7 +114,7 @@ A page follows the system until someone chooses. The switch has three choices: s
 
 **The choice counts for every site under `vyoh.gg`.** It is in one cookie, `vyoh-mode`, with only the word `light` or `dark`. A page accepts no other value. The cookie lasts a year, goes over https only, and has `SameSite=Lax`. On another domain or on the laptop, it belongs to that address only.
 
-**Nothing flashes.** A script of about 0.3 kB in the head reads the cookie before anything is drawn, and sets `data-mode` on the page. With a light system and dark chosen by hand, the first frame was dark. Without the script it was light. The Vite plugin adds the script at each build, so a repair reaches every project. There is one source for it, which the sign-in page uses too.
+**Nothing flashes.** A script in the head, about 0.3 kB when minified, reads the cookie before anything is drawn, and sets `data-mode` on the page. With a light system and dark chosen by hand, the first frame was dark. Without the script it was light. The Vite plugin adds the script at each build, so a repair reaches every project. There is one source for it, which the sign-in page uses too. It leaves a mode that the page has already, which is how a look with one mode wins.
 
 **On a page rendered on the server** the same script works. `<html>` then needs `suppressHydrationWarning`, because React otherwise warns about the attribute.
 
@@ -177,7 +179,7 @@ A limit on the size of a whole page waits until a few projects show what is norm
 | What | What stops it |
 |---|---|
 | A new version breaks a CSS rule that a project wrote on a shared class | No check. The classes are part of what the package promises: one that is renamed or removed is named in the text of the release |
-| Text over a picture is hard to read | axe cannot measure it, and the look check does not see it. Whoever makes the screen has to look |
+| Text over a picture is hard to read, such as text right on a page with a ground | axe cannot measure it, and the look check does not see it. Whoever makes the screen has to look |
 | A project writes a colour of its own, outside the tokens | axe finds it when it is text on a plain ground. Nothing else does |
 | Another site under `vyoh.gg` writes nonsense in the cookie | The script accepts two words, and otherwise follows the system |
 | The address of the sign-in page names a project that does not exist | It gets the look of the platform's own pages. The script never uses the name from the address in a path or on the page |
@@ -189,7 +191,7 @@ A limit on the size of a whole page waits until a few projects show what is norm
 
 Each step fits one session and is merged on its own. A release and every setting on npm wait for the owner.
 
-1. **The tokens and the first classes,** in `platform`. The folder `packages/ui`, with `private` in its `package.json` so that a release leaves it out. In it are `tokens.css`, the neutral look, the look of the platform's own pages with its brief, and the script for light and dark. The CSS covers the button, the field and the text of an error. A test page shows them in both looks. Done when that page has no errors that axe can find, in light and dark, at phone and desktop size. The tests cover the height of both parts on a phone, and less movement.
+1. **The tokens and the first classes,** in `platform`. Done on 2026-12-27. The folder `packages/ui`, with `private` in its `package.json` so that a release leaves it out. In it are `tokens.css`, the neutral look, the look of the platform's own pages with its brief, and the script for light and dark. The CSS covers the button, the field and the text of an error. A test page shows them in both looks. Done when that page has no errors that axe can find, in light and dark, at phone and desktop size. The tests cover the height of both parts on a phone, and less movement.
 2. **The check of a look,** in the same folder. Done when a missing value, a pair below the floor in one mode, a pair that fails only under the pointer, and one mode without a reason each make it fail, and both looks pass.
 
    **Then step 2 of sign-in, the sign-in page,** which uses these files.

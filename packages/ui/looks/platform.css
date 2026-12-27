@@ -1,0 +1,52 @@
+/*
+ * The look of the platform's own pages: sign-in, the gate and the devhub. What it
+ * is for is in platform.md. The colours for light are those of Catppuccin Latte, 7
+ * of them darker than there for the contrast. In dark the states and the focus ring
+ * are those of Catppuccin Mocha, on a grey ground of our own. The button is the same
+ * in both.
+ */
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+}
+
+:root {
+  --background: light-dark(#e6e9ef, #111113);
+  --card: light-dark(#eff1f5, #19191c);
+  --popover: light-dark(#f8f9fb, #27272b);
+
+  --foreground: light-dark(#474a63, #e4e4ea);
+  --muted-foreground: light-dark(#5f6279, #a5a5b0);
+
+  --border: light-dark(#ccd0da, #2c2c32);
+  --input: light-dark(#7b7d90, #74747f);
+
+  --primary: #8737ed;
+  --primary-foreground: #eff1f5;
+  --ring: var(--brand);
+
+  --destructive: light-dark(#b80832, #f38ba8);
+  --warning: light-dark(#8a5504, #f9e2af);
+  --success: light-dark(#1f7006, #a6e3a1);
+
+  --font-sans: "Hanken Grotesk", system-ui, sans-serif;
+  --radius: 0.375rem;
+
+  /* The purple of the button is too dark for a line or a mark on a dark ground. */
+  --brand: light-dark(#8737ed, #cba6f7);
+  /* The ones that follow from `primary` are too pale in light. */
+  --primary-hover: #7526d6;
+  --primary-press: #6620bf;
+  --font-figures: "JetBrains Mono", ui-monospace, monospace;
+  --control: 2.125rem;
+  --duration: 140ms;
+  --enter: translateY(0.375rem);
+}

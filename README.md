@@ -7,6 +7,7 @@ What every project on `vyoh.gg` shares. How it fits together, and what comes lat
 | [`packages/create/`](packages/create/)     | `@vyoh/create`, which makes a new project, and the template for it |
 | [`packages/server/`](packages/server/)     | `@vyoh/server`, the Fastify server that every project runs on      |
 | [`packages/platform/`](packages/platform/) | `@vyoh/platform`, which checks, builds and deploys every project   |
+| [`packages/ui/`](packages/ui/)             | `@vyoh/ui`, the shared parts and looks, which is not on npm yet    |
 | [`deployer/`](deployer/)                   | runs on the server and keeps every project at the version it wants |
 
 ```sh

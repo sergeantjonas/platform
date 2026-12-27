@@ -44,11 +44,14 @@ jobs:
             run: >-
               pnpm exec biome check &&
               pnpm --workspace-concurrency=1 --filter './packages/*'
-              --filter '!@vyoh/platform' --filter '!@vyoh/create' run verify
+              --filter '!@vyoh/platform' --filter '!@vyoh/create' --filter '!@vyoh/ui'
+              run verify
           - part: platform
             run: pnpm --filter @vyoh/platform run verify
           - part: create
             run: pnpm --filter @vyoh/create run verify
+          - part: ui
+            run: pnpm --filter @vyoh/ui run verify
           - part: deployer
             run: pnpm --filter deployer run verify:source
     steps:

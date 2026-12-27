@@ -1,0 +1,151 @@
+/*
+ * The shared parts, as classes that read only tokens. They need no React and no
+ * reset, because the sign-in page has neither.
+ */
+
+@layer theme, base, components, utilities;
+
+@layer components {
+  .ui-button,
+  .ui-input {
+    /* What a finger touches is 44 px high, also when a look asks for less. */
+    --ui-height: max(44px, var(--control));
+    @media (pointer: fine) {
+      --ui-height: var(--control);
+    }
+
+    box-sizing: border-box;
+    min-height: var(--ui-height);
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    appearance: none;
+  }
+
+  .ui-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5em;
+    padding: 0.25rem calc(var(--control) * 0.42);
+    background: transparent;
+    color: inherit;
+    font: var(--weight-control) var(--text-control) / 1.2 var(--font-sans);
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background-color var(--duration),
+      border-color var(--duration),
+      color var(--duration),
+      transform var(--duration);
+    transition-timing-function: var(--ease);
+  }
+  .ui-button-icon {
+    flex-shrink: 0;
+    width: var(--ui-height);
+    padding: 0;
+  }
+
+  .ui-button-primary {
+    background-color: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .ui-button-outline {
+    border-color: var(--border);
+    background-color: var(--card);
+    color: var(--foreground);
+  }
+  .ui-button-quiet {
+    color: var(--muted-foreground);
+  }
+  .ui-button-danger {
+    border-color: currentColor;
+    color: var(--destructive);
+  }
+
+  .ui-field {
+    display: grid;
+    gap: 0.375rem;
+  }
+  .ui-field-label {
+    font: 500 var(--text-control) / 1.4 var(--font-sans);
+  }
+  .ui-input {
+    width: 100%;
+    padding: 0.25rem calc(var(--control) * 0.32);
+    border-color: var(--input);
+    background: var(--card);
+    color: var(--foreground);
+    font: 400 var(--text-control) / 1.4 var(--font-sans);
+    resize: vertical;
+    transition: border-color var(--duration) var(--ease);
+
+    /* An iPhone zooms in on a field with smaller text. */
+    @media not (pointer: fine) {
+      font-size: max(16px, var(--text-control));
+    }
+    &::placeholder {
+      color: var(--muted-foreground);
+      opacity: 1;
+    }
+    &[aria-invalid="true"] {
+      border-color: var(--destructive);
+      box-shadow: inset 0 0 0 1px var(--destructive);
+    }
+  }
+
+  .ui-button:focus-visible,
+  .ui-input:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  /* `aria-disabled` is for a button that is busy: it keeps the focus. */
+  .ui-button:is(:disabled, [aria-disabled="true"]),
+  .ui-input:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  .ui-button:not(:disabled, [aria-disabled="true"]) {
+    /* On a phone the state under the pointer would stay after a tap. */
+    @media (hover: hover) {
+      &.ui-button-primary:hover {
+        background-color: var(--primary-hover);
+      }
+      &.ui-button-outline:hover {
+        border-color: var(--muted-foreground);
+        background-image: linear-gradient(var(--hover), var(--hover));
+      }
+      &.ui-button-quiet:hover {
+        background-color: var(--hover);
+        color: var(--foreground);
+      }
+      &.ui-button-danger:hover {
+        background-color: color-mix(in oklab, var(--destructive) 8%, transparent);
+      }
+    }
+    &.ui-button-primary:active {
+      background-color: var(--primary-press);
+    }
+    &:active {
+      transform: var(--press);
+    }
+  }
+
+  /* `display` above would win from what the browser does with `hidden`. */
+  .ui-button[hidden],
+  .ui-field[hidden] {
+    display: none;
+  }
+
+  .ui-hint,
+  .ui-error {
+    margin: 0;
+    color: var(--muted-foreground);
+    font-size: calc(var(--text-control) - 0.0625rem);
+  }
+  .ui-error {
+    color: var(--destructive);
+    font-weight: 500;
+  }
+}
