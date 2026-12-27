@@ -5,6 +5,8 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -177,12 +179,32 @@ function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {
     if (status !== 0) throw new Error(`${command} ${args.join(' ')} failed:\n${output}`);
     return output.trim();
   };
+  /**
+   * The page test installs its browsers first, and on GitHub 222 MB of system libraries
+   * with them. That hung twice, and no test here opens a page. So in this folder
+   * `playwright install` does nothing.
+   */
+  const leaveOutBrowsers = () => {
+    const command = join(folder, 'node_modules/.bin/playwright');
+    // Every install of the project puts its own back.
+    if (readFileSync(command, 'utf8').includes('playwright-itself')) return;
+    renameSync(command, `${command}-itself`);
+    const script =
+      '#!/bin/sh\n[ "$1" = install ] || exec "$(dirname "$0")/playwright-itself" "$@"\n';
+    writeFileSync(command, script, { mode: 0o755 });
+  };
   return {
     folder,
     path: options.env.PATH,
+    leaveOutBrowsers,
     must,
     /** Runs a script of the project, or a command of its packages. */
     pnpm: (...args: string[]) => run('pnpm', args),
+    /** Runs these checks of the project, without its browsers. */
+    verify(...checks: string[]) {
+      leaveOutBrowsers();
+      return run('pnpm', ['verify', ...checks]);
+    },
     run: (command: string, ...args: string[]) => run(command, args),
     /** Starts something that goes on, in a group of its own, as a terminal does. */
     start(command: string, args: string[], more: NodeJS.ProcessEnv = {}) {
