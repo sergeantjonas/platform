@@ -1,6 +1,6 @@
 # Hub and devhub
 
-**Status:** Agreed on 2026-12-27, and being built. Step 1 of the build steps at the end, secrets for projects, is built and in version 0.5.0 of the packages. It works once the server runs a deployer of that day. Nothing of the hub runs yet.
+**Status:** Agreed on 2026-12-27, and being built. Step 1 of the build steps at the end, secrets for projects, is built and in version 0.5.0 of the packages. It works on the server once that runs a deployer from commit `2915e8e` or later. Nothing of the hub runs yet.
 
 Every deploy, backup and server tells the hub what happened, and by when it will report again. When something fails or stays away, the hub sends one message to Discord, which changes to "solved" by itself. It replaces `notify.vyoh.gg`, which only passes on messages. The devhub shows the owner what runs where and what needs them. Both are projects on the second server, `vyoh-argus`. Grafana shows the logs and numbers of both servers there.
 
@@ -269,7 +269,7 @@ Each step fits one session and can be merged on its own. What goes to a server, 
 
    - **Tried from start to end** on an empty Debian with the server's own files, and a stand-in for GitHub. A project from the template waited for its secret and touched no database. The value was typed in a terminal, and after the merge the version went on by itself, with its own limits. No log had the value, and of the deployer's files only `secrets.json`.
    - **The deployer was swapped** while `hello` was visited ten times a second, and all 224 visits were answered. Without its key Compose refuses to start the new one, and the old one goes on.
-   - **An older deployer** started a version without its secret, also after going back, and the site was down until the next deploy with the newer one. So once a project has a secret, going back to a deployer from before that day is no way out.
+   - **An older deployer** started a version without its secret, also after going back, and the site was down until the next deploy with the newer one. So once a project has a secret, going back to a deployer from before commit `2915e8e` is no way out.
    - **A version that comes back** has the values that it was started with. That was a choice while building: a wrong new value would otherwise take the way back away.
 2. **The list knows servers,** in `platform`. The field, the deployer that takes only its own, its two copies of the list, and the commands. `ports` beside `port`, `vyoh.gg` as an address, and the script for nginx come with it. Done when the tests cover one list with two deployers and a name that is on both servers. They also cover a port that two projects have, one of them in `ports`, and an entry with `ports` that stops no other project. The new deployer runs on `vyoh` with a key for its secrets, and nothing else changed there.
 3. **argus answers on the web,** in `infra`. The role for nginx, its certificate and its password, tried on an empty Debian first. The firewall, and four DNS records: the three of this plan and one for a throwaway project. Done when each address says over https that nothing is there, a trial renewal passes, and all is back after a restart. On `vyoh` the changed entry gives the same answers as before. It takes requests of 8 MB and waits 120 seconds for an answer, for Engram's library walk of about 3 MB.
