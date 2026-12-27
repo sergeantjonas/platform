@@ -57,7 +57,7 @@ The build of the image runs `build.ts`. Its files have a part of their content i
 
 **By hand:** `pnpm run page` starts Keycloak and three projects that send someone to it, with two looks that only the tests use. The first page says what there is to try. A passkey belongs to `localhost` there, so a real one works: with Touch ID, a phone or a key. Remove it afterwards in the passwords of the browser or the system.
 
-**The tests** open every page that someone can meet, at phone and desktop size, in light and dark, in the engines of Chrome and Safari, in three looks. The browser finds Keycloak at `https://id.vyoh.gg`, because `tests/front.ts` stands in for nginx, the certificate and the projects. A page that nobody can meet yet, such as the one for a code from an app, has our classes but no test.
+**The tests** open every page that someone can meet, at phone and desktop size, in light and dark, in the engines of Chrome and Safari, in two looks. A third, which is only dark, is tried at phone size. The browser finds Keycloak at `https://id.vyoh.gg`, because `tests/front.ts` stands in for nginx, the certificate and the projects. A page that nobody can meet yet, such as the one for a code from an app, has our classes but no test.
 
 ## The settings
 
