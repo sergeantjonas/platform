@@ -42,8 +42,13 @@ sys.stdout.buffer.write(shown)`;
 
 /** What the terminal shows when somebody types these texts, each after another one. */
 async function inTerminal(...steps: [after: string, typed: string][]): Promise<string> {
-  const args = ['-I', '-c', TERMINAL, JSON.stringify(steps), ...node];
+  // The shell stays when Ctrl+C ends the command, and says how the terminal is left.
+  const inShell = ['sh', '-c', 'trap : INT; "$@"; stty -a', 'sh', ...node];
+  const args = ['-I', '-c', TERMINAL, JSON.stringify(steps), ...inShell];
   const { stdout } = await promisify(execFile)('python3', args);
+  // What is typed after the command has to show again.
+  expect(stdout).toMatch(/[ ;]icanon/);
+  expect(stdout).toMatch(/[ ;]echo[ ;]/);
   return stdout;
 }
 const ASKED = 'The value: ';
@@ -88,6 +93,17 @@ describe.concurrent('a terminal', () => {
       const shown = await inTerminal([after, '\x03']);
       expect(shown).not.toMatch(/got|refused|no more/);
     }
+  });
+
+  // A shell that gets it back shows again what is typed, also after `fg`.
+  test('cannot be put aside with Ctrl+Z', async ({ expect }) => {
+    expect(await inTerminal([ASKED, 'one\x1atwo\r'])).toContain(`got ${hex('one\x1atwo')}`);
+  });
+
+  test('takes one Enter more for what it is', async ({ expect }) => {
+    const shown = await inTerminal([ASKED, 'a value\r\r'], ['got ', '\r']);
+    expect(shown).toContain(`got ${hex('a value')}`);
+    expect(shown).toContain('and no more');
   });
 });
 

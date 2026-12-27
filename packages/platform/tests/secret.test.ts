@@ -34,7 +34,9 @@ beforeEach(() => {
   github.branches = { main: { 'secrets/keys.json': keys, 'projects.json': list } };
   github.pulls = [];
   said.length = 0;
-  vi.spyOn(console, 'log').mockImplementation((line) => said.push(line));
+  for (const where of ['log', 'error'] as const) {
+    vi.spyOn(console, where).mockImplementation((line) => said.push(line));
+  }
   return () => vi.restoreAllMocks();
 });
 

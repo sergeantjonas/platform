@@ -73,8 +73,8 @@ export async function giveSecret(project: Project, name: string, world: World): 
   const isNew = readFile(listRepo, file, 'main', api) === undefined;
 
   // Whoever puts another key there reads what is sealed after that.
-  for (const [who, key] of Object.entries(keys)) console.log(`· seals it for ${who}: ${key}`);
-  if (!listed) console.log(`· the project is not on the server's list yet: seals it for ${repo}`);
+  for (const [who, key] of Object.entries(keys)) console.error(`· seals it for ${who}: ${key}`);
+  if (!listed) console.error(`· the project is not on the server's list yet: seals it for ${repo}`);
   const value = await askValue(`The value of ${name} for ${project.name} (stays hidden)`);
   const fault = faultInValue(value);
   if (fault !== undefined) throw new CheckFailed(`that cannot be the value: ${fault}.`);

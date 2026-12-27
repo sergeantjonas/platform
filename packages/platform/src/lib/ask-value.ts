@@ -24,14 +24,17 @@ export type Typing = {
  * it. When the input is a file or another command, all of that is the answer.
  */
 export function hideTyping(): Typing {
-  const { stdin, stdout } = process;
+  // Not on stdout: with that in a file, nobody would see the question.
+  const { stdin, stderr } = process;
   if (!stdin.isTTY) return { ask: readAll, end: async () => false };
 
   let typed = '';
   stdin.setEncoding('utf8');
   stdin.setRawMode(true);
   // That also takes Ctrl+C away, which has to stop a command that waits for GitHub.
-  spawnSync('stty', ['isig'], { stdio: ['inherit', 'ignore', 'ignore'] });
+  // Without Ctrl+Z: after that and `fg`, the shell shows again what is typed.
+  const onlyStop = ['isig', 'susp', 'undef', 'quit', 'undef'];
+  spawnSync('stty', onlyStop, { stdio: ['inherit', 'ignore', 'ignore'] });
   stdin.on('data', (text: string) => {
     typed += text;
   });
@@ -51,10 +54,10 @@ export function hideTyping(): Typing {
           'something was typed before the question, and it can be on the screen. Nothing was sent. If it was the value, clear the terminal, and wait for the question the next time.',
         );
       }
-      stdout.write(`${question}: `);
+      stderr.write(`${question}: `);
       while (!ENDS.some((end) => typed.includes(end))) await sleep(20);
       await untilQuiet();
-      stdout.write('\n');
+      stderr.write('\n');
       const [line = '', ...more] = PASTE_MARKS.reduce(
         (text, mark) => text.replaceAll(mark, ''),
         typed,
@@ -64,7 +67,8 @@ export function hideTyping(): Typing {
         .replaceAll(CTRL_D, '\r')
         .split('\r');
       typed = '';
-      if (more.join('') === '' && more.length === 1) return withoutErased(line).trim();
+      // One more Enter is no more lines.
+      if (more.join('').trim() === '') return withoutErased(line).trim();
       throw new CheckFailed(
         'that has more than one line, and nothing was sent. Put it in a file, and give that as the input: pnpm platform secret <NAME> < <file>',
       );
@@ -73,7 +77,7 @@ export function hideTyping(): Typing {
       await untilQuiet();
       stdin.setRawMode(false);
       stdin.pause();
-      return typed !== '';
+      return typed.trim() !== '';
     },
   };
 }
