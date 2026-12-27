@@ -69,7 +69,7 @@ export async function dump(container: string, path: string): Promise<void> {
 /**
  * Puts the data of a dump in a database that is there and empty: all of it, or
  * nothing. Everything belongs to `app` then, also what somebody else owned where
- * the dump was made. No other role is there to own it, or to have a right.
+ * the dump was made, and rights for other roles are left out: a project has none.
  */
 export function restoreDump(
   container: string,

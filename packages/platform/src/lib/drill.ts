@@ -150,10 +150,12 @@ async function restoreCopy(dump: string): Promise<{ tables: number; rows: number
   const input = openSync(dump, 'r');
   try {
     const into = ['--username', 'postgres', '--dbname', 'app'];
+    // As the server restores it, or the night could pass and this could not.
+    const owner = ['--no-owner', '--no-privileges', '--role', 'app'];
     const options = ['--exit-on-error', '--single-transaction'];
     const { status, stderr } = spawnSync(
       'docker',
-      ['exec', '--interactive', database.container, 'pg_restore', ...into, ...options],
+      ['exec', '--interactive', database.container, 'pg_restore', ...into, ...owner, ...options],
       { stdio: [input, 'ignore', 'pipe'], encoding: 'utf8' },
     );
     if (status !== 0) throw new CheckFailed(`the copy could not be restored:\n${stderr}`);
