@@ -220,7 +220,9 @@ Each step fits one session. What goes to the server or to `infra` waits for a ye
 
 1. **Keycloak's image.** Done on 2026-12-27, with Keycloak 26.8.4 and version 6.6.0 of the tool, which were the newest. In `keycloak/` of `platform`: the Dockerfile, the settings with the tool, and a test with a database. The settings name our look from step 2 on. Done when the pipeline sets it up from nothing, a setting that was changed by hand is put right by the next run, and a Keycloak that was killed answers within 20 seconds. The accounts of the previous version still sign in; the first time that is 26.7.5. The image is uploaded.
 
-   - On the laptop, a first start took 8 to 11 seconds, one after a kill 4 to 8, and the update from 26.7.5 about 6.
+   - In the pipeline, which has the server's kind of processor, a first start took 21 and 33 seconds in two runs, one after a kill 9 and 13, and the update from 26.7.5 12 and 18. Another Keycloak was starting beside it. On the laptop it was 8 to 11, 4 to 8 and 5 to 9.
+   - The job takes about two minutes, and two and a half after a merge. It runs beside others of five.
+   - The image is `ghcr.io/sergeantjonas/platform-keycloak`, and can be read without a sign-in, as the server does.
    - Whoever was signed in stays signed in after a kill, and after the update from 26.7.5.
    - The tool stops when a secret is empty, and Keycloak does not start without the key of the tool. No secret of a run is in a log.
 2. **The sign-in page.** The theme, and its tests. Done when a first sign-in, a wrong password, an expired page and an error pass at phone and desktop size, in light and dark, in the engines of Chrome and Safari, without errors that axe can find. The passkey is tested in the engine of Chrome only, because the test tool has no stand-in for one in the other. It comes after steps 1 and 2 of the design system, and brings the look of the platform's own pages, the scripts and the folder `keycloak/looks/`. Done when also:
