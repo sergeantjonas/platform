@@ -1,0 +1,250 @@
+# Sign-in
+
+**Status:** Agreed on 2026-12-27, and being built. Step 1 of the build steps at the end is under way. Steps 1 and 2 only touch the folder `keycloak/` and its job in the pipeline, so they come first. The others come after the hub, and nothing runs on the server before that.
+
+**Not in here yet:** the plan for the hub, agreed on the same day, puts a gate on the second server too. That changes steps 3, 4, 5 and 7, and what is said below about the second server, the status page and the order. Those changes are worked in at the start of step 3.
+
+One account works in every project, and each project decides what a person may do there. Keycloak handles the accounts at `id.vyoh.gg`. A project only for the owner gets sign-in without any code. A project that has to know who someone is says `signIn: true` and uses `@vyoh/server/sign-in`.
+
+How a project is made and deployed is in [`starter.md`](starter.md), and how its database is backed up in [`database.md`](database.md). The trials below ran on 2026-12-27 in containers on the laptop, with Keycloak 26.8.4 and Postgres 18.7. The scripts and the raw numbers are not in this repo.
+
+## What is hard to change later
+
+| What | Choice | Why | Rejected |
+|---|---|---|---|
+| Name of the realm | `vyoh` | It is in every address of the sign-in page and in every project's settings | `main` |
+| Id that projects store | Keycloak's own user id, `sub` in a token | It never changes, also not with a new mail address, and came through a restore unchanged. One id in every project lets the devhub recognise a person | an id per project, with a list beside it |
+| Roles | Keycloak knows one, `owner`. The rest is in the project's own database | A project changes its own rules without Keycloak | roles per project in Keycloak |
+| Address that passkeys belong to | `id.vyoh.gg` | No other site under `vyoh.gg` can ask for the passkey | `vyoh.gg` |
+
+A realm is a set of accounts with its own settings. A product that needs its own accounts and address later gets a second realm on the same Keycloak. Keycloak's built-in realm `master` is only for the program that brings in the settings.
+
+A project stores the id as text, and never a name or a mail address as the key. Its code asks `@vyoh/server/sign-in` for the role and never reads a token itself, so a move of the role to another place in the token changes one package.
+
+## What runs, and where
+
+```mermaid
+flowchart LR
+  browser[browser] --> nginx
+  subgraph first["First server"]
+    nginx -->|id.vyoh.gg| keycloak[Keycloak] --> db[(its Postgres)]
+    nginx -->|"projects for me: is this the owner?"| gate[the gate]
+    nginx --> project[a project]
+    settings["settings, runs once"] --> keycloak
+    deployer -->|registers projects| keycloak
+  end
+  project -->|"every hour: still signed in?"| nginx
+```
+
+Keycloak, its Postgres and the gate run from a Compose file in `infra`, called `platform_keycloak`. Their images are built and tested in `platform` and pinned by digest in `infra`, like the deployer. The other option was the standard image with our files in `infra`. Then nothing would test an update, and nobody would hear that there is one.
+
+**Keycloak's image** holds the program, our sign-in page, the settings file and keycloak-config-cli, the tool that brings those settings in. The settings file is public, so it holds no secrets and no mail addresses.
+
+**Memory.** Keycloak gets 256 MB of heap within a limit of 768 MB. Its documentation counts on 1250 MB, for 10,000 people who are signed in. In the trial it used 353 MB when idle and 435 MB at most during 240 sign-ins. Later, during the trials of the sign-in page, 468 MB was seen. With a limit of 448 MB it still ran, with 19 MB to spare, so that is too tight. The server had 5.5 GB available on 2026-12-27.
+
+**One server, so no cluster.** Keycloak expects others of its kind by default. After it was killed, it waited for its former self and took 60 seconds to start. With the setting `cache=local` that was 4.5 seconds. The documentation calls that setting one for development and tests. What it gives up is sharing with a second Keycloak, and there is none. Sessions are in Postgres either way: someone who was signed in before a kill was still signed in after it. The setting only counts when Keycloak starts. In the build it is ignored without a word, so a test looks at how long a start after a kill takes.
+
+**Its Postgres** has the image and the limits of a project's database, with 256 MB and 20 connections. Keycloak may open 10 connections and used 3. By default it may open 100.
+
+- The volume has the label `gg.vyoh.database-of` with the value `keycloak`, and the database and its owner are both called `app`. The nightly backup finds a database by that label on its volume and expects that name. In the trial the platform's own backup code found it, dumped it in 0.1 seconds and tested the dump in 2.6 seconds, without a change.
+- The Postgres image makes the data at its first start. When that is cut off, the data can be wrong (see [`database.md`](database.md)). It happens once, by hand and before there is an account, so then the volume is removed and it starts again.
+
+**Only what sign-in needs is public.** Nginx lets through `/resources/` and, under `/realms/vyoh/`, the sign-in and the address where programs read Keycloak's details. Everything else is a 404: `/admin`, the realm `master`, the pages where people manage their account, and the one where programs can register themselves. `/health` and `/metrics` are on a port that is not published. In the trial everything under `/realms/vyoh/` was open and the rest was closed, so the narrower list still has to be tried.
+
+**The admin page** goes over ssh:
+
+```sh
+ssh -L 2200:127.0.0.1:2200 vyoh
+```
+
+It is then at `http://localhost:2200/admin/vyoh/console`, and the owner signs in there with their normal account. This worked in the engines of Chrome and Safari, with a password. A new passkey for a new device is asked for there too: Keycloak then wants it at the next sign-in. The admin page of the realm `master` does not work this way, because its sign-in is at the public address and closed there. A stolen session of the owner cannot reach the admin functions from outside, and what a project gets to see says only `owner`, also for someone with admin rights.
+
+**`id.vyoh.gg`** needs no DNS record and no certificate of its own, because both exist for `*.vyoh.gg`. It gets an nginx entry in `infra`. When Keycloak does not answer, that entry shows a page that says so and names the way in for the owner.
+
+## Settings from code
+
+`keycloak/settings.yaml` in `platform` says how long someone stays signed in, that passkeys are on and belong to `id.vyoh.gg`, which look to use, that there is a role `owner`, and what the deployer may do. keycloak-config-cli reads it once after every start and then stops. It changes only what the file names. In the trial it set up an empty Keycloak in 3 seconds, and a second run left the registration of a project alone.
+
+- By default the tool skips a file that it has seen before. A setting that was changed by hand then stayed, and a new secret did not get in. With `IMPORT_CACHE_ENABLED=false` both were put right.
+- By default, anyone can offer a password at a public address of Keycloak without the sign-in page, through its own registration `admin-cli`. The file switches that off, because a second factor would not count there later.
+- Keycloak's own import only works when the realm is not there yet, so it cannot change a setting later.
+- The real alternative was OpenTofu, whose part for Keycloak comes from the Keycloak project. It keeps a file with all it made, secrets included, that needs a safe place.
+- The tool can lag behind Keycloak. Its newest release, of 2026-11-24, was made for 26.8.1 and worked with 26.8.4. The pipeline runs both together, so an update that does not fit stops there.
+- In Keycloak "Full scope allowed" is switched off for every project, because that switch is deprecated and would put all of someone's rights in every token. The settings then put only the role `owner` in every token.
+
+**Accounts are not settings.** Nobody can register. The owner makes an account with a command on the server: a first password that has to be changed, and the request to add a passkey. In the trial the first sign-in asked for both, in our own look, and then went on to the project.
+
+**The secrets** are made on the server by one script and stay there: the password of the database, and the keys of the settings tool, the deployer and the gate. The images are public and hold none of them.
+
+## A new project
+
+`"signIn": true` in `platform.jsonc` is all a project says. It goes the way of `database`: the build writes it in the image as the label `gg.vyoh.sign-in`, and the deployer reads it.
+
+1. The deployer makes two secrets and keeps them in the project's folder on the server. One is for Keycloak. The other encrypts the project's own sessions, and Keycloak never hears it.
+2. It registers the project at Keycloak as `project-<name>`, with the first secret and one address to come back to, `https://<address>/auth/callback`. The address comes from the server's list, so a project cannot pose as another.
+3. The project gets `SIGN_IN_ISSUER`, `SIGN_IN_SECRET` and `SIGN_IN_COOKIE_KEY`.
+
+Registering took 76 ms and changing it 20 ms. The other option was a pull request in `infra` for each project: a second place that has to agree with the project file, and another way to get the secret to the server.
+
+- The deployer reaches Keycloak on the server's own loopback address, with a key that can read and change every registration in the realm, their secrets included. It could not read accounts or roles.
+- The first part of the name keeps a project called `account` or `gate` away from a registration of Keycloak or of the platform itself.
+- Every round, the deployer compares what is registered with what should be, and repairs it. Each question to Keycloak has a time limit of a few seconds, so a Keycloak that hangs does not hold up deploys. So a project that was registered after the last dump is there again a minute after a restore.
+- When Keycloak is down, the first deploy of a project waits and is tried again every minute. A project that is registered already is deployed as usual.
+- When a project goes away, its registration stays until someone removes it, like its database.
+
+## In a project
+
+**`@vyoh/server/sign-in`** is called right after `createServer`, like the database. It is built on `openid-client`, which does the exchange with Keycloak. A separate package was the other option. As a part of `@vyoh/server` it has the same version and the same updates, and who does not use it installs nothing extra.
+
+It adds these addresses, in every project the same:
+
+| Address | What it does |
+|---|---|
+| `/auth/sign-in?to=/some/page` | goes to `id.vyoh.gg` and comes back to that page |
+| `/auth/callback` | where Keycloak sends the browser back to |
+| `/auth/sign-out` | ends the session here and at Keycloak, without a change of page |
+| `/auth/demo` | gives a visitor an hour of the role `demo`, when the project has a demo |
+| `/auth/me` | says who is signed in: id, name and role |
+
+**Every route under `/api` says who may use it:** anyone, someone who is signed in, or the owner. The server does not start when a route says nothing, so nobody opens one by forgetting. This begins with the call of `@vyoh/server/sign-in`. `platform verify` refuses a project whose file says `signIn` without that call, or the other way around.
+
+**The page to return to** is worked out as a browser does it, and only its path is used. A first version looked at the first two characters. Browsers leave out a tab in an address, so `/<tab>/evil.example` would have gone to another site. With the repair, eight such addresses stayed in the project, in the engines of Chrome and Safari.
+
+**Starting needs no Keycloak.** The project first talks to it when someone signs in, so a check container and `platform contract` work while it is away.
+
+**The session** is the project's own, in a cookie that only the project can read and make. It holds the id, the name, the role and what is needed to ask Keycloak again. It took 1.1 kB. No database is needed, so a project without one can have sign-in, and a restart signs nobody out. It is encrypted with the project's second secret. With one secret for both, everyone who can read Keycloak, or a dump of it, could make a session as the owner. A new second secret signs everyone out of that project.
+
+**Once an hour** the project asks Keycloak whether the session still exists, with the first request after that hour. This is how signing out everywhere, a role that was taken away and a removed account reach each project. In the trial, with a check every two seconds, each of these did.
+
+- When Keycloak says no, the person is signed out.
+- When it does not answer within a second, they stay signed in, and the project asks nobody for ten seconds. Without these limits a page waited 11 seconds.
+- When the last answer is more than 24 hours old, only a new one counts. The project waits three seconds for it, and without one it treats the visitor as not signed in. It keeps the session, so they are in again as soon as Keycloak answers. Without this rule someone who was removed could go on for as long as Keycloak is kept busy.
+- Two pages may ask at the same moment with the same key for a new session, so the settings leave Keycloak's rule off that such a key works once.
+- Someone stays signed in for 30 days without a visit, and for 90 days at most. Keycloak keeps these limits. In the trial the project's own cookie had a fixed end after 30 days, so moving that end is not tried.
+
+**Signing out** ends the session at Keycloak too, and the other projects follow within the hour. When Keycloak does not answer then, the page says that the other projects are still signed in.
+
+**The demo** has nothing to do with Keycloak. The shared code refuses every request of a demo that could change something, so a project cannot forget it. What a visitor sees is up to the project. A shared demo account in Keycloak was the other option. Its password would be public, and anyone could lock it.
+
+**Other sites under `vyoh.gg`** count as the same site for a browser, so it sends the cookie along with a request from there. The shared code therefore refuses a request that changes something unless the browser says that it comes from the project's own page. For an old browser it looks at the address of that page. This holds for a request that carries a session, so another project's program, which sends none, is not in the way. A WebSocket starts as a request that only reads, so the first project with one needs this check there too.
+
+**In the page,** `@vyoh/server/sign-in/page` has `useUser()`, `signIn()` and `signOut()`. `signIn()` remembers how far the page was scrolled. What someone was writing is for the project to keep, as the trial did with two lines.
+
+**On the laptop and in tests** there is no Keycloak. `/auth/sign-in` then shows a small page with a button for each role, and a test asks for a session with one line. An image does not have that page, and refuses to start without its secrets. `platform verify` starts the image with secrets that it makes for the run, and the tests make their own sessions with them. The real sign-in is tested once, in this repo's pipeline, with Keycloak and a small project.
+
+## How the change of page feels
+
+The browser goes to `id.vyoh.gg` and back. In the trial that looked like one site, and the owner chose it over a small window on top of the project. The window worked in the engines of Chrome and Safari. But phones, and browsers that block windows, need the change of page anyway, so there would be two ways to maintain.
+
+| | Measured on the laptop |
+|---|---|
+| The sign-in page, first visit | 14 kB in 10 files, without a font of our own. Keycloak's own page: 336 kB in 15 |
+| From the button to that page | 0.2 seconds, with 45 ms added to every request for the distance to the real server |
+| From sending the password to being back | 0.25 seconds, with the same delay |
+| Flash of white in dark mode | none: filmed in the engines of Chrome and Safari, and every frame stayed dark |
+| Back in the project | the same address, the same place on the page within 20 pixels, and the text that was being written |
+| With a passkey | nothing to type, 0.2 seconds without that delay |
+| A second project, when already signed in | no page in between, 0.04 to 0.07 seconds without that delay |
+
+**Our page needs no templates of our own.** Keycloak's plain theme `base` takes the names of its styles from a settings file. So ours is that file, a stylesheet, a few texts and a short script that keeps people signed in after the browser closes. The documentation warns that own templates can need work at every update, and a page without them avoids most of that. Keycloakify, which makes such a theme in React, was not needed.
+
+The styles come from `packages/ui` in `platform`, and the build of the image joins them in one file.
+
+**The page takes on the look of the project that someone comes from.** A project without a look file there, and every private project behind a gate, gets the look of the platform's own pages, which the devhub has too. The name of the project stands above the form. A choice for light or dark that someone made in a project counts here as well. How this works, and what a look may contain, is in [`design-system.md`](design-system.md), under "Sign-in in the look of the project" and "Light and dark".
+
+## Projects only for the owner
+
+Nginx asks a small program, the gate, for each request whether it comes from the owner. The project needs no code and no `signIn`. This replaces the password that nginx asks for now.
+
+The gate is oauth2-proxy, a ready-made program that is maintained. It used 14 MB, and added 0.2 ms to a request. The other option was a gate of our own on `@vyoh/server/sign-in`. That would keep the owner signed in while Keycloak is down, but our own code would be the only lock on everything private.
+
+- It lets in only who has the role `owner`. Someone else with an account gets a 403.
+- **Its cookie never reaches a project.** Each project has a cookie of its own at the gate, but the gate accepts it for every project. So a project that was taken over could open the others with it. Nginx takes the gate's cookies out of each request, up to eight, and refuses a request that still has one. A browser has seven at most: the session, which can be cut in two, and five sign-ins that are under way, a limit in the gate's settings. A first version took out three, and with the real gate a request with three more got the real one through. The page for a refused request says to remove the site's cookies.
+- Every request that changes something has to come from the project's own page, as above. Here nginx checks it.
+- A script on the page that asks for data gets a 401, not a sign-in page.
+- `/health` stays open.
+- The server's list still decides which projects are behind the gate, and everything that does not say `users` is. The one nginx entry for all projects stays. In a copy of it, 19 kinds of request did what they should, also those that tried to go around the gate or came from another site. The copy had a stand-in for the gate. The real gate was tried behind an entry for one kind of project.
+- The deployer makes the gate's registration, with the address of every project for `me`. It writes it from the whole list, once a round and in one place, because each project has a loop of its own there and two of them could overwrite each other. In the settings file it would be put back to an old list at every start.
+- Its hourly check gives the browser a new cookie, and nginx has to pass that on. Nginx can pass on one. A cookie of more than 4 kB is cut in two, which happened until "Full scope allowed" was off. It was 3.2 to 3.4 kB after that, so a test watches the size.
+- Its image is built in `platform` too, so the update bot sees it. It holds our own look for its two pages. The emergency password and the secrets are files on the server.
+
+A project for `me` that also says `signIn` is behind the gate and signs in by itself after it.
+
+## When Keycloak is down
+
+| Who | What happens |
+|---|---|
+| Signed in to a project with `signIn` | Goes on when Keycloak confirmed it in the last 24 hours. Otherwise they count as signed out until it answers |
+| Signed in to a project for `me` | Goes on until the next hourly check, and then needs the emergency password |
+| Wants to sign in | Gets a page that says that sign-in is away. The demo works |
+| The owner, at a project for `me` | `https://<address>/oauth2/sign_in` asks for the emergency password |
+
+That page is always there, also when Keycloak works. So the emergency password is long and random, like the nginx password now. In the trial it worked while Keycloak was down, also after a restart of the gate.
+
+**The devhub** has to work while the first server is down, so the second server gets a gate of its own with the same emergency password. That comes with the devhub.
+
+## Updates, backup and restore
+
+**An update** is a pull request from the bot in `platform`, which waits for a person. The pipeline starts the new Keycloak on the data of the previous one, brings in the settings and signs in with a password in two browsers, and with a passkey in Chrome's engine. After the merge the new digest goes into `infra` by hand, as with the deployer.
+
+- Keycloak changes its database by itself at the first start. From 26.7.5 to 26.8.4, with a small database, sign-in was away for 7 seconds.
+- Before every update a command makes a dump. The way back is that dump with the previous image. In the trial 26.7.5 also ran on the newer data, but nothing in the documentation that was read promises that.
+- Keycloak brought out eleven versions between 9 July and 21 December 2026, some of them for security problems. So the bot matters here.
+
+**A restore** is done by hand, with commands in the README of `infra`: stop Keycloak, restore the dump in an empty database, start it. `platform backup restore` only works for projects on the list. In the trial Keycloak was back 4 seconds after the restore, with the same accounts, ids and signing keys.
+
+**On a new server** the restored database still has the old key of the settings tool, so the tool cannot sign in with the new one. A command of Keycloak, `bootstrap-admin service`, makes a second key before the start. With that one the old key gets the new secret, and the second one is removed again. After that the settings and the deployer put the other new secrets in. This was done in the trial. The old secret worked until it was replaced, which matters when the old server was broken into.
+
+**A dump of Keycloak opens more than one of a project.** It holds the keys with which Keycloak signs, and the secret of every project for Keycloak. With those, someone can pose as Keycloak towards a project. On the server only root can read it, and what leaves the server is encrypted. After a leak, new keys and secrets are made, and everyone signs in again.
+
+## What can go wrong
+
+| What | What stops it |
+|---|---|
+| Someone types wrong passwords for the owner's name | Two within a second lock the password for a minute. A passkey still works during that lock, so the owner uses one |
+| The owner's password is guessed or stolen | It is long and random. A second factor for the password comes with the first users from outside |
+| All passkeys are lost | The password. When that is lost too, a command on the server makes a new one |
+| A project's secret for Keycloak leaks | It is only good together with that project's address, and makes no sessions. The deployer replaces it |
+| A device is lost | Ending the session at Keycloak reaches every project within an hour. A new secret for the gate closes all projects for `me` at once, also for a session that came in with the emergency password |
+| A project is taken over | It has its own sessions only, and nothing in them opens another project or the admin page |
+| The deployer's key leaks | Whoever has it can read the projects' secrets for Keycloak and point a sign-in to another address. It is on the server only, where the deployer has root rights already. Whether it could also give someone the role `owner` through a registration is not tried, and has to be known before there are users from outside |
+| Keycloak's settings are changed by hand | The next start puts back what is in the file, because the tool never skips it. What the file does not name stays changed |
+| An update breaks our page | The pipeline signs in on it before the update can reach the server |
+| Keycloak runs out of memory | Docker stops it and starts it again. Sessions are in Postgres. The status page watches it |
+| The gate stops | Every project for `me` is closed, not open. Docker starts it again |
+
+## Build steps
+
+Each step fits one session. What goes to the server or to `infra` waits for a yes from the owner. After step 5, projects for `me` have sign-in without any code. Steps 6 to 9 bring sign-in inside a project. All nine are built one after the other, so that a new idea finds everything ready.
+
+1. **Keycloak's image.** In `keycloak/` of `platform`: the Dockerfile, the settings with the tool, and a test with a database. The settings name our look from step 2 on. Done when the pipeline sets it up from nothing, a setting that was changed by hand is put right by the next run, and a Keycloak that was killed answers within 20 seconds. The accounts of the previous version still sign in; the first time that is 26.7.5. The image is uploaded.
+2. **The sign-in page.** The theme, and its tests. Done when a first sign-in, a wrong password, an expired page and an error pass at phone and desktop size, in light and dark, in the engines of Chrome and Safari, without errors that axe can find. The passkey is tested in the engine of Chrome only, because the test tool has no stand-in for one in the other. It comes after steps 1 and 2 of the design system, and brings the look of the platform's own pages, the scripts and the folder `keycloak/looks/`. Done when also:
+   - A second look, used only in the tests, holds on every page, with a passkey too. An unknown project gets the platform's look, and a choice for light or dark in the cookie counts.
+   - A first visit in the platform's look is at most 55 kB compressed, with the font, and the text does not move when that arrives.
+   - A browser that does not know `light-dark()` shows the light values, tried by giving that function another name in the test.
+   - The part that reads and writes a copied look refuses every attempt from the review of the design system (see "Sign-in in the look of the project" in [`design-system.md`](design-system.md)), and a look with more than 60 kB of fonts. The pipeline refuses a look that makes an error or a button invisible.
+   - The settings of the realm let the browser load styles, fonts, pictures and connections only from `id.vyoh.gg`. A look that tries to load something from elsewhere is stopped, and signing in still works.
+3. **Keycloak on the server.** The Compose file, the script for the secrets, the nginx entry and the README, in `infra`. Done when the owner signs in at `id.vyoh.gg` with a passkey, in Safari too, and opens the admin page over ssh. A list of addresses that have to be closed is closed. The nightly backup names `keycloak`, and its dump is restored in a copy with other secrets. Memory and start time are measured there, because the numbers above are from a laptop with another kind of processor. The status page watches it. The page of nginx for when Keycloak is down has the colours in itself, and a font of the system.
+4. **The gate, in `platform`.** Its image with our look, and the deployer that makes its registration. Done when the tests cover Keycloak that is away, a restored Keycloak without the registration, a list that changes, two projects that are added at once, a Keycloak that hangs, and a deployer that is stopped in between. Its pages use the look of the platform's own pages. Whether the gate can send a font file is not tried. If it cannot, they use a font of the system.
+5. **The gate on the server.** The new deployer with its key, the gate and the nginx entry, in `infra`. All of it runs in a copy on the laptop first: the real entry with the real gate, starting from the entry of the trials. Done when a throwaway project for `me` opens with a passkey and somebody else gets a 403. The 19 requests of the trial do there what they should, and so does a session of more than an hour. The emergency password works while Keycloak is stopped. Then the nginx password goes. Done when also a choice for light or dark in the devhub holds on the sign-in page, tried in Safari itself.
+6. **`@vyoh/server/sign-in`,** with the part for the page. Done when its tests cover, against a real Keycloak: a session that ended, a role that was taken away, and an outage of ten seconds, for a session that was just confirmed and for one of two days old. They also cover a session made without the second secret, a request from another site and one from a program, a demo that writes, a route without a rule, and the eight addresses to return to.
+7. **The deployer registers projects.** The label, the two secrets and the comparing every round. Done when the tests cover a first deploy while Keycloak is away, a lost secret, a changed address, a restored Keycloak without the registration, and a deployer that is stopped in between. The new deployer goes to the server.
+8. **`@vyoh/platform`, the template and `create`.** The field, the label, the page for the laptop, also in Safari's engine without https, sessions for tests, and the image test. Then the packages are released. Done when this repo's pipeline makes and checks a project with sign-in, and one without it installs nothing new. A command fetches the look of a project, puts the checked copy in `keycloak/looks/` and opens the change. Done when also a trial project shows its own look at sign-in.
+9. **The proof.** Two throwaway projects with `signIn` on the server. Done when signing out in one reaches the other within the hour, and Keycloak and its database are stopped and killed while someone is signed in. Keycloak goes from the previous version to the newest, and back with a dump.
+
+The updates that arrive as pull requests are built first. They change the same packages and template as step 8, and their bot has to propose new versions of Keycloak, the tool and the gate. The version of Keycloak's Postgres is in `infra` and follows the one in the deployer by hand.
+
+`starter.md` changes with the steps: "The project file", "The packages", "The deploy" with Nginx, `launch`, and "Later". `database.md` says that the backups find Keycloak by its label, which stays right. The plan for updates gets rows for Keycloak, the tool and the gate.
+
+## Later
+
+| What | When |
+|---|---|
+| Registering, a forgotten password, removing an account, and the mail server that they need | the first project with users from outside |
+| A second factor for the password, and the pages where people manage their own account | the same |
+| Signing in with GitHub | when someone asks for it: it is one more outside service |
+| A gate on the second server | with the devhub |
+| A realm of its own for a product | the first product that needs its own accounts |
+| Projects that sign in to each other | the first project that uses another's data |
+| The sign-ins of vyoh.gg and Engram, each with its look file | after the proof in step 9. Both first move onto the platform with the sign-in that they have, and then change in a step of their own: steps 23 and 24 of the plan for that move, which is not in this repo yet (`draft-folding-in.md` in the notes) |
+| The sign-in page in more languages | the first project in another language |

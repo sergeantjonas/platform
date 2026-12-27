@@ -190,7 +190,7 @@ Each step fits one session. Changing settings on GitHub waits for a yes from the
 
 | What | When |
 |---|---|
-| New versions of Keycloak, of the tool that brings in its settings, and of oauth2-proxy: a pull request in `platform` that waits for us, and then the new digests in `infra` by hand | with the steps for sign-in that add each image |
+| New versions of Keycloak, of the tool that brings in its settings, and of oauth2-proxy: a pull request in `platform` that waits for us, and then the new digests in `infra` by hand | with the steps for sign-in that add each image (see [`sign-in.md`](sign-in.md)) |
 | A job without any key prepares `contract.json` and the bot adds it | when running the command in every project becomes a chore |
 | Updates in `infra`: the deployer's image, Docker and Ansible | when it can have branch rules, or the devhub keeps the list |
 | A page that shows which project runs which version | with the devhub |
