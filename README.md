@@ -2,15 +2,15 @@
 
 What every project on `vyoh.gg` shares. How it fits together, and what comes later, is in [`docs/starter.md`](docs/starter.md). How databases work is in [`docs/database.md`](docs/database.md), and how new versions reach every project in [`docs/updates.md`](docs/updates.md).
 
-| Folder                                     | Holds                                                                |
-| ------------------------------------------ | -------------------------------------------------------------------- |
-| [`packages/create/`](packages/create/)     | `@vyoh/create`, which makes a new project, and the template for it   |
-| [`packages/server/`](packages/server/)     | `@vyoh/server`, the Fastify server that every project runs on        |
-| [`packages/platform/`](packages/platform/) | `@vyoh/platform`, which checks, builds and deploys every project     |
-| [`packages/ui/`](packages/ui/)             | `@vyoh/ui`, the shared parts and looks, which is not on npm yet      |
-| [`deployer/`](deployer/)                   | runs on the server and keeps every project at the version it wants   |
-| [`keycloak/`](keycloak/)                   | the image for sign-in, which does not run on the server yet          |
-| [`updates/`](updates/)                     | opens the pull requests with new versions, here and in every project |
+| Folder                                     | Holds                                                              |
+| ------------------------------------------ | ------------------------------------------------------------------ |
+| [`packages/create/`](packages/create/)     | `@vyoh/create`, which makes a new project, and the template for it |
+| [`packages/server/`](packages/server/)     | `@vyoh/server`, the Fastify server that every project runs on      |
+| [`packages/platform/`](packages/platform/) | `@vyoh/platform`, which checks, builds and deploys every project   |
+| [`packages/ui/`](packages/ui/)             | `@vyoh/ui`, the shared parts and looks, which is not on npm yet    |
+| [`deployer/`](deployer/)                   | runs on the server and keeps every project at the version it wants |
+| [`keycloak/`](keycloak/)                   | the image for sign-in, which does not run on the server yet        |
+| [`updates/`](updates/)                     | opens the pull requests with new versions, and judges each of them |
 
 ```sh
 pnpm verify      # everything the pipeline checks; needs Docker, and takes about six minutes on a laptop

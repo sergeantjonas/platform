@@ -1,6 +1,6 @@
 # Updates
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 5 of the build steps at the end are done. `hello` runs on version 0.4.0 of the packages and deploys with a key of its own. `hello` and `platform` have the new rules, and get their updates from the bot. Until steps 6 and 7 are done, someone checks and merges each pull request by hand.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 6 of the build steps at the end are done. `hello` runs on version 0.4.0 of the packages and deploys with a key of its own. `hello` and `platform` have the new rules, and get their updates from the bot. Until step 7 is done, someone runs `pnpm judge` for each pull request and merges it by hand.
 
 New versions of our own packages, of libraries, of Node and of pnpm reach every project as pull requests. Small ones merge by themselves when all checks are green, and are live a few minutes later. Large ones wait for us, and so does everything in `platform`.
 
@@ -86,7 +86,9 @@ It has no right to workflows, settings, secrets, packages or GitHub Actions. Its
 
 So before a merge, the lockfile of every pull request of the bot is made again, from the one on `main` and the `package.json` of the pull request. For the monthly pull request it is made from nothing. Both have to be the same to the last byte. In the trial they were for the four small updates of Renovate, and they were not for the lockfile with `left-pad`. It is made with the pnpm that `main` names, and not the one that the pull request brings. A version that came out later does not count: pnpm is told to look only at what was old enough when the first `verify` of that commit began. GitHub sets that time. The time of a commit is set by whoever pushes it, and an old one would bring back old libraries.
 
-**From version 12 on, pnpm writes itself in the lockfile too,** and what it writes depends on how it was installed. Its program for the laptop added more there than the one from npm that the bot uses (tried with 12.30.1 on 2026-12-27). So a pull request with pnpm 12 does not pass this comparison yet. Step 6 has to settle that before pnpm 12 is merged.
+**From version 12 on, pnpm writes itself in the lockfile too,** in a block at the start with its own packages and their checksums. When a pull request leaves pnpm as it is, that block comes from `main`, and is compared like the rest. A new pnpm writes a new block, and only that new one can. It comes with the pull request, so it is not started before the merge. Our own code writes the block instead, from what npm says about that version, and it has to be the same to the last byte too. It was for 12.30.1, also from one pnpm 12 to the next, in pull requests of the bot (2026-12-27). When pnpm changes how the block looks, its update waits for us.
+
+pnpm itself refuses a wrong checksum in that block. It does not notice a wrong one in `packageManager`, so the comparison looks that up at npm (tried with 11.29.1 and 12.30.1). When an older pnpm than 11.29 wrote the block, such as the 11.1.1 on the laptop, it has one package more. That does no harm, and the next new pnpm of the bot removes it.
 
 ## The bot
 
@@ -132,11 +134,11 @@ It never touches a migration or `schema.ts`. A renamed field in `platform.jsonc`
 
 So a pull request is open for at least a night. It merges by itself when all of this is true:
 
-1. `vyoh-updates` opened it, to `main`, and made every commit in it.
-2. `verify` is green for its newest commit, and the branch has the newest `main`.
+1. `vyoh-updates` opened it, to `main`, and made the one commit in it. GitHub signed that commit, because anyone who pushes can write the name of the bot on one.
+2. `verify` is green for its newest commit, and the branch has the newest `main`. The pull request never went to another branch, because `verify` does not run again when that changes.
 3. Only `package.json` and `pnpm-lock.yaml` changed. In a repo with several packages, that is the `package.json` of every package, and not only the one in the root.
 4. In each `package.json` only these changed: versions of libraries that were there already, `packageManager`, and the version in `devEngines.runtime`. Each is one exact version.
-5. Each new version is higher, within the same large version, and at least three days old. Below 1.0, a new middle number counts as large.
+5. Each new version is higher, within the same large version, and at least three days old. Below 1.0, a new middle number counts as large. A test version, such as `2.0.0-beta.1`, waits for us.
 6. The lockfile is the same when it is made again. Otherwise the pull request waits for us.
 7. The newest run on `main` is green, and `deploy.json` has no hold.
 
@@ -146,7 +148,15 @@ One pull request per project merges in a run, and the job then waits for the run
 
 **Nothing merges by itself in `platform`.** What is merged there builds the next release, and that reaches every project without a wait. The monthly pull request of a project waits too: it can change hundreds of libraries that are only a day old.
 
-Until this program exists, the owner or Claude merges. The rules and the comparison of the lockfile are a command from step 6 on, so a merge by hand has the same check. Before that, whoever merges makes the lockfile again by hand.
+Until this program exists, the owner or Claude merges. All of these rules are one command, `pnpm judge hello 20`, which is in the [README of `updates/`](../updates/README.md). It judges one commit, names it, and says for each rule what is wrong. What it cannot find out counts as wrong. So a merge by hand has the same check, also in `platform`.
+
+**What the command cannot catch:**
+
+- **A bad version that follows the rules.** Whoever has the bot's token can choose which new version a pull request brings, also one with a known fault, as long as it is higher and three days old. Of our own packages it can be any higher version, and at once, but the owner approved each of those on npm. What npm, nodejs.org and GitHub say themselves is taken as it is.
+- **A new library that another one asks for.** When it really belongs to the new version, the lockfile is the same. It is at least a day old, and not three.
+- **A pull request that waited.** Its lockfile is made as of its first `verify`, so its libraries can be weeks old. They are never older than those of `main`.
+- **What moves after the answer,** except for the pull request's own commit, which is in the line for the merge. `main` can get a new commit, and GitHub merges a branch that is behind, because the rule on `main` does not ask for the newest one. The pull request can also be sent to another branch.
+- **An update that is held back.** With the token someone can close pull requests. Without any key, someone can open one from a fork with the same commit a hundred times, and the answer is then no.
 
 ## A project with a database
 
@@ -191,8 +201,12 @@ Each step fits one session. Changing settings on GitHub waits for a yes from the
    - **On a branch of `hello` that was one version behind,** the bot opened five pull requests: our packages with Drizzle, the small libraries, Node, pnpm 12, and the monthly one. Each changed only `package.json` and the lockfile, the monthly one only the lockfile, and had one commit, signed as the App's. `verify` started without a click and was green on all five. Except for pnpm 12, each lockfile was the same when it was made again. The pull requests and their branches are gone again.
    - **The first run on `main`** opened two pull requests in `hello` and three in `platform`. The small libraries were merged in both, and went live in `hello` as deploy 19 ([the run](https://github.com/sergeantjonas/hello/actions/runs/52134578819)).
    - **The older Postgres and Drizzle** were in a copy of `platform` on the laptop, where Renovate only looks and opens nothing. From rc.5 it proposed rc.6, and not the test build of rc.5, which npm counts as newer than both.
-6. **The command that judges a pull request,** with all rules above, and a way to compare the lockfile from pnpm 12 on. Done when the tests refuse one pull request for each rule, the lockfile with `left-pad` and one with an old date, and the command agrees with a pull request of the bot in `hello`.
-7. **Merging by itself,** after some weeks of merging by hand. The second App, the two other jobs, and `launch` that adds the App to rulesets that exist already. Done when a small update of `hello` goes live without anyone, and a branch that changes between the check and the merge is not merged. A deploy that is made to fail sends a mail and stops the next merge.
+6. **The command that judges a pull request,** with all rules above, and a way to compare the lockfile from pnpm 12 on. Done on 2026-12-27, as `pnpm judge` in `updates/`. Done when the tests refuse one pull request for each rule, the lockfile with `left-pad` and one with an old date, and the command agrees with a pull request of the bot in `hello`.
+
+   - **On the ten pull requests of the first day,** every lockfile is the same when it is made again, also the three with pnpm 12 that did not pass by hand. It says no to all ten, because by now each is merged, closed, behind `main`, or a large version.
+   - **On two new ones in `hello`** ([the libraries](https://github.com/sergeantjonas/hello/pull/23), and [Node with pnpm 12.30.0 to 12.30.1](https://github.com/sergeantjonas/hello/pull/24)), every rule held but one: they went to a branch for the trial, and not to `main`.
+   - **A pull request that tries to get past it** ([the trial](https://github.com/sergeantjonas/hello/pull/22)) had two commits with the name of the bot, one pushed and one made through GitHub's API. GitHub signed neither. Its `verify` was green for another branch, and stayed green after it was moved to `main`. GitHub would have let the owner merge it. The command refuses it for both.
+7. **Merging by itself,** after some weeks of merging by hand. The second App, the two other jobs, and `launch` that adds the App to rulesets that exist already. GitHub's rule on `main` then also has to ask for the newest `main`, so that nothing is merged when `main` moves after the check. Done when a small update of `hello` goes live without anyone, and a branch that changes between the check and the merge is not merged. A deploy that is made to fail sends a mail and stops the next merge.
 
 **An App can be the exception that step 7 needs.** That was tried on 2026-12-27, with `vyoh-updates` as an exception in `main-writers` for a moment. It could merge a green pull request, and only with the commit that was its newest. A red one and a push to `main` were still refused. `verify` ran on its pull request without a click, and the merge started the run on `main`.
 
