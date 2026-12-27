@@ -89,7 +89,7 @@ test('without the key or the digest nothing is written', async () => {
 
   const noKey = await deployWith({ key: '', digest });
   expect(noKey).toMatchObject({ code: 1 });
-  expect(noKey.output).toContain('DEPLOY_KEY is empty');
+  expect(noKey.output).toMatch(/DEPLOY_KEY is empty.*`pnpm platform launch`/);
 
   newKey('other');
   const removed = await deployWith({ key: readKey('other'), digest });

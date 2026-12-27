@@ -1,4 +1,7 @@
-import { writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { parseList } from '../../../deployer/src/list.ts';
 import { freePort, withEntry } from '../src/lib/server-list.ts';
@@ -20,7 +23,9 @@ test('two runs, with the work of a person in between, put a project online', asy
   expect(said()).toMatch(
     /1\. Merge https:\/\/github\.com\/me\/infra\/pull\/5\..*\n2\. Wait until the pipeline has uploaded the image: .*runs\/7\n3\. Run `pnpm platform launch` again/,
   );
-  expect(state.rulesets.map(({ name }) => name)).toEqual(['main', 'deploy']);
+  expect(state.rulesets.map(({ name }) => name)).toEqual([
+    ...['main', 'deploy', 'main-writers', 'deploy-writers'],
+  ]);
   expect(state).toMatchObject({ alerts: true, scanning: 'enabled', variables: {}, deployed: [] });
   // The deployer refuses all of a list with one mistake.
   expect(parseList(state.branches['launch/notes'] ?? '')).toEqual([hello, notes]);
@@ -35,16 +40,19 @@ test('two runs, with the work of a person in between, put a project online', asy
 test('a run that is stopped after any change goes on where it was', async () => {
   await launch();
   const inOneGo = structuredClone(state);
-  expect(inOneGo.changes).toBe(8);
+  expect(inOneGo.changes).toBe(14);
   for (let stop = 1; stop <= inOneGo.changes; stop += 1) {
     newProject();
     Object.assign(state, { rulesets: [], alerts: false, scanning: 'disabled', changes: 0 });
     Object.assign(state, { branches: {}, pulls: [], stopAfter: stop });
+    Object.assign(state, { environment: undefined, secrets: {}, keys: [] });
     await expect(launch(), `stopped after change ${stop}`).rejects.toThrow('stopped');
     state.stopAfter = Number.POSITIVE_INFINITY;
     await launch();
-    const { changes: _, stopAfter: __, ...now } = state;
+    // Every run makes another key, and a stopped one can leave half of it.
+    const { changes: _, stopAfter: __, secrets, keys, ...now } = state;
     expect(inOneGo, `stopped after change ${stop}`).toMatchObject(now);
+    expect(keys.map(({ key }) => key)).toEqual([publicHalfOf(secrets.DEPLOY_KEY)]);
   }
 });
 
@@ -60,6 +68,129 @@ test('a second run that is stopped makes the first deploy the next time', async 
   await launch();
   expect(state.changes).toBe(1);
   expect(state.deployed).toHaveLength(2);
+});
+
+test('only the owner and the pipeline on main can bring something live', async () => {
+  await launch();
+  const owner = { actor_id: 5, actor_type: 'RepositoryRole', bypass_mode: 'exempt' };
+  const key = { actor_id: null, actor_type: 'DeployKey', bypass_mode: 'exempt' };
+  const [main, deploy, mainWriters, deployWriters] = state.rulesets;
+  // A red pull request stays blocked for the owner too.
+  expect(main).toMatchObject({ bypass_actors: [] });
+  expect(deploy).toMatchObject({ bypass_actors: [] });
+  expect(mainWriters).toMatchObject({
+    conditions: { ref_name: { include: ['~DEFAULT_BRANCH'] } },
+    rules: [{ type: 'update' }],
+    bypass_actors: [owner],
+  });
+  expect(deployWriters).toMatchObject({
+    conditions: { ref_name: { include: ['refs/heads/deploy'] } },
+    rules: [{ type: 'creation' }, { type: 'update' }],
+    bypass_actors: [owner, key],
+  });
+
+  expect(state.environment).toMatchObject({ isLimited: true, policies: [{ name: 'main' }] });
+  expect(state.keys).toMatchObject([{ title: 'platform deploy', read_only: false }]);
+  expect(state.keys[0]?.key).toBe(publicHalfOf(state.secrets.DEPLOY_KEY));
+  expect(said()).not.toContain('PRIVATE KEY');
+});
+
+test('a second run changes nothing, and puts back a key that is gone', async () => {
+  await launch();
+  const { changes, ...first } = structuredClone(state);
+  await launch();
+  expect(state).toEqual({ changes, ...first });
+
+  const removals = [
+    // As when the sign-in of gh is withdrawn.
+    () => state.keys.splice(0),
+    () => {
+      state.secrets = {};
+    },
+    () => {
+      for (const key of state.keys) key.read_only = true;
+    },
+  ];
+  for (const remove of removals) {
+    const before = state.keys[0]?.key;
+    remove();
+    // Somebody's own, for something else.
+    state.keys.push({ id: 7, title: 'laptop', key: 'ssh-ed25519 …', read_only: true });
+    await launch();
+    expect(state.keys.splice(0, 1)).toMatchObject([{ id: 7 }]);
+    expect(state.keys).toMatchObject([{ title: 'platform deploy', read_only: false }]);
+    expect(state.keys[0]?.key).toBe(publicHalfOf(state.secrets.DEPLOY_KEY));
+    expect(state.keys[0]?.key).not.toBe(before);
+  }
+
+  // Stopped after the old key is removed, after the secret, and after the new key.
+  for (const stop of [1, 2, 3]) {
+    state.secrets = {};
+    Object.assign(state, { changes: 0, stopAfter: stop });
+    await expect(launch()).rejects.toThrow('stopped');
+    await launch();
+    expect(state.keys.map(({ key }) => key)).toEqual([publicHalfOf(state.secrets.DEPLOY_KEY)]);
+  }
+});
+
+test('an environment that is open to other branches is closed before it gets the key', async () => {
+  // GitHub makes it like this when a job names it.
+  state.environment = { isLimited: false, policies: [] };
+  await launch();
+  const mainOnly = { isLimited: true, policies: [{ name: 'main', type: 'branch' }] };
+  expect(state.environment).toMatchObject(mainOnly);
+
+  // Another branch can have read the key by now, also when the run that sees it is stopped.
+  for (const stop of [1, Number.POSITIVE_INFINITY]) {
+    const before = state.keys[0]?.key;
+    state.environment.policies.unshift({ id: 1, name: '*', type: 'branch' });
+    state.environment.policies.push({ id: 2, name: 'main', type: 'tag' });
+    Object.assign(state, { changes: 0, stopAfter: stop });
+    said();
+    if (stop === 1) await expect(launch()).rejects.toThrow('stopped');
+    else await launch();
+    expect(said()).toContain('so the deploy key is made again');
+    expect(state.keys.map(({ key }) => key)).not.toContain(before);
+    state.stopAfter = Number.POSITIVE_INFINITY;
+    await launch();
+    expect(state.environment).toMatchObject(mainOnly);
+    expect(state.keys.map(({ key }) => key)).toEqual([publicHalfOf(state.secrets.DEPLOY_KEY)]);
+  }
+});
+
+test('a guard that someone weakened by hand is named, and stays as it is', async () => {
+  await launch();
+  expect(said()).not.toContain('! ');
+  Object.assign(state.rulesets[3] ?? {}, { enforcement: 'disabled' });
+  state.keys.push({ id: 7, title: 'laptop', key: 'ssh-ed25519 …', read_only: false });
+  state.changes = 0;
+  await launch();
+  expect(said()).toMatch(
+    /! the deploy key "laptop" can write too.*\n(.*\n)*! .*deploy-writers is there, but switched off/,
+  );
+  expect(state.changes).toBe(0);
+});
+
+test('the rule on deploy waits for a pipeline that uses the key', async () => {
+  const file = '.github/workflows/pipeline.yml';
+  const pipeline = readFileSync(file, 'utf8');
+  // As the template was before the key.
+  writeFileSync(file, pipeline.replace('secrets.DEPLOY_KEY', 'github.token'));
+  git('.', 'commit', '--quiet', '--all', '--amend', '--no-edit');
+  await launch();
+  const names = () => state.rulesets.map(({ name }) => name);
+  expect(names()).toEqual(['main', 'deploy', 'main-writers']);
+  expect(said()).toMatch(/deploy-writers: not yet, because .*pipeline\.yml on main does not use/);
+  // The key is there already, so the merge that brings the new pipeline can use it.
+  expect(state.keys).toHaveLength(1);
+
+  writeFileSync(file, pipeline);
+  git('.', 'commit', '--quiet', '--all', '--message', 'ci: use the deploy key');
+  await launch();
+  expect(names()).not.toContain('deploy-writers');
+  git('.', 'push', '--quiet', 'origin', 'main');
+  await launch();
+  expect(names()).toContain('deploy-writers');
 });
 
 test('a push that failed is tried again', async () => {
@@ -293,3 +424,15 @@ test('an entry is added without touching the rest of the list', () => {
   );
   expect(withEntry('{ "projects": [] }', notes)).toBe(`{ "projects": [\n    ${line}\n  ] }`);
 });
+
+/** What ssh itself makes of the private half. It only reads a key from a file. */
+function publicHalfOf(privateKey = ''): string {
+  const folder = mkdtempSync(join(tmpdir(), 'launch-key-'));
+  try {
+    writeFileSync(join(folder, 'key'), privateKey, { mode: 0o600 });
+    const args = ['-y', '-P', '', '-f', join(folder, 'key')];
+    return execFileSync('ssh-keygen', args, { encoding: 'utf8' }).trim();
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}

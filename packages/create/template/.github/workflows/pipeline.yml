@@ -95,7 +95,7 @@ jobs:
             echo "package.json has to name one exact version of @vyoh/platform, and not $version."
             exit 1
           fi
-          npm pack --prefix "$RUNNER_TEMP" --pack-destination "$RUNNER_TEMP" "@vyoh/platform@$version"
+          npm pack --loglevel error --prefix "$RUNNER_TEMP" --pack-destination "$RUNNER_TEMP" "@vyoh/platform@$version"
           tar -xzf "$RUNNER_TEMP"/vyoh-platform-*.tgz -C "$RUNNER_TEMP"
       - run: node "$RUNNER_TEMP/package/dist/cli.js" deploy
         env:

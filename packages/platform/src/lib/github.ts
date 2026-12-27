@@ -4,7 +4,7 @@ import { CheckFailed, read } from './run.ts';
 // A list with every open pull request can be more than the 1 MB that Node takes.
 const MOST_BYTES = 64_000_000;
 
-type Change = { method: 'POST' | 'PUT' | 'PATCH'; body?: object };
+type Change = { method: 'POST' | 'PUT' | 'PATCH' | 'DELETE'; body?: object };
 
 /** Asks GitHub's API, or changes something with it. `undefined` when what is asked for is not there. */
 export type Api = <T = unknown>(path: string, change?: Change) => T | undefined;
@@ -31,6 +31,20 @@ export const api: Api = <T>(path: string, change?: Change): T | undefined => {
   const what = change === undefined ? 'answer' : `accept ${change.method}`;
   throw new CheckFailed(`GitHub did not ${what} ${path}: ${stderr.trim() || 'gh gave no reason'}`);
 };
+
+/** Puts a secret in an environment of a repo. gh encrypts it, and nothing prints it. */
+export function keepSecret(repo: string, environment: string, name: string, value: string): void {
+  const to = ['--env', environment, '--repo', `github.com/${repo}`];
+  // As its input, because other programs can read the arguments of a command.
+  const { status, stderr } = spawnSync('gh', ['secret', 'set', name, ...to], {
+    encoding: 'utf8',
+    input: value,
+  });
+  if (status === 0) return;
+  throw new CheckFailed(
+    `GitHub did not accept the secret ${name}: ${stderr?.trim() || 'gh gave no reason'}`,
+  );
+}
 
 export function readSignIn(): SignIn {
   const answer = read('gh', ['api', '--include', 'user'], 'show');
