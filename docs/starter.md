@@ -199,9 +199,9 @@ The server is x86. On a Mac with an Apple chip, `verify` runs the same checks on
 
 A known security problem in a dependency is reported and does not block a merge.
 
-This repo has the same merge rule, for the deployer's image and with `release` in the place of `deploy`. That job offers the packages to npm. One after the other the parts of `pnpm verify` took twelve minutes, so here each has a job of its own, which starts from a fresh clone, and all of them run at the same time. `verify` then says whether every one succeeded. It always runs, because GitHub skips a job when one that it needs has failed, and counts a skipped job as a good one.
+This repo has the same merge rule, for the deployer's image and with `release` in the place of `deploy`. That job offers the packages to npm. Each part of `pnpm verify` has a job of its own here, which starts from a fresh clone, and all of them run at the same time. A pull request then takes five to six minutes, and took ten to twelve with one part after the other (2026-12-27). `verify` then says whether every one succeeded. It always runs, because GitHub skips a job when one that it needs has failed, and counts a skipped job as a good one.
 
-The deployer's tests take the longest, because they watch good versions for the full minute, so they are in two jobs. Those that use its image run in the job that builds it. After a merge that job hands the image to `upload`, the only job that can write packages, which uploads it when it has the id of the one that was tested. An even split of the tests would need the image in both jobs, and building and handing it over first takes about as long as the split saves.
+The deployer's tests take the longest, because they watch good versions for the full minute and one waits out the three minutes of a migration, so they are in two jobs. Those that use its image run in the job that builds it. After a merge that job hands the image to `upload`, the only job that can write packages, which uploads it when it has the id of the one that was tested. With an even split both would have to wait for the image to be built and handed over. Making a project of each kind from the packages and checking both takes under three minutes.
 
 ## The deploy
 
