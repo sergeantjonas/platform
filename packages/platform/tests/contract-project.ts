@@ -1,11 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { afterEach, vi } from 'vitest';
 
 const PACKAGES = join(import.meta.dirname, '../..');
 const CLI = join(PACKAGES, 'platform/dist/cli.js');
+const STAND_IN = pathToFileURL(join(import.meta.dirname, 'stand-in-for-github.ts')).href;
 const LIBRARIES = ['zod', 'valibot', '@valibot/to-json-schema'];
 
 const folders: string[] = [];
@@ -22,22 +24,22 @@ function newFolder(): string {
 }
 
 /** A project without a commit, whose routes a test writes. */
-export function newProject() {
-  const folder = newFolder();
+export function newProject(name = 'test') {
+  const folder = join(newFolder(), name);
   const write = (file: string, text: string) => writeFileSync(join(folder, file), text);
   mkdirSync(join(folder, 'src/server'), { recursive: true });
   linkPackages(folder);
   write('.gitignore', 'node_modules\n');
-  write('platform.jsonc', '{ "name": "test", "address": "test.vyoh.gg", "audience": "me" }');
+  write('platform.jsonc', `{ "name": "${name}", "address": "${name}.vyoh.gg", "audience": "me" }`);
   const runtime = { name: 'node', version: '26.15.1' };
-  write('package.json', JSON.stringify({ name: 'test', type: 'module', devEngines: { runtime } }));
+  write('package.json', JSON.stringify({ name, type: 'module', devEngines: { runtime } }));
   git(folder, 'init', '--quiet', '--initial-branch=main');
   return {
     folder,
     write,
     /** The text of `src/server/app.ts`, with these routes under /api. */
     writeRoutes: (routes: string, options = '...options,') =>
-      write('src/server/app.ts', appWith(routes, options)),
+      write('src/server/app.ts', appWith(name, routes, options)),
     /** What the file says now. */
     contract: () => JSON.parse(readFileSync(join(folder, 'contract.json'), 'utf8')),
     /** Writes the contract as the routes are, and commits everything. */
@@ -53,6 +55,33 @@ export function newProject() {
   };
 }
 
+type Github = 'answers' | 'is away' | 'is busy at first';
+
+/** A project that can take over the contract of `owner`, whose folder stands in for `me/<name>`. */
+export function newCaller(owner: { folder: string }) {
+  const project = newProject('reader');
+  project.writeRoutes('');
+  project.commit();
+  const run = (args: string[], github: Github, CI = '') =>
+    platform(project.folder, args, {
+      CI,
+      GITHUB: github,
+      OWNERS: dirname(owner.folder),
+      NODE_OPTIONS: `--import ${STAND_IN}`,
+    });
+  const at = (file: string) => join(project.folder, 'src/contract/others', file);
+  return {
+    ...project,
+    take: (repo = `me/${basename(owner.folder)}`) => run(['contract', 'take', repo], 'answers'),
+    check: (github: Github = 'answers') => run(['verify', 'copies'], github),
+    checkOnGitHub: (github: Github = 'answers') => run(['verify', 'copies'], github, 'true'),
+    read: (file: string) => readFileSync(at(file), 'utf8'),
+    change: (file: string, from: string, to: string) =>
+      writeFileSync(at(file), readFileSync(at(file), 'utf8').replace(from, to)),
+    remove: (file: string) => rmSync(at(file)),
+  };
+}
+
 /** Checks a commit as GitHub does, in a checkout of only so many commits. */
 export function verifyOnGitHub(from: string, commit: string, depth: number) {
   const folder = newFolder();
@@ -60,7 +89,7 @@ export function verifyOnGitHub(from: string, commit: string, depth: number) {
   git(folder, 'fetch', '--quiet', `--depth=${depth}`, `file://${from}`, commit);
   git(folder, 'checkout', '--quiet', 'FETCH_HEAD');
   linkPackages(folder);
-  return platform(folder, ['verify', 'contract'], 'true');
+  return platform(folder, ['verify', 'contract'], { CI: 'true' });
 }
 
 function linkPackages(folder: string): void {
@@ -72,7 +101,7 @@ function linkPackages(folder: string): void {
   }
 }
 
-function appWith(routes: string, options: string): string {
+function appWith(name: string, routes: string, options: string): string {
   return `
 import { toJsonSchema } from '@valibot/to-json-schema';
 import { createServer } from '@vyoh/server';
@@ -81,6 +110,7 @@ import * as z from 'zod/mini';
 
 const contract = { users: ['devhub'], expect: 'when its page opens', whenDown: 'shows nothing' };
 const config = { contract };
+const forReader = { contract: { ...contract, users: ['reader'] } };
 const old = (schema) => schema.register(z.globalRegistry, { deprecated: true });
 const convert = (schema) =>
   schema['~standard'].vendor === 'valibot'
@@ -88,18 +118,18 @@ const convert = (schema) =>
     : z.toJSONSchema(schema, { io: 'input' });
 
 export function buildApp(options) {
-  const app = createServer({ name: 'test', toJsonSchema: convert, ${options} });
+  const app = createServer({ name: '${name}', toJsonSchema: convert, ${options} });
   app.register(async (api) => { ${routes} }, { prefix: '/api' });
   return app;
 }
 `;
 }
 
-function platform(folder: string, args: string[], CI = '') {
+function platform(folder: string, args: string[], env: NodeJS.ProcessEnv = {}) {
   const { status, stdout, stderr } = spawnSync(process.execPath, [CLI, ...args], {
     cwd: folder,
     encoding: 'utf8',
-    env: { ...process.env, CI },
+    env: { ...process.env, CI: '', ...env },
   });
   return { status, output: `${stdout}${stderr}` };
 }
