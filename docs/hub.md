@@ -1,6 +1,6 @@
 # Hub and devhub
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 and 2 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from the next one. No project has a secret yet, none is on the second server, and nothing of the hub runs.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 and 2 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. No project has a secret yet, none is on the second server, and nothing of the hub runs.
 
 Every deploy, backup and server tells the hub what happened, and by when it will report again. When something fails or stays away, the hub sends one message to Discord, which changes to "solved" by itself. It replaces `notify.vyoh.gg`, which only passes on messages. The devhub shows the owner what runs where and what needs them. Both are projects on the second server, `vyoh-argus`. Grafana shows the logs and numbers of both servers there.
 
