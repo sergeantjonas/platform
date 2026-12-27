@@ -82,7 +82,7 @@ jobs:
           wanted=$(docker run --rm "$image" sh -c 'docker --version; docker compose version')
           used=$(docker --version; docker compose version)
           echo "$used"
-          test "$used" = "$wanted"
+          diff <(echo "$wanted") <(echo "$used")
       - run: ${{ matrix.run }}
 
   # The deployer's tests that use its image. After a merge, `upload` gets that
