@@ -421,6 +421,17 @@ test.each(cases)('no when %s', async (_, arrange, rule, says) => {
   expect(found[rule]).toContain(says);
 });
 
+// As in Engram until its move.
+test('without a deploy branch it is a no, and a red main still shows', async () => {
+  Object.assign(github, { deploys: false });
+  const unknown = `Whether deploys are on hold could not be found out: ${REPO} has no deploy.json on its deploy branch.`;
+  expect(await problems()).toEqual({ 'The newest main': unknown });
+
+  Object.assign(github.main, { conclusion: 'failure' });
+  const red = 'The newest run on main is not green: https://github.com/runs/99';
+  expect(await problems()).toEqual({ 'The newest main': `${red}\n${unknown}` });
+});
+
 test('a run for a fork with the same commit counts for nothing', async () => {
   github.verify.push({ conclusion: null, created_at: '2026-12-20T13:00:00Z', repo: 8 });
   expect(await problems()).toEqual({});

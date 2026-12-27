@@ -4,10 +4,11 @@
 // is close by. So this starts nothing of the project, and pnpm does not either.
 
 import { execFileSync } from 'node:child_process';
-import { globSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, readFileSync, writeFileSync } from 'node:fs';
 import { findMisfits, type Manifest } from '../packages/platform/src/lib/drizzle.ts';
 
 const SERVER = '@vyoh/server';
+const PROJECT = 'platform.jsonc';
 
 // In a repo with several packages, each has a package.json of its own.
 const manifests = globSync('**/package.json', { exclude: ['**/node_modules/**'] }).map((file) => {
@@ -18,8 +19,10 @@ const version = manifests
   .map(({ manifest }) => manifest.dependencies?.[SERVER])
   .find((found) => found !== undefined);
 // The file has comments, and nothing here reads those. In a comment it does not
-// come first on its line.
-const hasDatabase = /^\s*"database"\s*:/m.test(readFileSync('platform.jsonc', 'utf8'));
+// come first on its line. A repo that uses our packages before it is on the platform
+// does not have the file, and keeps the Drizzle that it chose.
+const hasDatabase =
+  existsSync(PROJECT) && /^\s*"database"\s*:/m.test(readFileSync(PROJECT, 'utf8'));
 
 if (version !== undefined && hasDatabase) {
   const answer = await fetch(`https://registry.npmjs.org/${SERVER}/${version}`);

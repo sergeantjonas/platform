@@ -62,6 +62,17 @@ test('a project without our database keeps the Drizzle that it chose', () => {
   expect(JSON.parse(read('package.json'))).toEqual(manifest);
 });
 
+test('a repo that is not on the platform yet keeps the Drizzle that it chose', () => {
+  const manifest = {
+    name: 'a',
+    dependencies: { ...SERVER, 'drizzle-orm': '0.45.4' },
+    devDependencies: { '@vyoh/platform': '0.4.0', 'drizzle-kit': '0.31.10' },
+  };
+  write('package.json', manifest);
+  fit();
+  expect(JSON.parse(read('package.json'))).toEqual(manifest);
+});
+
 test('a version that it cannot change is an error', () => {
   write('platform.jsonc', '{\n  "database": "postgres-18"\n}\n');
   const dependencies = { ...SERVER, 'drizzle-orm': '1.0.0-rc.5' };
