@@ -129,7 +129,7 @@ The Compose file it runs from on the server is in the private repo `infra`. That
 
 Without that key it still runs, and only a version that names a secret waits.
 
-**A deployer from before `SERVER`** starts the projects of every server on its own one and gives them to nginx there, and refuses the whole list when an entry has `ports`. So do not go back to it once the list has a `server` or `ports`. The script for nginx has to know `ports` as well before the first entry has them, or nginx refuses what it writes. The same goes for every field that a later deployer adds to the list: an older one then refuses the whole list, and changes nothing until that field is gone.
+**A deployer from before commit `95a2baa`** starts the projects of every server on its own one and gives them to nginx there, and refuses the whole list when an entry has `ports`. So do not go back to it once the list has a `server` or `ports`. The script for nginx has to know `ports` as well before the first entry has them, or nginx refuses what it writes. The same goes for every field that a later deployer adds to the list: an older one then refuses the whole list, and changes nothing until that field is gone.
 
 To remove a project, take it off the list first. The deployer then says in its log that it leaves the project as it is, and its containers and its folder can go. The folder holds the deploy numbers it has had, so a new project with the same name would have its first deploys refused:
 
