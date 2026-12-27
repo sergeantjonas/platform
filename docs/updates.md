@@ -150,7 +150,7 @@ One pull request per project merges in a run, and the job then waits for the run
 
 Until this program exists, the owner or Claude merges. All of these rules are one command, `pnpm judge hello 20`, which is in the [README of `updates/`](../updates/README.md). It judges one commit, names it, and says for each rule what is wrong. What it cannot find out counts as wrong. So a merge by hand has the same check, also in `platform`.
 
-**Engram takes part before it moves to the platform.** It has our versions and settings, and until its move it is deployed by hand. Its own pipeline is called `pipeline.yml` and has a job `verify`, so the command judges it by the same rules. Only a hold on deploys cannot be found out, because Engram has no `deploy` branch. So the answer there is always no, and when nothing else is marked, whoever merges can take it as a yes. The bot does not touch its Drizzle.
+**Engram takes part before it moves to the platform.** It has our versions and settings, and until its move it is deployed by hand. Its own pipeline is called `pipeline.yml` and has a job `verify`, so the command judges it by the same rules. Only a hold on deploys cannot be found out, because Engram has no `deploy` branch. So the answer there is always no, and when that is the only thing it says is wrong, whoever merges can take it as a yes. The bot does not touch its Drizzle.
 
 **What the command cannot catch:**
 
