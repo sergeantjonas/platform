@@ -48,6 +48,7 @@ export function standIn() {
     keys: [] as Key[],
     alerts: false,
     scanning: 'disabled',
+    deletesMerged: false,
     variables: {} as Record<string, string>,
     list: '',
     branches: {} as Record<string, string>,
@@ -129,6 +130,7 @@ export function standIn() {
             permissions: { admin: state.isAdmin },
             ssh_url: 'git@github.com:me/notes.git',
             clone_url: 'https://github.com/me/notes.git',
+            delete_branch_on_merge: state.deletesMerged,
             security_and_analysis: {
               secret_scanning: { status: state.scanning },
               secret_scanning_push_protection: { status: state.scanning },
@@ -211,7 +213,10 @@ export function standIn() {
         state.alerts = true;
         return true;
       case 'PATCH repos/me/notes':
-        state.scanning = 'enabled';
+        if ('security_and_analysis' in body) state.scanning = 'enabled';
+        if ('delete_branch_on_merge' in body) {
+          state.deletesMerged = body.delete_branch_on_merge === true;
+        }
         return true;
       case 'POST repos/me/notes/actions/variables':
       case 'PATCH repos/me/notes/actions/variables/DEPLOYS':

@@ -29,10 +29,11 @@
     "settings",
     "Dockerfile",
     "Dockerfile.dockerignore",
+    "pipeline.yml",
     "project.schema.json"
   ],
   "scripts": {
-    "build": "pnpm --filter @vyoh/server run build && rm -rf dist && tsc && node scripts/write-project-schema.ts",
+    "build": "pnpm --filter @vyoh/server run build && rm -rf dist && tsc && node scripts/write-project-schema.ts && cp ../create/template/.github/workflows/pipeline.yml .",
     "test": "vitest run",
     "verify": "pnpm run build && tsc -p tests && vitest run",
     "prepack": "pnpm run build"

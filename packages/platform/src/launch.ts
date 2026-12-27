@@ -9,6 +9,7 @@ import { findDigest, imageName, NotPublic } from './lib/registry.ts';
 import { CheckFailed, read, run, WrongUse } from './lib/run.ts';
 import { askServer, deployerLog, type InUse, inDeployer } from './lib/server.ts';
 import { type Entry, freePort, LIST, readList, withEntry } from './lib/server-list.ts';
+import { PIPELINE } from './lib/setup.ts';
 import { type Answer, visit } from './lib/visit.ts';
 
 // More than one command, and the first makes a last dump.
@@ -65,7 +66,6 @@ const RULESETS: { name: string; branch: string; rules: object[]; exceptions?: ob
     exceptions: [OWNER, DEPLOY_KEYS],
   },
 ];
-const PIPELINE = '.github/workflows/pipeline.yml';
 // The pipeline of the template names both, and the title is what GitHub shows.
 const ENVIRONMENT = 'deploy';
 const KEY = { secret: 'DEPLOY_KEY', title: 'platform deploy' };
@@ -424,7 +424,7 @@ function protect(repo: string, api: Api): void {
     // It would refuse every deploy of a pipeline that has GitHub's own token.
     if (name === 'deploy-writers' && !isThere && !usesKey(repo, api)) {
       console.log(
-        `· the ruleset ${name}: not yet, because ${PIPELINE} on main does not use the deploy key. Merge the one of this version of the template first, and run this again.`,
+        `· the ruleset ${name}: not yet, because ${PIPELINE} on main does not use the deploy key. Run \`pnpm platform update\`, merge what it writes, and run this again.`,
       );
       continue;
     }
@@ -439,10 +439,20 @@ function protect(repo: string, api: Api): void {
   const alerts = `repos/${repo}/vulnerability-alerts`;
   step('alerts for dependencies', api(alerts) !== undefined, () => api(alerts, { method: 'PUT' }));
 
-  type Settings = { security_and_analysis?: Record<string, { status: string }> };
-  const settings = mustHave<Settings>(api, `repos/${repo}`).security_and_analysis;
+  type Settings = {
+    delete_branch_on_merge?: boolean;
+    security_and_analysis?: Record<string, { status: string }>;
+  };
+  const settings = mustHave<Settings>(api, `repos/${repo}`);
+  // The App that opens the updates may push a workflow that some branch still has,
+  // and no other. So an old pipeline has to go with its branch.
+  step('deleting a branch after its merge', settings.delete_branch_on_merge === true, () =>
+    api(`repos/${repo}`, { method: 'PATCH', body: { delete_branch_on_merge: true } }),
+  );
   const wanted = ['secret_scanning', 'secret_scanning_push_protection'];
-  const areOn = wanted.every((setting) => settings?.[setting]?.status === 'enabled');
+  const areOn = wanted.every(
+    (setting) => settings.security_and_analysis?.[setting]?.status === 'enabled',
+  );
   step('scanning for secrets', areOn, () => {
     const on = Object.fromEntries(wanted.map((setting) => [setting, { status: 'enabled' }]));
     api(`repos/${repo}`, { method: 'PATCH', body: { security_and_analysis: on } });

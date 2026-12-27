@@ -4,6 +4,7 @@ import { contract } from './checks/contract.ts';
 import { format } from './checks/format.ts';
 import { migrations } from './checks/migrations.ts';
 import { page } from './checks/page.ts';
+import { setup } from './checks/setup.ts';
 import { types } from './checks/types.ts';
 import { readProject } from './lib/project.ts';
 import { PROJECT_FILE } from './lib/project-file.ts';
@@ -18,6 +19,8 @@ type Check = {
 };
 
 const all: Check[] = [
+  // First, because with another Drizzle the types fail too, and do not say why.
+  { name: 'setup', title: 'The setup', run: setup },
   { name: 'format', title: 'Formatting and lint', run: format },
   { name: 'types', title: 'Types', run: types },
   { name: 'contract', title: 'The contract', run: contract },

@@ -84,7 +84,7 @@ The first run:
 
 1. Creates a public GitHub repo and pushes `main`. The remote has to be there before the push, because the image's repo label comes from it.
 2. Makes a deploy key that can write to this repo, and puts its private half in the environment `deploy`, as the secret `DEPLOY_KEY`. That environment is open to `main` only. When GitHub made it already, it is open to every branch, so `launch` closes it before the key goes in. The key is made in memory, so it is never in a file on the laptop, and nothing prints it.
-3. Sets four rulesets, after the first push, which they would otherwise refuse. `main` requires a pull request with a green `verify`, and `deploy` blocks deleting that branch and forced pushes to it (see The deploy). Neither has an exception, so they hold for the owner too. `main-writers` lets only the owner change `main`, also by merging, and `deploy-writers` lets only the owner and the deploy key write to `deploy`. This step also switches on GitHub's alerts for known problems in dependencies, and secret scanning with its block on pushes.
+3. Sets four rulesets, after the first push, which they would otherwise refuse. `main` requires a pull request with a green `verify`, and `deploy` blocks deleting that branch and forced pushes to it (see The deploy). Neither has an exception, so they hold for the owner too. `main-writers` lets only the owner change `main`, also by merging, and `deploy-writers` lets only the owner and the deploy key write to `deploy`. This step also switches on GitHub's alerts for known problems in dependencies, secret scanning with its block on pushes, and that GitHub deletes a branch after its merge.
 4. Opens a pull request that adds the project to the server's list, with the lowest port that is free on the list, in the open pull requests for it, and on the server. It copies `audience` from the project file to the entry, because nginx asks for a password when it is `me`.
 5. Prints what is left to do: merging that pull request, and waiting until the pipeline has uploaded the image. It says so when the pipeline failed. When another project was merged into the list first, the pull request conflicts: `launch` then says to close it, and the next run opens a new one. The nginx entry and the certificate are shared by all projects (see The deploy), so neither is handwork.
 
@@ -98,9 +98,11 @@ When the second run is stopped while it waits for the first deploy, the next one
 
 **`pnpm platform dev`** is what `pnpm dev` runs. It picks a free port for the server and gives it to the server and to Vite, so two projects can run at once. With a fixed port, the page of the second project showed the data of the first, without a word.
 
+**`pnpm platform update`** makes a project fit the version of `@vyoh/platform` that is installed: its pipeline, its version of Drizzle, and `contract.json` (see [`updates.md`](updates.md)).
+
 **`pnpm platform contract`** writes `contract.json` from the project's routes (see Contracts).
 
-**`pnpm platform verify`, `push` and `deploy`** are the pipeline. They also run on a laptop. A fifth command, `platform compress`, is for the project's own `build` script. It writes the compressed copies of the page's files.
+**`pnpm platform verify`, `push` and `deploy`** are the pipeline. They also run on a laptop. Another command, `platform compress`, is for the project's own `build` script. It writes the compressed copies of the page's files.
 
 **`pnpm platform database` and `platform backup`** are for a project with a database. The first gives a command on the laptop the project's own database, and the second restores a dump on the server or tests a copy at Backblaze (see [`database.md`](database.md)).
 
@@ -181,13 +183,14 @@ vyoh.gg can join without a rewrite. NestJS writes the same kind of file, tested 
 
 `verify` stops at the first failure:
 
-1. Formatting and lint
-2. Types
-3. The contract: `contract.json` fits the routes, and breaks nothing that was in it before the change
-4. In a project with a database, the migrations: they make the tables that the code names, and the version from before can work after each of them (see [`database.md`](database.md))
-5. API tests
-6. Build of the page and the image, printing the page's compressed size as measured on the files inside the image. The image build takes the Node version from `package.json` and installs pnpm from npm, in the version `package.json` names. The page is built inside the image build, so nothing from the machine's own folders ends up in it. The Dockerfile and the list of files that Docker may read stay in `@vyoh/platform`, so a project has neither.
-7. Page tests against that image, installing the browsers first where they are missing. The image runs with the same limits and health check as on the server, from one definition in this repo. The check also fails when the container does not turn healthy in 30 seconds or does not stop cleanly, and it prints the memory in use.
+1. The setup: the pipeline is the one of the installed `@vyoh/platform`, and so is the version of Drizzle in a project with a database
+2. Formatting and lint
+3. Types
+4. The contract: `contract.json` fits the routes, and breaks nothing that was in it before the change
+5. In a project with a database, the migrations: they make the tables that the code names, and the version from before can work after each of them (see [`database.md`](database.md))
+6. API tests
+7. Build of the page and the image, printing the page's compressed size as measured on the files inside the image. The image build takes the Node version from `package.json` and installs pnpm from npm, in the version `package.json` names. The page is built inside the image build, so nothing from the machine's own folders ends up in it. The Dockerfile and the list of files that Docker may read stay in `@vyoh/platform`, so a project has neither.
+8. Page tests against that image, installing the browsers first where they are missing. The image runs with the same limits and health check as on the server, from one definition in this repo. The check also fails when the container does not turn healthy in 30 seconds or does not stop cleanly, and it prints the memory in use.
 
 A pull request runs `verify` and never uploads an image. It does check whether its image could be uploaded, so a fault there shows before the merge. A failure blocks the merge. After a merge, `main` runs `verify`, `push` and `deploy`, one merge at a time. Every merge waits its turn (`queue: max`): by default GitHub keeps one waiting run and drops it when the next arrives, which would leave a commit without an image to go back to. The image that goes live is the one that was just tested.
 
@@ -195,7 +198,7 @@ A pull request runs `verify` and never uploads an image. It does check whether i
 
 The deploy job has a key that can write to the `deploy` branch, in an environment that GitHub opens to `main` only. That key stays valid until someone removes it, and every step of a job can get at its secrets. So the job runs nothing of others besides GitHub's own checkout. It uses the Node and npm of GitHub's machine, not pnpm, and downloads only `@vyoh/platform` from npm, in the version that `main` names. The package comes without its libraries, so a deploy that needs one stops with an error (see [`updates.md`](updates.md), "Who may do what").
 
-GitHub's file checks out the code, sets up pnpm, and calls these commands. pnpm fetches Node itself, as on a laptop, so there is no Node step. The deploy job is the exception, as described above. Only the job that uploads the image logs in to GitHub's image registry (`ghcr.io`). The actions it uses are pinned by commit. Each project has its own copy, so the npm package is the only platform version to follow. The file gives GitHub's own token read rights only, except that the job that uploads the image can write packages. Anyone who can push to a project's repo can change that file on a branch and upload an image with it, but cannot bring it live: `launch` makes the rules for that (see [`updates.md`](updates.md), "Who may do what").
+GitHub's file checks out the code, sets up pnpm, and calls these commands. pnpm fetches Node itself, as on a laptop, so there is no Node step. The deploy job is the exception, as described above. Only the job that uploads the image logs in to GitHub's image registry (`ghcr.io`). The actions it uses are pinned by commit. Each project has its own copy, which `pnpm platform update` writes and `verify` compares, so the npm package is the only platform version to follow. The file gives GitHub's own token read rights only, except that the job that uploads the image can write packages. Anyone who can push to a project's repo can change that file on a branch and upload an image with it, but cannot bring it live: `launch` makes the rules for that (see [`updates.md`](updates.md), "Who may do what").
 
 The image gets one tag, the full commit hash. There is no `latest`. On a laptop the tag ends in `-dirty` when files differ from that commit, and `push` refuses such an image. The deploy uses the digest that `push` got for the image, because a tag can be overwritten. The commit is also inside the image, for the health check, the example page and a label. A second label names the repo, which links the image to it at the first upload. Without that link GitHub can refuse the pipeline's uploads. The label comes from the clone's GitHub remote and is empty without one, and `push` refuses that too.
 
@@ -306,7 +309,7 @@ Each step fits one session and is merged on its own. The deploy comes first, bec
 | What | When |
 |---|---|
 | Claude plugin, and the check that asks a reason for a library outside the default stack | any time, now that the packages are out |
-| Updates that arrive as pull requests, and the command that rewrites managed files and `contract.json` (see [`updates.md`](updates.md)) | before the second project |
+| Updates that arrive as pull requests (see [`updates.md`](updates.md)) | before the second project |
 | A caller's copy of a contract with generated types, compared with the owner's current file so that a field marked `deprecated` is noticed, and announced facts in the contract | the first project that uses another's data |
 | The devhub keeps the record of what should be live, and replaces the `deploy` branches | once the devhub has a database and sign-in |
 | Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |

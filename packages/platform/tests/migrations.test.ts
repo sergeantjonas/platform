@@ -39,7 +39,7 @@ test('a change that the version before can live with passes', () => {
   });
   const { status, output } = check();
   expect(status, output).toBe(0);
-  expect(output).toContain('4/7 Migrations');
+  expect(output).toContain('5/8 Migrations');
   expect(output).toContain(
     'The 2 migrations make the tables that src/server/db/schema.ts describes.',
   );
@@ -185,6 +185,38 @@ test('a live version that GitHub does not have stops the check', () => {
   expect(output).toContain('and git could not get that from GitHub');
 });
 
+test('a Drizzle that cannot read the schema.ts from before goes live without a migration', () => {
+  const file = 'src/server/db/schema.ts';
+  const manifest = readFileSync(join(project.folder, 'package.json'), 'utf8');
+  // 1.0 has `relations` in another place.
+  work('new-drizzle', {
+    [file]: `import { relations } from 'drizzle-orm';\nvoid relations;${schema('body: text().notNull()')}`,
+    'package.json': manifest.replace(/("drizzle-orm": )"[^"]+"/, '$1"0.45.4"'),
+  });
+  const before = project.commit();
+  project.write('package.json', manifest);
+  project.write(file, schema('body: text().notNull()'));
+  const update = project.commit();
+  const alone = onGitHub(update, before);
+  expect(alone.status, alone.output).toBe(0);
+
+  project.write(file, schema('body: text().notNull(), title: text()'));
+  project.write(sql('20261202090000_title'), 'alter table notes add title text;');
+  const next = project.commit();
+  const tooEarly = onGitHub(next, before);
+  expect(tooEarly.status, tooEarly.output).toBe(1);
+  expect(tooEarly.output).toContain('merge that first, without a migration');
+  const onceLive = onGitHub(next, update);
+  expect(onceLive.status, onceLive.output).toBe(0);
+
+  project.git('reset', '--quiet', '--soft', before);
+  const together = onGitHub(project.commit(), before);
+  expect(together.status, together.output).toBe(1);
+  expect(together.output).toMatch(
+    /schema\.ts of commit \w+ cannot be read with the packages that are installed now.*relations/s,
+  );
+});
+
 test('a column that the code always fills in can become required in two halves', () => {
   work('required', { 'src/server/db/schema.ts': schema('body: text().notNull(), title: text()') });
   project.write(sql('20261202090000_title'), 'alter table notes add title text;');
@@ -232,7 +264,7 @@ test('a project without a database has no such check', () => {
     status: 1,
     output: expect.stringContaining('asks for no database, so there is no migrations to check'),
   });
-  expect(project.run('platform', 'verify', 'format').output).toContain('1/6 Formatting');
+  expect(project.run('platform', 'verify', 'format').output).toContain('2/7 Formatting');
 });
 
 /** Checks a commit as the pipeline does, with a stand-in for the site. */

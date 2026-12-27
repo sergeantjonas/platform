@@ -22,6 +22,7 @@ Its rules are in [`src/lib/project-file.ts`](https://github.com/sergeantjonas/pl
 
 ```sh
 pnpm platform launch                    # puts the project online, in two runs
+pnpm platform update                    # makes the project fit the installed version
 pnpm platform contract                  # writes contract.json from the routes
 pnpm platform dev                       # starts the server and the page
 pnpm platform database run <command>    # runs a command with the project's database
@@ -42,13 +43,14 @@ pnpm platform compress <folder>         # writes the compressed copies of a buil
 
 `verify` stops at the first check that fails:
 
-1. `format`: formatting and lint, with Biome
-2. `types`: the three parts of the project, each with its own `tsconfig` file
-3. `contract`: see below
-4. `migrations`, in a project with a database: see below
-5. `api`: the tests that Vitest finds
-6. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package. A project has none of its own.
-7. `page`: the tests that Playwright finds, against that image. It runs with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts). When the project has a database, it first starts an empty one as the server has it, and runs the image's own `src/server/migrate.ts` on it.
+1. `setup`: the project fits the installed version of this package: see below
+2. `format`: formatting and lint, with Biome
+3. `types`: the three parts of the project, each with its own `tsconfig` file
+4. `contract`: see below
+5. `migrations`, in a project with a database: see below
+6. `api`: the tests that Vitest finds
+7. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package. A project has none of its own.
+8. `page`: the tests that Playwright finds, against that image. It runs with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts). When the project has a database, it first starts an empty one as the server has it, and runs the image's own `src/server/migrate.ts` on it.
 
 The tools are the project's own, so it lists them in its `devDependencies`. The image build runs the project's `build` script, which is `vite build && platform compress dist/web`.
 
@@ -57,6 +59,24 @@ The tools are the project's own, so it lists them in its `devDependencies`. The 
 - **The image:** `push` hands the digest of the image that it uploaded to the job that deploys, in `DEPLOY_DIGEST`. Without that, a commit that was deployed before keeps the image it had then. Only by hand, and for a commit that was never deployed, the tag decides: the first deploy by `launch`, `--release`, and `deploy <commit>`. To deploy the checked-out commit by hand for the first time, give the digest that `push` printed, from `sha256:` on: `DEPLOY_DIGEST=sha256:… pnpm platform deploy`.
 - **The sign-in:** in the pipeline, `DEPLOY_KEY` holds the project's own deploy key, which `launch` made. When it is gone, the deploy stops with "DEPLOY_KEY is empty" or "Permission denied (publickey)", and `pnpm platform launch` puts a new one there. On a laptop, git signs in as it always does.
 - **No libraries:** that job has only this package, from `npm pack`, and none of its libraries. So `src/deploy.ts` and what it imports load nothing of others, and [`tests/deploy-job.test.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/tests/deploy-job.test.ts) runs the job from the template to check that.
+
+## A new version
+
+A new version of this package comes together with the one of `@vyoh/server` that has the same number. Put both in `package.json`, and run:
+
+```sh
+pnpm platform update
+```
+
+pnpm first installs the two, and then the command writes what the new version decides in the project's own files:
+
+- `.github/workflows/pipeline.yml`. It is the same in every project, so a change of your own in it is gone.
+- `drizzle-orm` and `drizzle-kit` in `package.json`, and the lockfile, in a project with a database that uses them. Both get the version that the installed `@vyoh/server` works with.
+- `contract.json`.
+
+It leaves `schema.ts` and the migrations alone. When `schema.ts` has to change for a new Drizzle, change it in the same pull request, without a migration: `verify` refuses one there, because it cannot read the tables of the version from before.
+
+Without the command, `verify` stops at its first check when the pipeline or Drizzle is not the one of the installed version, and names the command. So a project that forgets it cannot merge the new version. A project that keeps its old version keeps working as it did, with the pipeline of that version.
 
 ## A database for the work
 
@@ -129,7 +149,7 @@ ssh vyoh 'docker exec --interactive platform_deployer-deployer-1 sh -c "umask 07
 
 `launch` puts a project on GitHub and on the server. It needs `gh` with a sign-in, and `ssh vyoh`. It takes two runs, because someone has to merge the change to the server's list in between.
 
-1. The first run makes the public repo and pushes `main`. It gives the pipeline a deploy key, in the environment `deploy` that only `main` can use. Then it sets the rulesets and the alerts: only the owner can merge, and only the owner and that key can write to the `deploy` branch. At the end it opens a pull request that adds the project to the server's list. It ends with what is left to do: merge that pull request, and wait until the pipeline has uploaded the image.
+1. The first run makes the public repo and pushes `main`. It gives the pipeline a deploy key, in the environment `deploy` that only `main` can use. Then it sets the rulesets and the alerts: only the owner can merge, and only the owner and that key can write to the `deploy` branch. GitHub also deletes every branch after its merge from then on. At the end it opens a pull request that adds the project to the server's list. It ends with what is left to do: merge that pull request, and wait until the pipeline has uploaded the image.
 2. The second run checks both, switches on the deploy after every merge, and makes the first deploy.
 
 A run does only what is not there yet, so it can be stopped at any point and started again. What cannot work, such as a name that is in use on the server or still has a database there, is refused before anything is made. On a project that is live, a run only puts back what is missing from the first one, and names a guard that someone switched off. When another branch than `main` could use the environment, it also makes the key again. When its `pipeline.yml` on `main` is from before 0.3.0 and does not use the key, the rule for the `deploy` branch waits, and `launch` says so.

@@ -31,6 +31,9 @@ What is unusual here. The README has the commands and the layout.
   Dockerfile, the checks and the shared settings come from `@vyoh/platform`. A
   change to any of these is a change for all projects, in
   `github.com/sergeantjonas/platform`.
+- **After a new version of `@vyoh/platform`, run `pnpm platform update`** and
+  commit what it writes. Until then `pnpm verify` can fail at its first check.
+  `@vyoh/server` always gets the same version.
 - **Install scripts of dependencies do not run,** and a version must be a day
   old before pnpm installs it. Both are settings in `pnpm-workspace.yaml`. A new
   dependency that needs its script stops the install until it is listed there.
@@ -54,7 +57,7 @@ What is unusual here. The README has the commands and the layout.
 - **`DATABASE_URL` is set for you,** by `pnpm dev`, in the tests and on the
   server. Every test file has an empty database of its own.
 - **`drizzle-orm` and `drizzle-kit` have the exact version that `@vyoh/server`
-  asks for.** Change them only together with that package.
+  asks for.** `pnpm platform update` sets them. Do not change them by hand.
 - **The checks `migrations` and `api` need Docker too,** for a database.
 <!-- /database -->
 - **Run `pnpm verify` before a commit.** Its last two checks need Docker.

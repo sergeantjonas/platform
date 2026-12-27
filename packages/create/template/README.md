@@ -25,12 +25,14 @@ of the second one is then on the next port, which Vite prints.
 `pnpm verify` stops at the first check that fails. A name runs one check alone,
 such as `pnpm verify api`. The checks are:
 
-1. `format`: formatting and lint
-2. `types`: types
-3. `contract`: `contract.json` fits the routes and breaks nothing for its users
-4. `api`: API tests
-5. `build`: build of the page and the image, with the page's size
-6. `page`: page tests against that image, at phone size in WebKit and at desktop
+1. `setup`: the project fits the installed version of `@vyoh/platform`. When it
+   does not, `pnpm platform update` writes what is missing.
+2. `format`: formatting and lint
+3. `types`: types
+4. `contract`: `contract.json` fits the routes and breaks nothing for its users
+5. `api`: API tests
+6. `build`: build of the page and the image, with the page's size
+7. `page`: page tests against that image, at phone size in WebKit and at desktop
    size in Chromium
 
 The last one fetches both browsers the first time, about 170 MB.
