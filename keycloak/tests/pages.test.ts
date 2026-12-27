@@ -441,6 +441,8 @@ describe.concurrent('the look', () => {
       const kinds = ['connection', 'font', 'picture', 'style'];
       const all = new Set(kinds.map((kind) => `${kind}.evil.test:443`));
       await expect.poll(asked, { timeout: 10_000 }).toEqual(all);
+      // What it still asks for would otherwise count for the next one.
+      await page.close();
     }
   });
 
