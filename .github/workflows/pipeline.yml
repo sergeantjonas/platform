@@ -56,8 +56,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      # With a filter pnpm would install that one part only, and the parts use each
-      # other's files and libraries.
+      # With a filter pnpm installs a part and what that depends on. The tests also
+      # use libraries of parts that theirs does not name.
       - run: pnpm install
       - run: ${{ matrix.run }}
 
