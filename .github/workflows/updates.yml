@@ -1,6 +1,6 @@
 # Opens the pull requests with updates, here and in every project where the App
 # `vyoh-updates` is installed. What it looks for is in updates/config.ts, and what it
-# may do in docs/updates.md. It merges nothing.
+# may do in docs/updates.md. It also judges the ones that are open, and merges nothing.
 name: updates
 
 on:
@@ -25,7 +25,28 @@ permissions:
 concurrency: updates
 
 jobs:
+  # Says which open pull requests may be merged, and merges none. Its answers are on
+  # the page of the run, so that they can be compared with what a person decides.
+  # Before the other job, because that one moves the branches. It has no key: the
+  # token is GitHub's own for this run, and can only read.
+  judge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A limit of its own makes the job fail. One that runs into the limit of the job
+      # may count as cancelled, and then keep the next one from starting.
+      - run: node updates/judge.ts
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   renovate:
+    needs: judge
+    # Also when that one failed: the updates go on.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     # Shorter than the hour that the token is valid.
     timeout-minutes: 45
