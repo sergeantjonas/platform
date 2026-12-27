@@ -259,4 +259,3 @@ In this slice `hello` is updated by hand: the version of `@vyoh/platform` and of
 | A limit on the disk space of one project | the first project that stores files or grows fast |
 | Files that people upload, which are in no database and so in no dump | the first project that has them |
 | An index or a change that cannot run inside a transaction | the first table that is too large to lock |
-| The notify hub (`notify.vyoh.gg`) on the platform | when it also starts to pass on events between projects |
