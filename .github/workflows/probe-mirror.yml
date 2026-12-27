@@ -1,31 +1,35 @@
-# Temporary: measures how fast GitHub's machines get a file from each mirror. Goes before the merge.
+# Temporary: installs the browsers with a slow mirror. Goes before the merge.
 name: probe mirror
 
 on:
   push:
     branches: [slow-mirror]
-    paths: [.github/workflows/probe-mirror.yml]
 
 permissions:
   contents: read
 
 jobs:
-  speed:
-    name: ${{ matrix.a }}${{ matrix.b }}
+  install:
+    name: ${{ matrix.speed }}, ${{ matrix.browsers }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
+    timeout-minutes: 10
     strategy:
       fail-fast: false
-      max-parallel: 12
       matrix:
-        a: [0, 1, 2, 3, 4, 5, 6, 7, 8]
-        b: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+        speed: [as it is, 100 kB, 3000 kB]
+        browsers: [webkit chromium]
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install --filter keycloak
+      - if: matrix.speed != 'as it is'
+        run: |
+          speed="${{ matrix.speed }}"
+          node probe/slow-mirror.mjs "${speed% kB}" & 
+          sudo sed -i 's#http://azure.archive.ubuntu.com/#http://127.0.0.1:8099/#' /etc/apt/apt-mirrors.txt; cat /etc/apt/apt-mirrors.txt
+      - run: time pnpm --filter keycloak exec node ../packages/platform/scripts/install-browsers.ts ${{ matrix.browsers }}
       - run: |
-          [ "${{ matrix.a }}${{ matrix.b }}" != 00 ] || { cat /etc/apt/apt-mirrors.txt; cat /etc/apt/sources.list.d/*.sources; dpkg -l gcc-14-base | tail -1; echo "$ImageVersion"; }
-          file=pool/universe/g/gcc-14/gfortran-14-x86-64-linux-gnu_14.2.0-4ubuntu2~24.04.2_amd64.deb
-          get() { curl -s -o /dev/null -m 15 --range 0-12000000 -w "SPEED $1 %{http_code} %{speed_download} %{time_total}\n" -L "$2" || true; }
-          get azure "http://azure.archive.ubuntu.com/ubuntu/$file"
-          get archive "http://archive.ubuntu.com/ubuntu/$file"
-          get github "https://github.com/cli/cli/releases/download/v2.60.0/gh_2.60.0_linux_amd64.tar.gz"
-          get playwright "https://cdn.playwright.dev/dbazure/download/playwright/builds/webkit/2413/webkit-ubuntu-24.04.zip"
+          pnpm --filter keycloak exec node --input-type=module --eval "import { webkit, chromium } from '@playwright/test'; for (const engine of [webkit, chromium]) { const b = await engine.launch(); const p = await b.newPage(); await p.setContent('<h1>hi'); console.log(engine.name(), b.version(), await p.textContent('h1')); await b.close(); }"
+          sudo dpkg --audit && ls /etc/apt/apt.conf.d /etc/apt/sources.list.d

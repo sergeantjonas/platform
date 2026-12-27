@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { installBrowsers } from '../lib/browsers.ts';
 import { databaseUrl, MIGRATION_FILE, MIGRATION_MINUTES, SERVICE } from '../lib/database.ts';
 import { letIn, needDatabaseImage, ownDatabaseService, PASSWORD } from '../lib/postgres.ts';
 import { builtNow, readProject } from '../lib/project.ts';
@@ -24,10 +25,7 @@ export async function page(): Promise<void> {
     console.log('Files differ from the last commit. This tests the image as it was last built.\n');
   }
 
-  // Quick when the browsers are there. On a build machine it also installs the
-  // system libraries they need, which takes root rights.
-  const withLibraries = process.env.CI ? ['--with-deps'] : [];
-  run('playwright', ['install', ...withLibraries, '--only-shell', 'webkit', 'chromium']);
+  installBrowsers(['webkit', 'chromium']);
 
   // Started through Compose, as on the server, but on a free port of this machine
   // only. Its file has a folder of its own, because Compose reads the .env there.
