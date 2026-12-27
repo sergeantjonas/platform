@@ -130,25 +130,26 @@ Keycloak keeps the name of the project in the address while someone signs in. A 
 
 Keycloak can also give each project a theme of its own. That was not chosen, because it needs a folder and a setting at Keycloak for every project.
 
-- **A project without a look file there** gets the look of the platform's own pages. So do all private projects behind a gate, because each gate is one client at Keycloak.
+- **A project without a look file there** gets the look of the platform's own pages, and "vyoh.gg" stands above its form, because the page only knows the names of projects with a file. So do all private projects behind a gate, because each gate is one client at Keycloak.
 - **A look with only one mode** wins over the visitor's choice, as it does in the project.
 
 **A command copies the look** from a project into `keycloak/looks/`, and binds it to the name that the project has at Keycloak, `project-<name>`. The look then travels with Keycloak's image. The sign-in page loads nothing from a project, so a project that is taken over cannot change the page where passwords are typed.
 
 **The copy takes over only what is on a list,** because CSS that can select a field could read the name that someone typed, hide an error, or add text:
 
-- **Names:** only our tokens, on `:root`. Those for movement stay out. `@import` and every other rule are refused.
+- **Names:** only our tokens, on `:root`. Those that the page does not use stay out, among them all for movement. `@import` and every other rule are refused.
 - **Values:** nothing that can load something, no `<`, and every bracket and quote closed. Sizes have a lowest and a highest value.
+- **Colours:** text, edges and buttons cannot be see-through, also not by way of another token.
 - **Fonts:** only by name, from the packages of Fontsource that `platform` has pinned. A font file from a project is never copied, because nobody can read it in a review. Each font gets a name of its own per look, so one look cannot replace the font of another. A font token may name only those fonts and the general words, such as `sans-serif`. A font of symbols on someone's own computer would otherwise make the page unreadable. A look with more than 60 kB of fonts is refused.
 - **The name of the project** follows the rule of the project file.
 
-The command reads the look with a CSS parser and writes a new file from what it understood. A first version with search patterns refused 13 attempts, and then let others through in the review, such as a font address with a quote in it. Those attempts become tests in step 2 of sign-in, which builds the part that reads and writes a look.
+The part that does this is [`keycloak/scripts/lib/look.ts`](../keycloak/scripts/lib/look.ts); step 8 of sign-in adds the command around it. It reads the look with a CSS parser and writes a new file from what it understood. A first version with search patterns refused 13 attempts, and then let others through in the review, such as a font address with a quote in it. Those attempts are tests now.
 
 **The pipeline of `platform` checks each copied look again,** on the sign-in page itself: the contrast of each pair, and axe. A pull request there waits for us, and that is the real lock.
 
-vyoh.gg keeps its picture of colours and its glass, because the ground behind the page and the glass are tokens. A rule that a project wrote on a shared class does not come along. Its sign-in page then has the usual shape of a field, in the project's colours.
+vyoh.gg keeps its picture of colours, because the ground behind the page is a token. Its glass stays out: the page has no card. A rule that a project wrote on a shared class does not come along. Its sign-in page then has the usual shape of a field, in the project's colours.
 
-**Keycloak also tells the browser** to load styles, fonts and pictures, and to make connections, only from `id.vyoh.gg`. This second lock is not tried yet.
+**Keycloak also tells the browser** to load styles, fonts and pictures, and to make connections, only from `id.vyoh.gg`. The tests try this second lock with a look that the copy would refuse, in the engines of Chrome and Safari.
 
 A changed look needs that command again, and then a new image and a restart of Keycloak. Until then the sign-in page shows the old look, and no check says so.
 
@@ -185,7 +186,7 @@ A limit on the size of a whole page waits until a few projects show what is norm
 | A project writes a colour of its own, outside the tokens | axe finds it when it is text on a plain ground. Nothing else does |
 | Another site under `vyoh.gg` writes nonsense in the cookie | The script accepts two words, and otherwise follows the system |
 | The address of the sign-in page names a project that does not exist | It gets the look of the platform's own pages. The script never uses the name from the address in a path or on the page |
-| Fonts make the sign-in page slow, or move the text when they arrive | The font of the platform's look is 34 kB. The step for the page has a limit, and asks for text that does not move. A font of the system, set to the same width until ours is there, should do that |
+| Fonts make the sign-in page slow, or move the text when they arrive | The font of the platform's look is 34 kB. The step for the page has a limit, and asks for text that does not move. Until ours is there, Arial or Roboto stands in, set to the same width and height |
 | Every look is in one file, so everyone loads all of them | A look is about 0.7 kB compressed, and its fonts load only where they are used |
 | Keycloak is down, and nginx shows a page of its own | The page has the colours in itself and uses a font of the system |
 
@@ -196,7 +197,7 @@ Each step fits one session and is merged on its own. A release and every setting
 1. **The tokens and the first classes,** in `platform`. Done on 2026-12-27. The folder `packages/ui`, with `private` in its `package.json` so that a release leaves it out. In it are `tokens.css`, the neutral look, the look of the platform's own pages with its brief, and the script for light and dark. The CSS covers the button, the field and the text of an error. A test page shows them in both looks. Done when that page has no errors that axe can find, in light and dark, at phone and desktop size. The tests cover the height of both parts on a phone, and less movement.
 2. **The check of a look,** in the same folder. Done on 2026-12-27. `checkLook(page)` measures the page that a test has open, and gives back a list of sentences, which is empty when the look is fine. A project calls it in its page tests as it calls axe: `expect(await checkLook(page)).toEqual([])`. Done when a missing value, a pair below the floor in one mode, a pair that fails only under the pointer, and one mode without a reason each make it fail, and both looks pass.
 
-   **Then step 2 of sign-in, the sign-in page,** which uses these files.
+   **Then step 2 of sign-in, the sign-in page,** which uses these files. Done on 2026-12-27 too. It added the font that stands in until ours is there, and a page that is as high as the window, so that a ground does not start again below a short one.
 
 3. **The package.** The button, the rows that open and the switch in React, `tailwind.css` and the Vite plugin. Done when the tests cover the keyboard for each part, the height on a phone and less movement for the new ones, and the six combinations of system and choice, also for a look with one mode. A build without the plugin has to fail the test on `light-dark()`. A small project that installs the packed file shows a component copied from shadcn in the right look.
 4. **Pictures and sizes.** Done when one changed corner makes the pipeline red with a picture of the difference, and the command that approves it makes it green. A part above its limit makes it red too.

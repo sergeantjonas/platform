@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readImage } from '../scripts/lib/image.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const DOCKERFILE = 'keycloak/Dockerfile';
@@ -11,8 +12,13 @@ const FIRST =
 
 const git = (...args: string[]) =>
   execFileSync('git', args, { cwd: ROOT, maxBuffer: 256 * 1024 * 1024 });
-const build = (input: string | Buffer, ...args: string[]) =>
-  execFileSync('docker', ['build', '--quiet', '--tag', TAG, ...args], { cwd: ROOT, input });
+const build = (input: string | Buffer, ...args: string[]) => {
+  const node = ['--build-arg', `NODE_VERSION=${readImage().nodeVersion}`];
+  execFileSync('docker', ['build', '--quiet', '--tag', TAG, ...node, ...args], {
+    cwd: ROOT,
+    input,
+  });
+};
 
 /**
  * Builds the image that the server runs before an update: that of the last commit

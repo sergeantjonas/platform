@@ -76,7 +76,7 @@ test('two wrong passwords within a second lock the password', async () => {
 test('the next run puts right what was changed by hand, and leaves the projects alone', async () => {
   const before = await settings.get('');
   const deployerBefore = await settings.client('deployer');
-  await settings.change('PUT', '', {
+  await settings.changeRealm({
     registrationAllowed: true,
     ssoSessionMaxLifespanRememberMe: 60,
     permanentLockout: true,

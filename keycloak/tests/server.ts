@@ -20,7 +20,17 @@ const LIMITS = [
 ];
 /** What the browser sees. Nothing answers there: a test asks the container itself. */
 export const ADDRESS = 'https://id.vyoh.gg';
-const ADMIN_ADDRESS = 'http://localhost:2200';
+export const ADMIN_ADDRESS = 'http://localhost:2200';
+
+type Options = {
+  /** Where the browser reaches it. */
+  address?: string;
+  /** On this computer. Any that is free, when it is left out. */
+  port?: number;
+  /** Folders with themes, beside the one of the image. */
+  themes?: Record<string, string>;
+  variables?: Record<string, string>;
+};
 
 /**
  * A Postgres and a Keycloak on a network of their own, with the variables, the
@@ -35,8 +45,10 @@ export class Server {
   #log = '';
   /** Made for this run, and in no file. */
   readonly secrets = { database: secret(), settings: secret(), deployer: secret() };
+  readonly #options: Required<Omit<Options, 'port'>> & Pick<Options, 'port'>;
 
-  constructor(name: string) {
+  constructor(name: string, options: Options = {}) {
+    this.#options = { address: ADDRESS, themes: {}, variables: {}, ...options };
     this.#network = `${PREFIX}${name}`;
     this.#database = `${this.#network}-database`;
     this.#keycloak = `${this.#network}-keycloak`;
@@ -70,15 +82,20 @@ export class Server {
       KC_DB_URL: `jdbc:postgresql://${host}${pathname}`,
       KC_DB_USERNAME: 'app',
       KC_DB_PASSWORD: this.secrets.database,
-      KC_HOSTNAME: ADDRESS,
+      KC_HOSTNAME: this.#options.address,
       KC_HOSTNAME_ADMIN: ADMIN_ADDRESS,
       KC_BOOTSTRAP_ADMIN_CLIENT_SECRET: this.secrets.settings,
+      ...this.#options.variables,
     };
     const from = performance.now();
     await docker([
       ...['run', '--detach', '--name', this.#keycloak, ...LIMITS],
       ...['--network', this.#network, '--network-alias', 'keycloak'],
-      ...['--publish', '127.0.0.1::8080', '--publish', '127.0.0.1::9000'],
+      ...['--publish', `127.0.0.1:${this.#options.port ?? ''}:8080`],
+      ...['--publish', '127.0.0.1::9000'],
+      ...Object.entries(this.#options.themes).flatMap(([name, folder]) => [
+        ...['--volume', `${folder}:/opt/keycloak/themes/${name}:ro`],
+      ]),
       ...environment(variables),
       image,
     ]);
@@ -125,6 +142,11 @@ export class Server {
       this.#log += await this.#logOf(this.#settings);
       await docker(['rm', '--force', this.#settings]);
     }
+  }
+
+  /** Where nginx would find it. */
+  get port(): number {
+    return this.#ports.public;
   }
 
   /** The way nginx passes a request on. A redirect is not followed. */

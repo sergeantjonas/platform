@@ -84,6 +84,10 @@
   [data-mode] {
     color: var(--foreground);
   }
+  /* As high as the window. The ground of a shorter page would start again below it. */
+  :root {
+    min-height: 100%;
+  }
   body {
     /* Apart, because axe skips the text on a background of more than one layer. */
     background-color: var(--background);

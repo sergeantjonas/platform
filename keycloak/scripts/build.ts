@@ -11,6 +11,7 @@ script(() => {
   run('docker', [
     'build',
     ...['--file', 'Dockerfile'],
+    ...['--build-arg', `NODE_VERSION=${image.nodeVersion}`],
     ...['--build-arg', `COMMIT=${image.commit}`],
     ...['--build-arg', `REPO=${image.repo}`],
     ...['--tag', image.tag],

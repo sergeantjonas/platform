@@ -1,6 +1,6 @@
 # Sign-in
 
-**Status:** Agreed on 2026-12-27, and being built. Step 1 of the build steps at the end is done: the image is in [`keycloak/`](../keycloak), and the pipeline builds, tests and uploads it. Steps 1 and 2 only touch that folder and its job in the pipeline, so they come first. The others come after the hub, and nothing runs on the server before that.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 and 2 of the build steps at the end are done: the image with the sign-in page is in [`keycloak/`](../keycloak), and the pipeline builds, tests and uploads it. The other steps come after the hub, and nothing runs on the server before that.
 
 **Not in here yet:** the plan for the hub, agreed on the same day, puts a gate on the second server too. That changes steps 3, 4, 5 and 7, and what is said below about the second server, the status page and the order. Those changes are worked in at the start of step 3.
 
@@ -139,7 +139,7 @@ The browser goes to `id.vyoh.gg` and back. In the trial that looked like one sit
 
 | | Measured on the laptop |
 |---|---|
-| The sign-in page, first visit | 14 kB in 10 files, without a font of our own. Keycloak's own page: 336 kB in 15 |
+| The sign-in page, first visit | 48 kB in 10 files, of which 34 are the font. Keycloak's own page: 336 kB in 15 |
 | From the button to that page | 0.2 seconds, with 45 ms added to every request for the distance to the real server |
 | From sending the password to being back | 0.25 seconds, with the same delay |
 | Flash of white in dark mode | none: filmed in the engines of Chrome and Safari, and every frame stayed dark |
@@ -147,7 +147,7 @@ The browser goes to `id.vyoh.gg` and back. In the trial that looked like one sit
 | With a passkey | nothing to type, 0.2 seconds without that delay |
 | A second project, when already signed in | no page in between, 0.04 to 0.07 seconds without that delay |
 
-**Our page needs no templates of our own.** Keycloak's plain theme `base` takes the names of its styles from a settings file. So ours is that file, a stylesheet, a few texts and a short script that keeps people signed in after the browser closes. The documentation warns that own templates can need work at every update, and a page without them avoids most of that. Keycloakify, which makes such a theme in React, was not needed.
+**Our page needs no templates of our own.** Keycloak's plain theme `base` takes the names of its styles from a settings file. So ours is that file, a stylesheet, our texts and a short script. The script picks the look, keeps people signed in after the browser closes, and repairs what those pages lack for a screen reader and the keyboard. The documentation warns that own templates can need work at every update, and a page without them avoids most of that. Keycloakify, which makes such a theme in React, was not needed.
 
 The styles come from `packages/ui` in `platform`, and the build of the image joins them in one file.
 
@@ -186,7 +186,7 @@ That page is always there, also when Keycloak works. So the emergency password i
 
 ## Updates, backup and restore
 
-**An update** is a pull request from the bot in `platform`, which waits for a person. The pipeline starts the new Keycloak on the data of the previous one, brings in the settings and signs in with a password. It finds the previous one in the history of the `Dockerfile`. From step 2 on it signs in with two browsers, and with a passkey in Chrome's engine. After the merge the new digest goes into `infra` by hand, as with the deployer.
+**An update** is a pull request from the bot in `platform`, which waits for a person. The pipeline starts the new Keycloak on the data of the previous one, brings in the settings and signs in with a password. It finds the previous one in the history of the `Dockerfile`. A passkey that was made on the previous version has to work on the new one, in Chrome's engine. Then the page itself is tried in the engines of Chrome and Safari. After the merge the new digest goes into `infra` by hand, as with the deployer.
 
 - Keycloak changes its database by itself at the first start. From 26.7.5 to 26.8.4, with a small database, sign-in was away for 7 seconds.
 - Before every update a command makes a dump. The way back is that dump with the previous image. In the trial 26.7.5 also ran on the newer data, but nothing in the documentation that was read promises that.
@@ -206,6 +206,7 @@ That page is always there, also when Keycloak works. So the emergency password i
 | The owner's password is guessed or stolen | It is long and random. A second factor for the password comes with the first users from outside |
 | All passkeys are lost | The password. When that is lost too, a command on the server makes a new one |
 | A project's secret for Keycloak leaks | It is only good together with that project's address, and makes no sessions. The deployer replaces it |
+| Another site sends someone here with one project in the address and another in a form | A page with a form shows the name and the look of a project only when both are the same. An error has no form, and asks for nothing |
 | A device is lost | Ending the session at Keycloak reaches every project within an hour. A new secret for the gate closes all projects for `me` at once, also for a session that came in with the emergency password |
 | A project is taken over | It has its own sessions only, and nothing in them opens another project or the admin page |
 | The deployer's key leaks | Whoever has it can read the projects' secrets for Keycloak and point a sign-in to another address. It is on the server only, where the deployer has root rights already. It can also change the registrations that are Keycloak's own, such as letting `admin-cli` take a password again, and make a project's tokens name all of someone's rights. Bringing in the settings puts back the first. It cannot put a role in a token that the person does not have: Keycloak refused each rule for that, for a project and for the scope `roles` (tried with 26.8.4) |
@@ -225,12 +226,15 @@ Each step fits one session. What goes to the server or to `infra` waits for a ye
    - The image is `ghcr.io/sergeantjonas/platform-keycloak`, and can be read without a sign-in, as the server does.
    - Whoever was signed in stays signed in after a kill, and after the update from 26.7.5.
    - The tool stops when a secret is empty, and Keycloak does not start without the key of the tool. No secret of a run is in a log.
-2. **The sign-in page.** The theme, and its tests. Done when a first sign-in, a wrong password, an expired page and an error pass at phone and desktop size, in light and dark, in the engines of Chrome and Safari, without errors that axe can find. The passkey is tested in the engine of Chrome only, because the test tool has no stand-in for one in the other. It comes after steps 1 and 2 of the design system, and brings the look of the platform's own pages, the scripts and the folder `keycloak/looks/`. Done when also:
+2. **The sign-in page.** Done on 2026-12-27. The theme, and its tests. Done when a first sign-in, a wrong password, an expired page and an error pass at phone and desktop size, in light and dark, in the engines of Chrome and Safari, without errors that axe can find. The passkey is tested in the engine of Chrome only, because the test tool has no stand-in for one in the other. It comes after steps 1 and 2 of the design system, and brings the look of the platform's own pages, the scripts and the folder `keycloak/looks/`. Done when also:
    - A second look, used only in the tests, holds on every page, with a passkey too. An unknown project gets the platform's look, and a choice for light or dark in the cookie counts.
    - A first visit in the platform's look is at most 55 kB compressed, with the font, and the text does not move when that arrives.
    - A browser that does not know `light-dark()` shows the light values, tried by giving that function another name in the test.
    - The part that reads and writes a copied look refuses every attempt from the review of the design system (see "Sign-in in the look of the project" in [`design-system.md`](design-system.md)), and a look with more than 60 kB of fonts. The pipeline refuses a look that makes an error or a button invisible.
    - The settings of the realm let the browser load styles, fonts, pictures and connections only from `id.vyoh.gg`. A look that tries to load something from elsewhere is stopped, and signing in still works.
+   - A first visit is 47.8 kB in 10 files. The owner looked at every page, and signed in with a passkey on the laptop.
+   - The rule for the browser holds for Keycloak's admin page too. That one has another address and asks for its tokens at the public one, so `id.vyoh.gg` is in the rule by name. Without that the admin page did not open.
+   - The page where people manage their own account does not work with these settings, with or without that rule. It comes with the first users from outside.
 3. **Keycloak on the server.** The Compose file, the script for the secrets, the nginx entry and the README, in `infra`. Compose runs the settings only when someone calls it, so something else has to do that when Docker starts Keycloak again by itself, or the server starts. Done when the owner signs in at `id.vyoh.gg` with a passkey, in Safari too, and opens the admin page over ssh. A setting that was changed by hand is put back after a restart of the server. A list of addresses that have to be closed is closed. The nightly backup names `keycloak`, and its dump is restored in a copy with other secrets. Memory and start time are measured there, because the numbers above are from a laptop with another kind of processor. The status page watches it. The page of nginx for when Keycloak is down has the colours in itself, and a font of the system.
 4. **The gate, in `platform`.** Its image with our look, and the deployer that makes its registration. Done when the tests cover Keycloak that is away, a restored Keycloak without the registration, a list that changes, two projects that are added at once, a Keycloak that hangs, and a deployer that is stopped in between. Its pages use the look of the platform's own pages. Whether the gate can send a font file is not tried. If it cannot, they use a font of the system.
 5. **The gate on the server.** The new deployer with its key, the gate and the nginx entry, in `infra`. All of it runs in a copy on the laptop first: the real entry with the real gate, starting from the entry of the trials. Done when a throwaway project for `me` opens with a passkey and somebody else gets a 403. The 19 requests of the trial do there what they should, and so does a session of more than an hour. The emergency password works while Keycloak is stopped. Then the nginx password goes. Done when also a choice for light or dark in the devhub holds on the sign-in page, tried in Safari itself.
