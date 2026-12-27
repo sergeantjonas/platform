@@ -39,7 +39,7 @@ Everything the server needs is under `src/server`, so it reaches the image witho
 
 ## One Postgres per project
 
-Every project with a database has a Postgres container of its own. Keycloak, which will handle sign-in, gets one too, from the private repo `infra` and not from the deployer. The other option was one shared instance, with a database and a role for each project.
+Every project with a database has a Postgres container of its own. Keycloak, which will handle sign-in (see [`sign-in.md`](sign-in.md)), gets one too, from the private repo `infra` and not from the deployer. The other option was one shared instance, with a database and a role for each project.
 
 - **Memory is no reason to share.** Five small instances with five connections each used 125 MB together. One shared instance with the same 25 connections used 125 MB too. A small one uses 45 to 58 MB under load. The two were not compared under load.
 - **One project cannot take the others down.** A query that used too much memory made Postgres drop every connection in the instance, in all nine runs. In seven it answered again within 0.2 seconds. In two the whole container stopped.
