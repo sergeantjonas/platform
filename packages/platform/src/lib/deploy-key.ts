@@ -16,7 +16,7 @@ const GITHUB_KEY =
 export function signInWith(key: string): { env: NodeJS.ProcessEnv; remove: () => void } {
   if (key.trim() === '') {
     throw new CheckFailed(
-      'DEPLOY_KEY is empty, so nothing can be written to the deploy branch. The key is a secret of the environment "deploy" of the repo on GitHub, which gives it to main only.',
+      'DEPLOY_KEY is empty, so nothing can be written to the deploy branch. The key is a secret of the environment "deploy" of the repo on GitHub, which gives it to main only. When it is gone, `pnpm platform launch` on a laptop puts a new one there.',
     );
   }
   const folder = mkdtempSync(join(tmpdir(), 'deploy-key-'));

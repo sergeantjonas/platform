@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { putOnline, type World } from '../src/launch.ts';
 import type { Api, SignIn } from '../src/lib/github.ts';
 import { readProject } from '../src/lib/project.ts';
@@ -13,6 +13,11 @@ import { git } from './github.ts';
 
 type Pull = { number: number; branch: string; mergeable: boolean | null };
 type Body = Record<string, unknown>;
+type Policy = { id: number; name: string; type: string };
+type Key = { id: number; title: string; key: string; read_only: boolean };
+
+const PIPELINE = '.github/workflows/pipeline.yml';
+const TEMPLATE = join(import.meta.dirname, '../../create/template');
 
 export const hello: Entry = {
   name: 'hello',
@@ -21,6 +26,7 @@ export const hello: Entry = {
   port: 2100,
   audience: 'users',
 };
+const ENVIRONMENT = 'repos/me/notes/environments/deploy';
 const listOf = (...entries: Entry[]) => `${JSON.stringify({ projects: entries }, null, 2)}\n`;
 
 /**
@@ -36,6 +42,10 @@ export function standIn() {
     isAdmin: true,
     defaultBranch: 'main',
     rulesets: [] as Body[],
+    /** The environment `deploy`. Without a limit, every branch can use it. */
+    environment: undefined as { isLimited: boolean; policies: Policy[] } | undefined,
+    secrets: {} as Record<string, string>,
+    keys: [] as Key[],
     alerts: false,
     scanning: 'disabled',
     variables: {} as Record<string, string>,
@@ -91,6 +101,7 @@ export function standIn() {
       'package.json',
       JSON.stringify({ name: 'notes', description: 'Keeps notes.', devEngines: { runtime } }),
     );
+    cpSync(join(TEMPLATE, PIPELINE), PIPELINE);
     git('.', 'init', '--quiet', '--initial-branch=main');
     git('.', 'add', '--all');
     git('.', 'commit', '--quiet', '--message', 'feat: start from the template');
@@ -132,6 +143,26 @@ export function standIn() {
       return git(bare(), 'branch', '--list').split('\n').filter(Boolean);
     }
     if (path === 'repos/me/notes/rulesets') return state.rulesets;
+    if (path === `repos/me/notes/contents/${PIPELINE}?ref=main`) {
+      const text = git(bare(), 'show', `main:${PIPELINE}`);
+      return { content: Buffer.from(text).toString('base64') };
+    }
+    if (path === 'repos/me/notes/keys?per_page=100') return state.keys;
+    if (path === ENVIRONMENT) {
+      const limit = { protected_branches: false, custom_branch_policies: true };
+      return (
+        state.environment && {
+          deployment_branch_policy: state.environment.isLimited ? limit : null,
+        }
+      );
+    }
+    if (path === `${ENVIRONMENT}/deployment-branch-policies?per_page=100`) {
+      return state.environment && { branch_policies: state.environment.policies };
+    }
+    if (path.startsWith(`${ENVIRONMENT}/secrets/`)) {
+      const name = path.split('/').at(-1) ?? '';
+      return state.secrets[name] === undefined ? undefined : { name };
+    }
     if (path === 'repos/me/notes/vulnerability-alerts') return state.alerts || undefined;
     if (path.startsWith('repos/me/notes/actions/variables/')) {
       const value = state.variables[path.split('/').at(-1) ?? ''];
@@ -160,6 +191,7 @@ export function standIn() {
   }
 
   function change(method: string, path: string, body: Body): unknown {
+    if (method === 'DELETE') return remove(path);
     switch (`${method} ${path}`) {
       case 'POST user/repos':
         if (existsSync(bare())) throw new Error('GitHub says that it exists.');
@@ -167,6 +199,14 @@ export function standIn() {
       case 'POST repos/me/notes/rulesets':
         if (!pushed()) throw new Error('These rules would refuse the first push.');
         return state.rulesets.push(body);
+      case `PUT ${ENVIRONMENT}`:
+        state.environment = { policies: [], ...state.environment, isLimited: true };
+        return true;
+      case `POST ${ENVIRONMENT}/deployment-branch-policies`:
+        if (!state.environment?.isLimited) throw new Error('GitHub says 404.');
+        return state.environment.policies.push({ id: 90, ...body } as Policy);
+      case 'POST repos/me/notes/keys':
+        return state.keys.push({ id: 80, ...body } as Key);
       case 'PUT repos/me/notes/vulnerability-alerts':
         state.alerts = true;
         return true;
@@ -199,6 +239,18 @@ export function standIn() {
     }
   }
 
+  function remove(path: string): true {
+    const among = path.startsWith(`${ENVIRONMENT}/deployment-branch-policies/`)
+      ? (state.environment?.policies ?? [])
+      : path.startsWith('repos/me/notes/keys/')
+        ? state.keys
+        : [];
+    const at = among.findIndex(({ id }) => path.endsWith(`/${id}`));
+    if (at < 0) throw new Error(`The stand-in has nothing at ${path} to remove.`);
+    among.splice(at, 1);
+    return true;
+  }
+
   /** Opens a pull request in the repo with the list. With entries, those are what it adds. */
   function propose(branch: string, ...entries: Entry[]): Pull {
     if (entries.length > 0) state.branches[branch] = listOf(hello, ...entries);
@@ -210,14 +262,29 @@ export function standIn() {
   const api: Api = <T>(path: string, wanted?: Parameters<Api>[1]) => {
     if (wanted === undefined) return structuredClone(answer(path)) as T | undefined;
     const result = change(wanted.method, path, (wanted.body ?? {}) as Body);
-    state.changes += 1;
-    if (state.changes === state.stopAfter) throw new Error('stopped');
+    countChange();
     return result as T;
   };
+  function countChange(): void {
+    state.changes += 1;
+    if (state.changes === state.stopAfter) throw new Error('stopped');
+  }
 
   const world: World = {
     signIn,
     api,
+    keepSecret: (repo, environment, name, value) => {
+      if (`repos/${repo}/environments/${environment}` !== ENVIRONMENT || !state.environment) {
+        throw new Error(`The stand-in has no environment ${environment} in ${repo}.`);
+      }
+      // GitHub gives it to every branch that the environment is open to.
+      expect(state.environment).toMatchObject({
+        isLimited: true,
+        policies: [{ name: 'main', type: 'branch' }],
+      });
+      state.secrets[name] = value;
+      countChange();
+    },
     askServer: () => state.inUse,
     visit: async () => (state.answers.length > 1 ? state.answers.shift() : state.answers[0]) ?? '…',
     findDigest: async () => {

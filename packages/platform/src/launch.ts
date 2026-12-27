@@ -1,7 +1,8 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { deployCommit } from './deploy.ts';
 import { short } from './lib/deploy-branch.ts';
-import { type Api, api, needRights, readSignIn, type SignIn } from './lib/github.ts';
+import { type Api, api, keepSecret, needRights, readSignIn, type SignIn } from './lib/github.ts';
+import { makeKeyPair } from './lib/key-pair.ts';
 import { type Project, readProject } from './lib/project.ts';
 import { PROJECT_FILE } from './lib/project-file.ts';
 import { findDigest, imageName, NotPublic } from './lib/registry.ts';
@@ -16,7 +17,11 @@ const REMOVE_DATABASE =
 // GitHub Actions, so nothing else can report a green `verify`.
 const ACTIONS = 15368;
 const NEVER_GONE = [{ type: 'deletion' }, { type: 'non_fast_forward' }];
-const RULESETS = [
+// With `always` in the place of `exempt`, GitHub shows every pull request of the
+// owner as blocked, and `gh pr merge` refuses it.
+const OWNER = { actor_id: 5, actor_type: 'RepositoryRole', bypass_mode: 'exempt' };
+const DEPLOY_KEYS = { actor_id: null, actor_type: 'DeployKey', bypass_mode: 'exempt' };
+const RULESETS: { name: string; branch: string; rules: object[]; exceptions?: object[] }[] = [
   {
     name: 'main',
     branch: '~DEFAULT_BRANCH',
@@ -45,12 +50,31 @@ const RULESETS = [
   // Without its history the deploy numbers start again, and the server refuses
   // a number it has had.
   { name: 'deploy', branch: 'refs/heads/deploy', rules: NEVER_GONE },
+  // An exception to a ruleset is one to all of its rules, so who may write is in
+  // rulesets of its own, and the two above hold for the owner too.
+  {
+    name: 'main-writers',
+    branch: '~DEFAULT_BRANCH',
+    rules: [{ type: 'update' }],
+    exceptions: [OWNER],
+  },
+  {
+    name: 'deploy-writers',
+    branch: 'refs/heads/deploy',
+    rules: [{ type: 'creation' }, { type: 'update' }],
+    exceptions: [OWNER, DEPLOY_KEYS],
+  },
 ];
+const PIPELINE = '.github/workflows/pipeline.yml';
+// The pipeline of the template names both, and the title is what GitHub shows.
+const ENVIRONMENT = 'deploy';
+const KEY = { secret: 'DEPLOY_KEY', title: 'platform deploy' };
 
 /** What `launch` works with outside this folder. The tests have their own. */
 export type World = {
   signIn: SignIn;
   api: Api;
+  keepSecret: typeof keepSecret;
   askServer: () => InUse;
   visit: (address: string) => Promise<Answer>;
   findDigest: (image: string, commit: string) => Promise<string | undefined>;
@@ -71,6 +95,7 @@ export async function launch(args: string[]): Promise<void> {
   await putOnline(readProject(), {
     signIn: readSignIn(),
     api,
+    keepSecret,
     askServer,
     visit,
     findDigest,
@@ -96,6 +121,8 @@ export async function putOnline(project: Project, world: World): Promise<void> {
   step('main on GitHub', onGitHub === 'main', () =>
     run('git', ['push', '--quiet', '--set-upstream', 'origin', 'main']),
   );
+  openToMainOnly(repo, world.api);
+  giveKey(repo, world);
   protect(repo, world.api);
   let pull = place.pull;
   step(`an entry for the server's list, with port ${place.entry.port}`, place.isKnown, () => {
@@ -296,14 +323,115 @@ function connect(repo: string, { api, signIn }: World): void {
   run('git', ['remote', 'add', 'origin', url]);
 }
 
-/** After the first push, which these rules would refuse. */
+/**
+ * GitHub makes the environment by itself when a job names it, and then every branch
+ * can use it. Before the key, so no other branch ever gets that.
+ */
+function openToMainOnly(repo: string, api: Api): void {
+  const environment = `repos/${repo}/environments/${ENVIRONMENT}`;
+  const policies = `${environment}/deployment-branch-policies`;
+  type Environment = { deployment_branch_policy: { custom_branch_policies: boolean } | null };
+  type Policy = { id: number; name: string; type: string };
+  const isLimited =
+    api<Environment>(environment)?.deployment_branch_policy?.custom_branch_policies === true;
+  const readPolicies = () =>
+    mustHave<{ branch_policies: Policy[] }>(api, `${policies}?per_page=100`).branch_policies;
+  const isMain = ({ name, type }: Policy) => name === 'main' && type === 'branch';
+
+  const now = isLimited ? readPolicies() : [];
+  step(
+    'an environment for the deploy key, open to main only',
+    now.length === 1 && now.every(isMain),
+    () => {
+      // Whoever could use it can have read the key. First, so that a run which is
+      // stopped halfway does not leave that key good.
+      const exposed = readKeys(repo, api).filter(isOwnKey);
+      if (exposed.length > 0) {
+        console.log('Not only main could use the environment, so the deploy key is made again.');
+      }
+      removeKeys(repo, exposed, api);
+      if (!isLimited) {
+        const limit = { protected_branches: false, custom_branch_policies: true };
+        api(environment, { method: 'PUT', body: { deployment_branch_policy: limit } });
+      }
+      const found = readPolicies();
+      for (const { id } of found.filter((policy) => !isMain(policy))) {
+        api(`${policies}/${id}`, { method: 'DELETE' });
+      }
+      if (!found.some(isMain)) {
+        api(policies, { method: 'POST', body: { name: 'main', type: 'branch' } });
+      }
+    },
+  );
+}
+
+type Key = { id: number; title: string; read_only: boolean };
+const isOwnKey = ({ title }: Key) => title === KEY.title;
+const readKeys = (repo: string, api: Api) =>
+  mustHave<Key[]>(api, `repos/${repo}/keys?per_page=100`);
+
+function removeKeys(repo: string, keys: Key[], api: Api): void {
+  for (const { id } of keys) api(`repos/${repo}/keys/${id}`, { method: 'DELETE' });
+}
+
+/**
+ * Gives the pipeline a key that can write to this repo. Nobody can read a secret back,
+ * so when either half is gone, both are made again.
+ */
+function giveKey(repo: string, { api, keepSecret }: World): void {
+  const keys = readKeys(repo, api);
+  const own = keys.filter(isOwnKey);
+  const secret = api(`repos/${repo}/environments/${ENVIRONMENT}/secrets/${KEY.secret}`);
+  const isThere = secret !== undefined && own.some((key) => !key.read_only);
+  step('a deploy key for the pipeline', isThere, () => {
+    // In this order, a run that is stopped never leaves two halves that do not fit:
+    // the public one comes last, and without it the next run starts again.
+    removeKeys(repo, own, api);
+    const { publicKey, privateKey } = makeKeyPair();
+    keepSecret(repo, ENVIRONMENT, KEY.secret, privateKey);
+    const body = { title: KEY.title, key: publicKey, read_only: false };
+    api(`repos/${repo}/keys`, { method: 'POST', body });
+  });
+  // The rule on `deploy` makes an exception for every deploy key, and cannot name one.
+  for (const { title } of keys.filter((key) => !isOwnKey(key) && !key.read_only)) {
+    console.log(
+      `! the deploy key "${title}" can write too, so whoever has it can bring something live. Remove it on https://github.com/${repo}/settings/keys, unless you need it.`,
+    );
+  }
+}
+
+/** Whether the pipeline that runs after a merge signs in with the key. */
+function usesKey(repo: string, api: Api): boolean {
+  const file = api<{ content: string }>(`repos/${repo}/contents/${PIPELINE}?ref=main`);
+  const text = Buffer.from(file?.content ?? '', 'base64').toString('utf8');
+  return text.includes(`secrets.${KEY.secret}`);
+}
+
+/** After the first push, which these rules would refuse, and after the key. */
 function protect(repo: string, api: Api): void {
-  const there = mustHave<{ name: string }[]>(api, `repos/${repo}/rulesets`);
-  for (const { name, branch, rules } of RULESETS) {
-    const isThere = there.some((ruleset) => ruleset.name === name);
-    step(`the merge rules for ${name}`, isThere, () => {
+  type Ruleset = { name: string; enforcement: string };
+  const there = mustHave<Ruleset[]>(api, `repos/${repo}/rulesets`);
+  for (const { name, branch, rules, exceptions = [] } of RULESETS) {
+    const found = there.find((ruleset) => ruleset.name === name);
+    const isThere = found !== undefined;
+    // Someone did that by hand, so only they know whether it can be on again.
+    if (isThere && found.enforcement !== 'active') {
+      console.log(
+        `! the ruleset ${name} is there, but switched off, so it forbids nothing. Switch it on at https://github.com/${repo}/settings/rules.`,
+      );
+      continue;
+    }
+    // It would refuse every deploy of a pipeline that has GitHub's own token.
+    if (name === 'deploy-writers' && !isThere && !usesKey(repo, api)) {
+      console.log(
+        `· the ruleset ${name}: not yet, because ${PIPELINE} on main does not use the deploy key. Merge the one of this version of the template first, and run this again.`,
+      );
+      continue;
+    }
+    step(`the ruleset ${name}`, isThere, () => {
       const conditions = { ref_name: { include: [branch], exclude: [] } };
-      const body = { name, target: 'branch', enforcement: 'active', conditions, rules };
+      const about = { name, target: 'branch', enforcement: 'active' };
+      const body = { ...about, conditions, rules, bypass_actors: exceptions };
       api(`repos/${repo}/rulesets`, { method: 'POST', body });
     });
   }
