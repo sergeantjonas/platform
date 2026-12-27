@@ -221,8 +221,8 @@ echo plain >"$(echo "$from" | sed s/age$/dump/)"; sleep 60\n`;
     const foreign = await projectWithData('night-foreign', context);
     const good = await projectWithData('night-good', context);
     await docker(['compose', '--project-name', `${stopped.project.name}_database`, 'stop']);
-    // Complete, but another Postgres does not know who this is.
-    await query(foreign.project, 'create role somebody; alter table kept owner to somebody');
+    // Complete, but in there is something that only an administrator can make again.
+    await query(foreign.project, 'create extension file_fdw');
     await mkdir(foreign.dumps);
     const old = join(foreign.dumps, 'nightly-2026-11-01T02-30-00Z.dump');
     await writeFile(old, '');
@@ -245,7 +245,7 @@ echo plain >"$(echo "$from" | sed s/age$/dump/)"; sleep 60\n`;
     );
     expect(lines[3]).toBe(`${stopped.project.name}: FAILED: it does not run`);
     expect(lines[4]).toMatch(
-      /kB, FAILED: its dump cannot be restored: .*role "somebody" does not exist$/,
+      /kB, FAILED: its dump cannot be restored: .*permission denied to create extension "file_fdw"/,
     );
     expect(lines[5]).toMatch(new RegExp(`^${good.project.name}: \\d\\.\\d kB$`));
     expect(lines[6]).toBe('twice: FAILED: the volume one is not the only one with this name');

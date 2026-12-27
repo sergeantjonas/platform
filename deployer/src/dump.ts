@@ -66,16 +66,22 @@ export async function dump(container: string, path: string): Promise<void> {
   }
 }
 
-/** Puts the data of a dump in a database that is there and empty: all of it, or nothing. */
+/**
+ * Puts the data of a dump in a database that is there and empty: all of it, or
+ * nothing. Everything belongs to `app` then, also what somebody else owned where
+ * the dump was made, and rights for other roles are left out: a project has none.
+ */
 export function restoreDump(
   container: string,
   database: string,
   path: string,
   deadline: number,
 ): Promise<void> {
-  // As the administrator, so that everything belongs to who it belonged to.
+  // Signed in as the administrator, who then acts as `app`.
   const into = ['--username', 'postgres', '--dbname', database];
-  return readDump(container, [...into, '--exit-on-error', '--single-transaction'], path, deadline);
+  const owner = ['--no-owner', '--no-privileges', '--role', 'app'];
+  const whole = ['--exit-on-error', '--single-transaction'];
+  return readDump(container, [...into, ...owner, ...whole], path, deadline);
 }
 
 async function readDump(container: string, options: string[], path: string, deadline: number) {

@@ -198,7 +198,7 @@ vyoh.gg and Engram keep their own database and backups for now.
 
 The deployer does the restore itself, as a round of that project. So it never runs at the same time as a deploy, which waits until the restore is over.
 
-1. It restores the dump into a new database beside the damaged one, `app_restored`.
+1. It restores the dump into a new database beside the damaged one, `app_restored`. Everything in there belongs to `app`, whoever owned it where the dump was made. So a dump from a database that is not ours works too, unless it has something that only the administrator can make, such as some extensions.
 2. It runs `migrate.ts` of the live version on the new one, because the dump can be older.
 3. It stops the app, swaps the two by name, and starts the app. The swap waits at most 30 seconds for someone else who uses the database, such as the nightly dump.
 
