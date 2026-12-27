@@ -9,6 +9,9 @@ const OURS = '@vyoh/**';
 
 // From the form of `updates.yml`, for a run by hand. Empty in every other run.
 const { EARLY, BRANCH } = process.env;
+// The repos whose Node misses a security fix, from node.ts, such as
+// `sergeantjonas/hello@26.15.1`. Empty when none does.
+const behind = (process.env.NODE_BEHIND?.match(/\S+/g) ?? []).map((one) => one.split('@'));
 const ANY_TIME = ['at any time'];
 const MONDAYS = ['* * * * 1'];
 // Both have to be true: a Monday, and one of the first seven days.
@@ -91,6 +94,16 @@ export default {
       matchUpdateTypes: ['minor', 'patch'],
       groupName: 'node and pnpm',
     },
+    // GitHub's alerts do not know Node, so this is what they do for a library, and only
+    // for the version with the fix. pnpm still waits for Monday.
+    ...behind.map(([repo = '', version]) => ({
+      matchRepositories: [repo],
+      matchDepTypes: ['devEngines.runtime'],
+      allowedVersions: version,
+      groupName: null,
+      schedule: ANY_TIME,
+      minimumReleaseAge: null,
+    })),
     // What a project has to bring itself: raised only when the newest does not fit.
     { matchDepTypes: ['peerDependencies'], rangeStrategy: 'widen' },
     // The oldest Node that `pnpm create @vyoh` works on.

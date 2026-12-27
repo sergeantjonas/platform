@@ -1,6 +1,7 @@
 # Opens the pull requests with updates, here and in every project where the App
 # `vyoh-updates` is installed. What it looks for is in updates/config.ts, and what it
 # may do in docs/updates.md. It also judges the ones that are open, and merges nothing.
+# Before that, it looks for a Node with a known security fault in all of them.
 name: updates
 
 on:
@@ -8,6 +9,10 @@ on:
     # Never right before a weekend. Not on the hour, when GitHub is busy and can
     # leave out a run, and after the backups of the night.
     - cron: "17 5 * * 1-4"
+      timezone: Europe/Brussels
+    # On a Friday only the job `node`, and the bot when that finds something. A fix that
+    # came out on a Thursday would otherwise wait for Monday.
+    - cron: "17 5 * * 5"
       timezone: Europe/Brussels
   workflow_dispatch:
     inputs:
@@ -25,11 +30,40 @@ permissions:
 concurrency: updates
 
 jobs:
+  # Red when a project runs a Node with a known security fault, or when that could not
+  # be found out. GitHub then mails, and the other jobs go on.
+  node:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # GitHub opens it to main only.
+    environment: updates
+    outputs:
+      behind: ${{ steps.check.outputs.behind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only the App may ask where it is installed. This token can only read.
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: "6411512" # the App's own id, which GitHub accepts as well
+          private-key: ${{ secrets.UPDATES_KEY }}
+          owner: ${{ github.repository_owner }}
+          permission-contents: read
+      - id: check
+        run: node updates/node.ts
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          BRANCH: ${{ inputs.branch }}
+
   # Says which open pull requests may be merged, and merges none. Its answers are on
   # the page of the run, so that they can be compared with what a person decides.
   # Before the other job, because that one moves the branches. It has no key: the
   # token is GitHub's own for this run, and can only read.
   judge:
+    if: ${{ github.event.schedule != '17 5 * * 5' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -44,9 +78,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   renovate:
-    needs: judge
-    # Also when that one failed: the updates go on.
-    if: ${{ !cancelled() }}
+    needs: [node, judge]
+    # Also when one of those failed: the updates go on.
+    if: ${{ !cancelled() && (github.event.schedule != '17 5 * * 5' || needs.node.outputs.behind != '') }}
     runs-on: ubuntu-24.04
     # Shorter than the hour that the token is valid.
     timeout-minutes: 45
@@ -71,10 +105,11 @@ jobs:
           permission-statuses: write
           permission-vulnerability-alerts: read
       # In a container, so Renovate cannot read what the steps above had in memory.
-      - run: docker run --rm --env RENOVATE_TOKEN --env LOG_LEVEL --env EARLY --env BRANCH updates
+      - run: docker run --rm --env RENOVATE_TOKEN --env LOG_LEVEL --env EARLY --env BRANCH --env NODE_BEHIND updates
         env:
           RENOVATE_TOKEN: ${{ steps.app.outputs.token }}
           # More with "Enable debug logging", when a run is repeated on GitHub.
           LOG_LEVEL: ${{ runner.debug == '1' && 'debug' || 'info' }}
           EARLY: ${{ inputs.early }}
           BRANCH: ${{ inputs.branch }}
+          NODE_BEHIND: ${{ needs.node.outputs.behind }}

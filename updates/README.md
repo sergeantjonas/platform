@@ -7,8 +7,9 @@ Opens the pull requests with new versions, in this repo and in every project whe
 | `config.ts`                                       | what Renovate looks for, and how it puts that in pull requests            |
 | `fit-drizzle.ts`                                  | gives a project the Drizzle that belongs to a new version of our packages |
 | `Dockerfile`                                      | the version of Renovate, with both files                                  |
-| [`updates.yml`](../.github/workflows/updates.yml) | runs it, from Monday to Thursday early in the morning                     |
+| [`updates.yml`](../.github/workflows/updates.yml) | runs it, early in the morning, from Monday to Friday                      |
 | `judge.ts`, `lib/`                                | the command that judges a pull request                                    |
+| `node.ts`, `lib/node.ts`                          | says which projects run a Node with a known security fault                |
 
 ```sh
 pnpm verify  # the types, both programs, and whether Renovate accepts the settings; needs Docker
@@ -25,6 +26,14 @@ gh workflow run updates.yml --field early=monthly # also the lockfile, made from
 - **A security problem in a library that comes with another one:** use `early=monthly`. Renovate only raises what a `package.json` names.
 - **To try something,** push a branch to a project, for example with older versions, and add `--field early=weekly --field branch=<name>`. The pull requests then go to that branch, from branches that start with `updates-try/`. Every other repo is left alone. The settings always come from `main`. Close those pull requests and remove both kinds of branches afterwards.
 - **To see more of what Renovate does,** repeat the run on GitHub with "Enable debug logging".
+
+## When the job `node` is red
+
+Its answer is on the page of the run on GitHub. How it finds out is in [`docs/updates.md`](../docs/updates.md#the-bot).
+
+- **A project needs another Node:** the same run opened a pull request for it. `pnpm judge` says no until that Node is three days old. Until then it is up to you: merge it when that is the only ✗.
+- **A post names no version with a fix:** read it. When no project needs anything, add the last part of its address to `READ` in `lib/node.ts`. That is for good, so when the fix is still to come, wait with it until the projects have that version.
+- **A source cannot be read:** start the run again. When nodejs.org changed its form, `lib/node.ts` has to follow.
 
 ## Judging a pull request
 

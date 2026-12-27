@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, test } from 'vitest';
+import { expect, onTestFinished, test, vi } from 'vitest';
 import config from '../config.ts';
 
 // Renovate checks how the settings are written, and says nothing when one of these
@@ -21,6 +21,33 @@ test('the image of the database is found, and its version is read', () => {
 });
 
 test('Renovate may run the command that the settings name', () => {
-  const [command] = config.packageRules.flatMap((rule) => rule.postUpgradeTasks?.commands ?? []);
+  const [command] = config.packageRules.flatMap((rule) =>
+    'postUpgradeTasks' in rule ? (rule.postUpgradeTasks?.commands ?? []) : [],
+  );
   expect(command).toMatch(new RegExp(config.allowedCommands[0] ?? ''));
+});
+
+test('only a project whose Node misses a fix gets that version at once', async () => {
+  onTestFinished(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+  vi.stubEnv('NODE_BEHIND', 'me/notes@26.15.1');
+  vi.resetModules();
+  const { packageRules } = (await import('../config.ts')).default;
+  // The later one wins.
+  expect(packageRules.filter((rule) => rule.matchDepTypes?.includes('devEngines.runtime'))).toEqual(
+    [
+      expect.objectContaining({ groupName: 'node and pnpm' }),
+      {
+        matchRepositories: ['me/notes'],
+        matchDepTypes: ['devEngines.runtime'],
+        allowedVersions: '26.15.1',
+        groupName: null,
+        schedule: ['at any time'],
+        minimumReleaseAge: null,
+      },
+    ],
+  );
+  expect(config.packageRules).toHaveLength(packageRules.length - 1);
 });
