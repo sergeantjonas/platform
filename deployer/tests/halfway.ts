@@ -91,8 +91,8 @@ export async function stateOfDatabase({ name }: Project): Promise<string> {
 /**
  * Starts a deploy, or without a version what a round does before one. Waits
  * until it says it is at `step` and Docker is in the state that `halfway`
- * describes, and kills it with all it started. Fails when the kill came too late
- * to leave that state behind.
+ * describes, and kills it with all it started. Fails when that state is not what
+ * the kill left behind.
  */
 export async function killAt(
   step: string,
@@ -113,13 +113,20 @@ export async function killAt(
   child.stdout.on('data', (data) => {
     output += data;
   });
-  while (!output.includes(step) || !halfway.test(await look())) {
-    if (child.exitCode !== null) throw new Error(`It ended before "${step}":\n${output}`);
-    await sleep(10);
-  }
   // The minus reaches the whole group: a container that stops takes the
   // commands it was running along.
-  process.kill(-(child.pid as number), 'SIGKILL');
+  const signal = (name: NodeJS.Signals) => process.kill(-(child.pid as number), name);
+  for (;;) {
+    if (child.exitCode !== null) throw new Error(`It ended before "${step}":\n${output}`);
+    if (output.includes(step)) {
+      // Held still first: some states are over before Docker has told of them.
+      signal('SIGSTOP');
+      if (halfway.test(await look())) break;
+      signal('SIGCONT');
+    }
+    await sleep(10);
+  }
+  signal('SIGKILL');
   await closed;
   expect(await look(), `state after a kill at "${step}"`).toMatch(halfway);
 }
