@@ -41,6 +41,8 @@ export function standIn(project: Files) {
     /** How many times it went to another branch. */
     moves: 0,
     main: { conclusion: 'success', head_sha: '' },
+    /** Whether it has a deploy branch. */
+    deploys: true,
     hold: null as { since: string } | null,
     /** What hello runs. */
     live: { '@vyoh/server': '0.5.0' },
@@ -129,7 +131,10 @@ export function standIn(project: Files) {
         };
       },
     ],
-    [/\/contents\/deploy\.json/, () => content({ format: 1, hold: github.hold })],
+    [
+      /\/contents\/deploy\.json/,
+      () => (github.deploys ? content({ format: 1, hold: github.hold }) : undefined),
+    ],
     [/hello\/contents\/package\.json/, () => content({ dependencies: github.live })],
   ];
   const api = ((path) => {

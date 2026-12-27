@@ -257,10 +257,21 @@ export function checkMain({ repo, git }: Pull, { api }: World): string[] {
     const state = run.status === 'completed' ? 'is not green' : 'has not ended';
     problems.push(`The newest run on main ${state}: ${run.html_url}`);
   }
-  if (repo !== PLATFORM && isOnHold(repo, api)) {
-    problems.push('Deploys are on hold, because someone went back to an older version by hand.');
-  }
+  if (repo !== PLATFORM) problems.push(...checkHold(repo, api));
   return problems;
+}
+
+/** What cannot be found out here must not hide what is wrong with main. */
+function checkHold(repo: string, api: World['api']): string[] {
+  try {
+    return isOnHold(repo, api)
+      ? ['Deploys are on hold, because someone went back to an older version by hand.']
+      : [];
+  } catch (error) {
+    return [
+      `Whether deploys are on hold could not be found out: ${plain((error as Error).message)}`,
+    ];
+  }
 }
 
 function isOnHold(repo: string, api: World['api']): boolean {
