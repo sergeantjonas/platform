@@ -2,6 +2,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { inject, type TestContext } from 'vitest';
+import { USUAL_SERVER } from '../../packages/platform/src/lib/servers.ts';
 import { readImage } from '../scripts/lib/image.ts';
 import { docker, dockerOutput } from '../src/docker.ts';
 import type { Entry } from '../src/list.ts';
@@ -13,21 +14,32 @@ export function entryOf(name: string, port: number): Entry {
   return { ...project, address: `${project.name}.example.com`, audience: 'users' };
 }
 
-/**
- * The deployer's own image as it runs on the server, but looking every second.
- * `more` is for `docker create`.
- */
-export async function deployerContainer(
-  name: string,
-  registry: string,
-  onTestFinished: TestContext['onTestFinished'],
-  more: string[] = [],
-) {
+async function newRepos(): Promise<string> {
   const repos = await mkdtemp(join(inject('stateDirectory'), 'repos-'));
   await mkdir(join(repos, OWNER));
   // The repos belong to whoever runs the tests, and git asks root to say that
   // it trusts them. Repos on GitHub do not have this.
   await writeFile(join(repos, 'gitconfig'), '[safe]\n\tdirectory = *\n');
+  return repos;
+}
+
+type Changes = {
+  /** What the list calls the server that it runs on. */
+  server?: string;
+  /** Of another deployer, which then follows the same list. */
+  repos?: string;
+  /** For `docker create`. */
+  more?: string[];
+};
+
+/** The deployer's own image as it runs on the server, but looking every second. */
+export async function deployerContainer(
+  name: string,
+  registry: string,
+  onTestFinished: TestContext['onTestFinished'],
+  { server = USUAL_SERVER, repos: given, more = [] }: Changes = {},
+) {
+  const repos = given ?? (await newRepos());
   const container = `${PREFIX}${name}`;
   await docker([
     'create',
@@ -36,7 +48,7 @@ export async function deployerContainer(
     ...['--volume', `${container}:/state`],
     ...['--volume', `${container}-backups:/backups`],
     ...['--volume', `${repos}:/repos:ro`],
-    ...['--env', 'GIT_CONFIG_GLOBAL=/repos/gitconfig'],
+    ...['--env', `SERVER=${server}`, '--env', 'GIT_CONFIG_GLOBAL=/repos/gitconfig'],
     ...['--env', 'LIST_REPO=file:///repos/list.git', '--env', 'REPOS=file:///repos'],
     ...['--env', `REGISTRY=${registry}`, '--env', 'INTERVAL_SECONDS=1'],
     ...more,
@@ -59,6 +71,8 @@ export async function deployerContainer(
     stop: () => docker(['stop', container]),
     /** Takes it away at once, as a power cut does. */
     kill: () => docker(['kill', container]),
+    /** Runs a command in its container. */
+    run: (...command: string[]) => docker(['exec', container, ...command]),
     async history(): Promise<string[]> {
       const lines = (await docker(['exec', container, 'cat', '/state/history.jsonl'])).split('\n');
       return lines.map((line) => {

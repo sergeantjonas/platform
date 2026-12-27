@@ -6,6 +6,7 @@
 !packages/platform/src/lib/database.ts
 !packages/platform/src/lib/needs.ts
 !packages/platform/src/lib/secrets.ts
+!packages/platform/src/lib/servers.ts
 !packages/platform/src/lib/service.ts
 
 # Also not from inside the folders named above.

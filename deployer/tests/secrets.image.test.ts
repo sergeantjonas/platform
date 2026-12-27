@@ -41,13 +41,10 @@ test('a sealed secret reaches its own project only, and no log', async ({
   const keyFile = join(bin, 'secrets-key');
   await writeFile(keyFile, server.text);
   await chmod(keyFile, 0o600);
-  const mount = ['--volume', `${keyFile}:/run/secrets/secrets-key:ro`];
-  const deployer = await deployerContainer(
-    'sealed-deployer',
-    inject('registry'),
-    onTestFinished,
-    mount,
-  );
+  const more = ['--volume', `${keyFile}:/run/secrets/secrets-key:ro`];
+  const deployer = await deployerContainer('sealed-deployer', inject('registry'), onTestFinished, {
+    more,
+  });
   const own = { project: project.name, repo: project.repo, name: NAME };
   const sealedFor = (recipient: string, whose = own, value = 'made-up-value') =>
     seal(toSeal(whose, value), [recipient, owner.recipient]);

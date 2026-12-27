@@ -27,7 +27,7 @@ export function commitFiles(repo: string, branch: string, files: Record<string, 
 }
 
 /** `more` is what else is in the repo with the list. */
-export function writeList(repos: string, projects: Entry[], more: Record<string, string> = {}) {
+export function writeList(repos: string, projects: object[], more: Record<string, string> = {}) {
   const list = { 'projects.json': JSON.stringify({ projects }) };
   commitFiles(join(repos, 'list.git'), 'main', { ...list, ...more });
 }

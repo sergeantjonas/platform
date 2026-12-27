@@ -11,13 +11,13 @@ pnpm run push  # uploads the image that verify built; the pipeline does this
 
 Run these in this folder. The formatting, and the versions of Node and the tools, belong to the whole repo: see its [`README.md`](../README.md).
 
-The tests need Docker and git and take about five minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2140 to 2199. Everything they make is called `deployer-test-…` and is removed afterwards.
+The tests need Docker and git and take about five minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2136 to 2199. Everything they make is called `deployer-test-…` and is removed afterwards.
 
 A test that uses the deployer's own image is in a file that ends in `.image.test.ts`. The pipeline runs those in the job that builds the image, and the others at the same time in a second job, where there is no image. That second job takes the Docker command and Compose from the image that the [`Dockerfile`](Dockerfile) names, so an update of them is tested too. On a laptop those tests use the laptop's own. After a merge a third job uploads the image that the first one tested, and stops when it has another id.
 
 ## What it reads
 
-The server's list is `projects.json` on the `main` branch of a repo of its own. One mistake in it refuses the whole list, and then nothing changes. A new port takes effect with the project's next deploy.
+The list of projects is `projects.json` on the `main` branch of a repo of its own. It is one list for every server, and each deployer takes only the projects of its own. One mistake in it refuses the whole list, on every server, and then nothing changes. A field that this deployer does not know is one too, so it has to be newer than the list. A new port takes effect with the project's next deploy.
 
 ```json
 {
@@ -28,12 +28,24 @@ The server's list is `projects.json` on the `main` branch of a repo of its own. 
       "repo": "sergeantjonas/hello",
       "port": 2100,
       "audience": "users"
+    },
+    {
+      "name": "both",
+      "address": "both.vyoh.gg",
+      "repo": "sergeantjonas/both",
+      "server": "vyoh-argus",
+      "ports": { "web": 2101, "api": 2102 },
+      "audience": "me"
     }
   ]
 }
 ```
 
-`audience` is `users`, or `me` for a project behind a password. The deployer refuses anything else, and does nothing more with it. The script in `infra` that tells nginx about the projects reads it, from the copy of the list in the deployer's `/state`.
+- **`server`** is `vyoh` when it is left out. The names that it can have are in [`servers.ts`](../packages/platform/src/lib/servers.ts), and any other one is a mistake. So for a new server, first give every deployer a version that knows its name.
+- **`ports`** takes the place of `port` for a project with several containers. It has a port for each, by its name, and the address leads to `web`. A version with a single container gets the port of `web`. This deployer does not start several containers yet: such a version waits, and the log says why. The other projects go on.
+- **A name, an address, a repo and a port** may be there once, also when the projects are on two servers. Moving a project to another server is work by hand, because its database stays where it is.
+
+`audience` is `users`, or `me` for a project behind a password. The deployer refuses anything else, and does nothing more with it. The script in `infra` that tells nginx about the projects reads it, from `projects.json` in the deployer's `/state`.
 
 A project's `deploy.json` is on the `deploy` branch of its own repo:
 
@@ -106,6 +118,7 @@ The Compose file it runs from on the server is in the private repo `infra`. That
 
 | Variable            | Holds                                          | Without it                 |
 | ------------------- | ---------------------------------------------- | -------------------------- |
+| `SERVER`            | what the list calls the server that it runs on | it does not start          |
 | `LIST_REPO`         | the address of the repo with the list, for git | it does not start          |
 | `REPOS`             | where the projects' repos are                  | `https://github.com`       |
 | `REGISTRY`          | where their images are                         | `ghcr.io`                  |
@@ -115,6 +128,8 @@ The Compose file it runs from on the server is in the private repo `infra`. That
 | `SECRETS_KEY`       | the file with the private key of `age`         | `/run/secrets/secrets-key` |
 
 Without that key it still runs, and only a version that names a secret waits.
+
+**A deployer from before `SERVER`** starts the projects of every server on its own one and gives them to nginx there, and refuses the whole list when an entry has `ports`. So do not go back to it once the list has a `server` or `ports`. The script for nginx has to know `ports` as well before the first entry has them, or nginx refuses what it writes. The same goes for every field that a later deployer adds to the list: an older one then refuses the whole list, and changes nothing until that field is gone.
 
 To remove a project, take it off the list first. The deployer then says in its log that it leaves the project as it is, and its containers and its folder can go. The folder holds the deploy numbers it has had, so a new project with the same name would have its first deploys refused:
 
@@ -241,7 +256,8 @@ A deploy that was overtaken by a newer one before it had a result has no line in
 | File                            | Holds                                                                                                      |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `history.jsonl`                 | one line per deploy: project, number, commit, result and time                                              |
-| `projects.json`                 | the last list that could be read, for a start without a network                                            |
+| `list.json`                     | the last list that could be read, with the projects of every server, for a start without a network         |
+| `projects.json`                 | the same with only the projects of this server, for the script that tells nginx about them                 |
 | `<name>/facts.json`             | the last good version, the deploy numbers that failed, and what a deploy or a restore without a result did |
 | `<name>/compose.yaml`           | the Compose file of the version that runs                                                                  |
 | `<name>/check.yaml`             | the same for the check container                                                                           |

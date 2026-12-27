@@ -2,6 +2,7 @@ import { appendFile, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promise
 import { join } from 'node:path';
 import { beforeEach, expect, inject, test } from 'vitest';
 import type { Version } from '../src/deploy.ts';
+import { keepCopy } from '../src/files.ts';
 import { fileIn } from '../src/git.ts';
 import { addToHistory } from '../src/history.ts';
 import { commitFile } from './repos.ts';
@@ -23,6 +24,14 @@ test('a file in a repo is read again after every change', async () => {
   // Without a common ancestor, as after a forced push.
   commitFile(repo, 'deploy', 'deploy.json', 'second');
   expect(await read(`file://${repo}`)).toBe('second');
+});
+
+test('a copy is written only when that changes it', async () => {
+  const copy = join(directory, 'copy.json');
+  expect(await keepCopy(copy, 'first')).toBe(true);
+  expect(await keepCopy(copy, 'first')).toBe(false);
+  expect(await keepCopy(copy, 'second')).toBe(true);
+  expect(await readFile(copy, 'utf8')).toBe('second');
 });
 
 test('a git that was killed does not hold up the next one', async () => {

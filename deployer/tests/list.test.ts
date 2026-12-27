@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { type Entry, parseDeploy, parseList } from '../src/list.ts';
+import { type Entry, listFor, parseDeploy, parseList } from '../src/list.ts';
 
 const hello: Entry = {
   name: 'hello',
@@ -15,11 +15,29 @@ const other: Entry = {
   port: 2101,
   audience: 'me',
 };
+/** On the second server, with a port for each of its two containers. */
+const both = {
+  name: 'both',
+  address: 'example.com',
+  repo: 'someone/both',
+  server: 'vyoh-argus',
+  ports: { api: 2103, web: 2102 },
+  audience: 'users',
+};
 const listOf = (...projects: unknown[]) => JSON.stringify({ projects });
 
-describe("the server's list", () => {
+describe('the list of projects', () => {
   test('is read as it is', () => {
     expect(parseList(listOf(hello, other))).toEqual([hello, other]);
+  });
+
+  test('has the projects of every server, and a port for each container', () => {
+    const list = listOf(hello, both, { ...other, server: 'vyoh' });
+    // The address leads to the container that is called `web`.
+    expect(parseList(list)).toMatchObject([hello, { ...both, port: 2102 }, other]);
+    // What nginx reads on each server, as it was written.
+    expect(JSON.parse(listFor('vyoh-argus', list))).toEqual({ projects: [both] });
+    expect(JSON.parse(listFor('vyoh', list)).projects).toMatchObject([hello, other]);
   });
 
   test.each([
@@ -35,6 +53,38 @@ describe("the server's list", () => {
     ['a missing audience', listOf({ ...hello, audience: undefined }), 'the audience "undefined"'],
     ['a wrong audience', listOf({ ...hello, audience: 'user' }), 'the audience "user" in entry 1'],
     ['an empty entry', listOf(null), 'in entry 1'],
+    ['a name on both servers', listOf(hello, { ...both, name: 'hello' }), 'the name hello twice'],
+    [
+      'an address on both servers',
+      listOf(hello, { ...both, address: hello.address }),
+      'the address hello.example.com twice',
+    ],
+    ['a port that another project has', listOf({ ...hello, port: 2103 }, both), '2103 twice'],
+    [
+      'one port for two containers',
+      listOf({ ...both, ports: { web: 2102, api: 2102 } }),
+      'the port 2102 twice',
+    ],
+    ['an unknown server', listOf({ ...hello, server: 'vyoh-argos' }), 'the server "vyoh-argos"'],
+    ['an unknown field', listOf({ ...hello, servers: 'vyoh' }), 'the unknown field "servers"'],
+    ['a port and ports', listOf({ ...both, port: 2100 }), 'both "port" and "ports"'],
+    ['no port for the address', listOf({ ...both, ports: { api: 2103 } }), 'no port for "web"'],
+    ['ports without names', listOf({ ...both, ports: 2102 }), 'no port for "web"'],
+    [
+      'a port of something else among them',
+      listOf({ ...both, ports: { web: 2102, api: 22 } }),
+      'the port 22 in entry 1',
+    ],
+    [
+      'a port that is a text',
+      listOf({ ...both, ports: { web: '2102' } }),
+      'the port 2102 in entry 1',
+    ],
+    [
+      'a wrong name of a container',
+      listOf({ ...both, ports: { web: 2102, 'api {': 2103 } }),
+      'the container "api {"',
+    ],
   ])('with %s is refused', (_what, text, message) => {
     expect(() => parseList(text)).toThrow(message);
   });
