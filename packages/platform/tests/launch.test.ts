@@ -26,7 +26,8 @@ test('two runs, with the work of a person in between, put a project online', asy
   expect(state.rulesets.map(({ name }) => name)).toEqual([
     ...['main', 'deploy', 'main-writers', 'deploy-writers'],
   ]);
-  expect(state).toMatchObject({ alerts: true, scanning: 'enabled', variables: {}, deployed: [] });
+  expect(state).toMatchObject({ alerts: true, scanning: 'enabled', deletesMerged: true });
+  expect(state).toMatchObject({ variables: {}, deployed: [] });
   // The deployer refuses all of a list with one mistake.
   expect(parseList(state.branches['launch/notes'] ?? '')).toEqual([hello, notes]);
 
@@ -40,11 +41,11 @@ test('two runs, with the work of a person in between, put a project online', asy
 test('a run that is stopped after any change goes on where it was', async () => {
   await launch();
   const inOneGo = structuredClone(state);
-  expect(inOneGo.changes).toBe(14);
+  expect(inOneGo.changes).toBe(15);
   for (let stop = 1; stop <= inOneGo.changes; stop += 1) {
     newProject();
     Object.assign(state, { rulesets: [], alerts: false, scanning: 'disabled', changes: 0 });
-    Object.assign(state, { branches: {}, pulls: [], stopAfter: stop });
+    Object.assign(state, { deletesMerged: false, branches: {}, pulls: [], stopAfter: stop });
     Object.assign(state, { environment: undefined, secrets: {}, keys: [] });
     await expect(launch(), `stopped after change ${stop}`).rejects.toThrow('stopped');
     state.stopAfter = Number.POSITIVE_INFINITY;
@@ -133,6 +134,17 @@ test('a second run changes nothing, and puts back a key that is gone', async () 
   }
 });
 
+test('a project from before a setting gets only that one', async () => {
+  await launch();
+  Object.assign(state, { deletesMerged: false, changes: 0 });
+  said();
+  await launch();
+  expect(said()).toContain('✓ deleting a branch after its merge');
+  expect(state).toMatchObject({ deletesMerged: true, changes: 1 });
+  await launch();
+  expect(state.changes).toBe(1);
+});
+
 test('an environment that is open to other branches is closed before it gets the key', async () => {
   // GitHub makes it like this when a job names it.
   state.environment = { isLimited: false, policies: [] };
@@ -180,7 +192,9 @@ test('the rule on deploy waits for a pipeline that uses the key', async () => {
   await launch();
   const names = () => state.rulesets.map(({ name }) => name);
   expect(names()).toEqual(['main', 'deploy', 'main-writers']);
-  expect(said()).toMatch(/deploy-writers: not yet, because .*pipeline\.yml on main does not use/);
+  expect(said()).toMatch(
+    /deploy-writers: not yet, because .*pipeline\.yml on main does not use.*`pnpm platform update`/,
+  );
   // The key is there already, so the merge that brings the new pipeline can use it.
   expect(state.keys).toHaveLength(1);
 

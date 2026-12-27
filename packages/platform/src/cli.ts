@@ -4,6 +4,7 @@ import { CheckFailed, WrongUse } from './lib/run.ts';
 // Each loads only what it needs: `compress` also runs inside the image build.
 const commands: Record<string, () => Promise<(args: string[]) => void | Promise<void>>> = {
   launch: async () => (await import('./launch.ts')).launch,
+  update: async () => (await import('./update.ts')).update,
   contract: async () => (await import('./contract.ts')).contract,
   dev: async () => (await import('./dev.ts')).dev,
   database: async () => (await import('./database.ts')).database,
@@ -15,6 +16,7 @@ const commands: Record<string, () => Promise<(args: string[]) => void | Promise<
 };
 
 const USAGE = `pnpm platform launch                    puts the project online, in two runs
+pnpm platform update                    makes the project fit the installed version
 pnpm platform contract                  writes contract.json from the routes
 pnpm platform dev                       starts the server and the page
 pnpm platform database run <command>    runs a command with the project's database

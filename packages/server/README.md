@@ -52,7 +52,7 @@ export async function notes(app: Server): Promise<void> {
 
 ## With a database
 
-A project with a database installs `pg` and `drizzle-orm` itself, the second at exactly the version in this package's `peerDependencies`. Another project installs neither. The reasons are in [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md), under "In the server's code".
+A project with a database installs `pg` and `drizzle-orm` itself, the second at exactly the version in this package's `peerDependencies`. After a new version of this package, `pnpm platform update` writes that one. Another project installs neither. The reasons are in [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md), under "In the server's code".
 
 ```ts
 // src/server/app.ts, in buildApp

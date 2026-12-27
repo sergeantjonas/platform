@@ -50,7 +50,8 @@ export function newDatabaseProject(name: string) {
   const origin = `https://github.com/vyoh-test/${name}.git`;
   const folder = join(root, 'project');
   mkdirSync(folder);
-  const { must, ...checkout } = checkoutIn(folder);
+  const checkout = checkoutIn(folder);
+  const { must } = checkout;
   const project = {
     ...checkout,
     removeAll,

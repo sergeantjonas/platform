@@ -1,6 +1,8 @@
 # The same in every project, so change it for all of them in the template of
-# @vyoh/create. It calls @vyoh/platform and decides nothing itself. Actions are
-# pinned by commit, with the version they had beside it.
+# @vyoh/create. `pnpm platform update` writes the one that belongs to the
+# installed version of @vyoh/platform, and `pnpm verify` refuses any other. It
+# calls that package and decides nothing itself. Actions are pinned by commit,
+# with the version they had beside it.
 #
 # Nothing is cached: restoring pnpm's store or the browsers took as long as
 # the downloads it saved.

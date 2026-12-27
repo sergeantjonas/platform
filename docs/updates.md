@@ -1,6 +1,6 @@
 # Updates
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 3 of the build steps at the end are done. `hello` runs on version 0.3.0 of the packages and deploys with a key of its own, and `hello` and `platform` have the new rules.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 3 of the build steps at the end are done, and step 4 is built but not released. `hello` runs on version 0.3.0 of the packages and deploys with a key of its own, and `hello` and `platform` have the new rules.
 
 New versions of our own packages, of libraries, of Node and of pnpm reach every project as pull requests. Small ones merge by themselves when all checks are green, and are live a few minutes later. Large ones wait for us, and so does everything in `platform`.
 
@@ -55,7 +55,7 @@ In the trial GitHub's own token stood in for the bot first, and on 2026-12-27 th
 | Merge a red pull request, as the App or as the owner, also with a green `verify` that was made by hand | refused |
 | Merge a green pull request as the owner | allowed |
 
-**A workflow is only refused when it is new.** GitHub's documentation says so too: the same file, with the same content, may be pushed again when another branch of the repo has it. So the bot can only bring back a version that some branch still has, and a branch has to go after its merge. GitHub does that by itself in `platform` and `hello`, with the setting "Automatically delete head branches". `launch` does not switch that on yet: step 4 adds it. The branch of a pull request that is closed without a merge always goes by hand. Whether GitHub also counts a file from a fork's pull request is not tested. If it does, a stolen token could push a workflow that overwrites the tag of an image. It still could not write `main` or `deploy`, or read a key.
+**A workflow is only refused when it is new.** GitHub's documentation says so too: the same file, with the same content, may be pushed again when another branch of the repo has it. So the bot can only bring back a version that some branch still has, and a branch has to go after its merge. GitHub does that by itself, with the setting "Automatically delete head branches". `launch` switches it on, and `platform` got it by hand. The branch of a pull request that is closed without a merge always goes by hand. Whether GitHub also counts a file from a fork's pull request is not tested. If it does, a stolen token could push a workflow that overwrites the tag of an image. It still could not write `main` or `deploy`, or read a key.
 
 The exception has to be of the kind `exempt`. With `always`, GitHub shows every pull request of the owner as blocked, and `gh pr merge` refuses it.
 
@@ -103,12 +103,14 @@ Renovate itself is about a thousand packages of others, so its version is pinned
 This command makes a project fit the version of `@vyoh/platform` that is installed. It is for the laptop, and writes:
 
 1. `.github/workflows/pipeline.yml`, from the installed package. The template stays the source, and the build of `@vyoh/platform` copies it.
-2. The versions of `drizzle-orm` and `drizzle-kit`, in a project with a database, and the lockfile.
+2. The versions of `drizzle-orm` and `drizzle-kit`, in a project with a database, and the lockfile. Both get the version that the installed `@vyoh/server` asks for of `drizzle-orm`, because Drizzle releases the two together.
 3. `contract.json`.
 
 It never touches a migration or `schema.ts`. A renamed field in `platform.jsonc` will be its work too, once there is one.
 
-`verify` checks the first two in every project, and already checks the third. When one does not fit, it says so and names the command. So nobody can edit the pipeline of one project without noticing.
+`verify` starts with a check of the first two in every project, because another Drizzle can break the types without saying why. It already checks the third. When one does not fit, it says so and names the command. So nobody can edit the pipeline of one project without noticing.
+
+**Someone who takes the new packages and forgets the command** has a red pull request when the pipeline or Drizzle changed between the two versions. When neither did, nothing is missing, and it is green. A project that stays on its old version is checked by that version, and notices nothing. Version 0.3.0 and older have no such check.
 
 **By hand, in every project,** is therefore a release that changes `pipeline.yml` or what `/health` answers. The bot's pull request is then red. Someone runs the command on its branch and pushes. For the Actions that is about four times a year.
 

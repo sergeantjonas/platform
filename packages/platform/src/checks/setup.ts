@@ -1,0 +1,18 @@
+import { readProject } from '../lib/project.ts';
+import { CheckFailed } from '../lib/run.ts';
+import { findOtherDrizzle, hasPipeline, PIPELINE, readVersion } from '../lib/setup.ts';
+
+/** Whether the project fits the version of this package that it has. */
+export function setup(): void {
+  const wrong = findOtherDrizzle(readProject()).map(
+    ({ library, version, wanted }) => `${library} is ${version}, and has to be ${wanted}`,
+  );
+  if (!hasPipeline()) wrong.unshift(`${PIPELINE} is not the one of that version`);
+  const version = `@vyoh/platform ${readVersion()}`;
+  if (wrong.length > 0) {
+    throw new CheckFailed(
+      `this project does not fit the ${version} that is installed:\n  ${wrong.join('\n  ')}\nRun \`pnpm platform update\`, and commit what it writes.`,
+    );
+  }
+  console.log(`This project fits ${version}.`);
+}

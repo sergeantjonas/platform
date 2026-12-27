@@ -25,7 +25,7 @@ test('a command it does not know ends with the ones there are', () => {
   }
   expect(platform('verify', 'pages')).toEqual({
     status: 2,
-    stderr: expect.stringContaining('No check is called pages. There are: format, types,'),
+    stderr: expect.stringContaining('No check is called pages. There are: setup, format, types,'),
   });
 });
 
@@ -35,6 +35,7 @@ test.each([
   [['deploy', '--anyway'], 'Give nothing, --release, or the hash of a commit.'],
   [['deploy', '--release', '--anyway'], 'Only after a commit there can be --anyway.'],
   [['launch', 'now'], 'launch takes nothing'],
+  [['update', '0.4.0'], 'update takes nothing'],
   [['dev', 'now'], 'dev takes nothing'],
   [['compress'], 'Give the folder to compress'],
   [['backup'], 'Give `restore` and the name of a project'],
