@@ -124,7 +124,7 @@ A project whose image asks for one gets a Postgres of its own. Its Compose proje
 
 **To restore a dump,** run `pnpm platform backup restore <name>` on the laptop, in any project (see the README of [`@vyoh/platform`](../packages/platform/README.md), under "Backups"). It puts a request in the project's folder here, `restore.json` with the name of the dump and the time, and waits for `restore-result.json`.
 
-The next round of the project puts the dump in a new database, runs the migrations of the live version on it, stops the project, swaps the two and starts it again. A new version waits for that.
+The next round of the project puts the dump in a new database, runs the migrations of the live version on it, stops the project, swaps the two and starts it again. A new version waits for that. Everything in the dump belongs to the project afterwards, whoever owned it where it was made, so a dump from another server works too.
 
 - **`restored`:** the data from before is still there, under the name in `replaced`. It takes room until you remove it, and what was written after the dump is only in there. The command says how, with this line behind `ssh`:
 
@@ -215,7 +215,7 @@ disk: 41.3 GB free
 - **A night that was missed or cut off** is done as soon as the program runs again. After it was cut off three times, it reports that and waits for the next night.
 - **To do a night right away,** remove `/backups/last-night.json` and restart the container.
 - **What Postgres says about a row** that it cannot restore is only in the log, and not in the report.
-- **A database that is not the deployer's** is backed up too when its volume has the label, with a name that no other has. Compose has to run it, from an image of Postgres 18 or older. Its database is called `app`, everything in there belongs to the role `app` or `postgres`, and `postgres` can sign in from inside the container without a password. The test uses `<volume>_test` as the name of a container and a volume, and removes what has that name.
+- **A database that is not the deployer's** is backed up too when its volume has the label, with a name that no other has. Compose has to run it, from an image of Postgres 18 or older. Its database is called `app`, and `postgres` can sign in from inside the container without a password. Whoever owns what is in there, the test gives it to `app`, so an extension that only the administrator may make fails it. The test uses `<volume>_test` as the name of a container and a volume, and removes what has that name.
 
 **A server that takes copies** gets `store <name>/nightly-<time>.dump.age <sha256>` as the command, and the copy as its input. It answers `stored <sha256>` once it has the whole copy, also when it had the same one already. It ends with code 2 and says `refused: <why>` when the same try will never work. After anything else the copy is tried again, three times in all. A try ends after 50 minutes, so the server can let one wait for another. The places after it wait as long.
 

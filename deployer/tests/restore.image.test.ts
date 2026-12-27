@@ -277,6 +277,33 @@ describe('a restore', () => {
     await query(project, 'set role app; alter table kept add column more int');
   });
 
+  test('gives everything to the project, also what somebody else owned', async (context) => {
+    const { expect } = context;
+    const live = await damagedProject('restore-owner', 2198, context);
+    const { project, directory, dumps } = live;
+    // As in a database from before the platform: other roles, and an extension.
+    await query(project, 'create role other superuser; create role reader', 'postgres');
+    await query(project, 'create database elsewhere owner other', 'postgres');
+    const theirs = `set role other; create extension pg_trgm; create schema extra;
+      create table kept as select 42 as value; create table extra.more as select 1 as one;
+      grant usage on schema extra to reader; grant select on kept to reader`;
+    await query(project, theirs, 'elsewhere');
+    const container = await databaseContainerOf(project);
+    const make = 'pg_dump --username postgres --format custom elsewhere';
+    const file = join(dumps, 'by-hand.dump');
+    execFileSync('sh', ['-c', `docker exec "$0" ${make} >"$1"`, container, file]);
+    await query(project, 'drop database elsewhere', 'postgres');
+    await query(project, 'drop role other; drop role reader', 'postgres');
+
+    await askFor(directory, 'by-hand.dump');
+    await round(project);
+    expect(await resultIn(directory)).toMatchObject({ result: 'restored' });
+    const owners = `select distinct pg_get_userbyid(relowner) from pg_class
+      where relnamespace in ('public'::regnamespace, 'extra'::regnamespace)`;
+    expect(await query(project, owners)).toBe('app');
+    await query(project, 'set role app; alter table extra.more add column two int');
+  });
+
   test('that is cut off is finished by the next round, wherever it was', async (context) => {
     const { expect } = context;
     const prepare = `${WAIT_IN_DUMP} ${WAIT_IN_MIGRATION}`;
