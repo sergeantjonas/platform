@@ -45,16 +45,18 @@ async function inTerminal(...steps: [after: string, typed: string][]): Promise<s
   // The shell stays when Ctrl+C ends the command, and says how the terminal is left.
   const inShell = ['sh', '-c', 'trap : INT; "$@"; stty -a', 'sh', ...node];
   const args = ['-I', '-c', TERMINAL, JSON.stringify(steps), ...inShell];
-  const { stdout } = await promisify(execFile)('python3', args);
+  const { stdout } = await promisify(execFile)('python3', args, { timeout: 25_000 });
   // What is typed after the command has to show again.
   expect(stdout).toMatch(/[ ;]icanon/);
   expect(stdout).toMatch(/[ ;]echo[ ;]/);
   return stdout;
 }
 const ASKED = 'The value: ';
+// Every command waits up to a second by itself, and GitHub's machine is busy with other
+// tests at the same time.
+const SLOW = { timeout: 30_000 };
 
-// Every command waits a second by itself, and GitHub's machine is busy with other tests.
-describe.concurrent('a terminal', { timeout: 30_000 }, () => {
+describe.concurrent('a terminal', SLOW, () => {
   test('shows nothing of what is typed', async ({ expect }) => {
     const shown = await inTerminal([ASKED, 'a real $valux\x7fe\r']);
     expect(shown).toContain(`got ${hex('a real $value')}`);
@@ -108,7 +110,7 @@ describe.concurrent('a terminal', { timeout: 30_000 }, () => {
   });
 });
 
-test('a file is taken as it is, without the end of its last line', async () => {
+test('a file is taken as it is, without the end of its last line', SLOW, async () => {
   const fromFile = async (input: string | Buffer) => {
     const child = spawn(node[0] ?? '', node.slice(1), { stdio: ['pipe', 'pipe', 'inherit'] });
     let said = '';

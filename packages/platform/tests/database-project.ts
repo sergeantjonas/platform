@@ -20,9 +20,10 @@ const TEMPLATE_MODULES = join(REPO, 'packages/create/template/node_modules');
 
 // What pnpm and Vitest add for this repo would hide what the project itself lacks.
 const added = /^(npm_|pnpm_config_|pnpm_script|vitest|node_env$|base_url$|force_color$)/i;
-// A test's own limit cannot stop a command that the test waits for: Vitest's clock stands
-// still until then. Without this one, a command that hangs takes the whole job with it,
-// and nothing says which it was. The slowest one takes about a minute.
+// Of a command in a project. A test's own limit cannot stop one that the test waits for:
+// Vitest's clock stands still until then. Without this, a command that hangs takes the
+// whole job with it, and nothing says which it was. What it started itself goes on, so
+// on a laptop there can be containers left. The slowest one takes about a minute.
 const LIMIT_MINUTES = 3;
 const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !added.test(name))),
@@ -61,6 +62,12 @@ export function newDatabaseProject(name: string) {
   const project = {
     ...checkout,
     removeAll,
+    leaveOutBrowsers: () => leaveOutBrowsers(folder),
+    /** Runs these checks of the project, without its browsers. */
+    verify(...checks: string[]) {
+      leaveOutBrowsers(folder);
+      return checkout.pnpm('verify', ...checks);
+    },
     /** The last commit in a folder of its own, installed. */
     clone() {
       const fresh = join(root, 'clone');
@@ -153,6 +160,20 @@ export function withAnswer(answer: string): NodeJS.ProcessEnv {
   return { NODE_OPTIONS: `--import=data:text/javascript,${code}` };
 }
 
+/**
+ * Makes `playwright install` do nothing in a project. The page test runs it first, and on
+ * GitHub that also gets 222 MB of system libraries, which can take longer than the job
+ * may. No test here opens a page. The pipeline of every project does install them.
+ */
+function leaveOutBrowsers(folder: string): void {
+  const command = join(folder, 'node_modules/.bin/playwright');
+  // Every install of the project puts its own back.
+  if (readFileSync(command, 'utf8').includes('playwright-itself')) return;
+  renameSync(command, `${command}-itself`);
+  const script = '#!/bin/sh\n[ "$1" = install ] || exec "$(dirname "$0")/playwright-itself" "$@"\n';
+  writeFileSync(command, script, { mode: 0o755 });
+}
+
 function writeFiles(folder: string, name: string, packages: Packages): void {
   const text = { name, address: `${name}.vyoh.gg`, description: 'A test.' };
   writeTemplate(folder, { ...text, audience: 'me', database: true }, packages);
@@ -179,32 +200,12 @@ function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {
     if (status !== 0) throw new Error(`${command} ${args.join(' ')} failed:\n${output}`);
     return output.trim();
   };
-  /**
-   * The page test installs its browsers first, and on GitHub 222 MB of system libraries
-   * with them. That hung twice, and no test here opens a page. So in this folder
-   * `playwright install` does nothing.
-   */
-  const leaveOutBrowsers = () => {
-    const command = join(folder, 'node_modules/.bin/playwright');
-    // Every install of the project puts its own back.
-    if (readFileSync(command, 'utf8').includes('playwright-itself')) return;
-    renameSync(command, `${command}-itself`);
-    const script =
-      '#!/bin/sh\n[ "$1" = install ] || exec "$(dirname "$0")/playwright-itself" "$@"\n';
-    writeFileSync(command, script, { mode: 0o755 });
-  };
   return {
     folder,
     path: options.env.PATH,
-    leaveOutBrowsers,
     must,
     /** Runs a script of the project, or a command of its packages. */
     pnpm: (...args: string[]) => run('pnpm', args),
-    /** Runs these checks of the project, without its browsers. */
-    verify(...checks: string[]) {
-      leaveOutBrowsers();
-      return run('pnpm', ['verify', ...checks]);
-    },
     run: (command: string, ...args: string[]) => run(command, args),
     /** Starts something that goes on, in a group of its own, as a terminal does. */
     start(command: string, args: string[], more: NodeJS.ProcessEnv = {}) {
