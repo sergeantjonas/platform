@@ -30,3 +30,4 @@ while (Date.now() < end) {
 }
 stop = true; await changes; await browser.close(); server.close();
 console.log(mode, args.join(' '), 'good', good, 'errors', JSON.stringify(errors));
+// all
