@@ -1,6 +1,6 @@
 # The starter
 
-**Status:** Done. The plan was agreed on 2026-12-24, and its eleven build steps were finished on 2026-12-25: `hello` is live at `hello.vyoh.gg`, and every merge in `github.com/sergeantjonas/hello` goes live by itself. The deployer from `deployer/` in this repo runs on the server and follows the list in the private repo `github.com/sergeantjonas/infra`. Since 2026-12-26 it can give a project a database, and `hello` has one (see [`database.md`](database.md)). How projects share contracts was decided on 2026-12-25 (see Contracts). The three packages are in `packages/` and on npm, and `hello` runs on them. A new project is made with `pnpm create @vyoh` and goes online with `pnpm platform launch`. What comes next is under Later.
+**Status:** Done. The plan was agreed on 2026-12-24, and its eleven build steps were finished on 2026-12-25: `hello` is live at `hello.vyoh.gg`, and every merge in `github.com/sergeantjonas/hello` goes live by itself. The deployer from `deployer/` in this repo runs on the server and follows the list in the private repo `github.com/sergeantjonas/infra`. Since 2026-12-26 it can give a project a database, and `hello` has one (see [`database.md`](database.md)). How projects share contracts was decided on 2026-12-25 (see Contracts). Since 2026-12-27 it also gives a project its secrets (see [`hub.md`](hub.md)). The three packages are in `packages/` and on npm, and `hello` runs on them. A new project is made with `pnpm create @vyoh` and goes online with `pnpm platform launch`. What comes next is under Later.
 
 The starter turns an idea into a running project, and a merge into a live site. The first slice is done when an empty project, created and launched with the starter, is live at its own address. The throwaway project of step 10 was, on 2026-12-25. The first project, `hello.vyoh.gg`, starts by hand and becomes the template. A version that fails its check must leave the site running, and one that breaks in its first minute must be replaced by the previous version.
 
@@ -317,7 +317,7 @@ Each step fits one session and is merged on its own. The deploy comes first, bec
 | A caller's copy of a contract with generated types, compared with the owner's current file so that a field marked `deprecated` is noticed, and announced facts in the contract | the first project that uses another's data |
 | The devhub keeps the record of what should be live, and replaces the `deploy` branches | once the devhub has a database and sign-in |
 | Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |
-| Secrets, a second server, and a warning when something expected does not happen (see [`hub.md`](hub.md)) | being built |
+| A second server, and a warning when something expected does not happen (see [`hub.md`](hub.md)) | being built |
 | Sign-in (see [`sign-in.md`](sign-in.md)) | after the hub |
 | Component skeleton and design brief (see [`design-system.md`](design-system.md)) | the first real screens |
 | Limit on page size | once a few projects show what is normal |

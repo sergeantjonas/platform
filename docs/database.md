@@ -188,7 +188,7 @@ For a database of 86 MB, the first three took 2.7 seconds.
 
 **What can be lost** is a day, when the disk of the server dies. A mistake that nobody notices for 90 days cannot be undone, or for 30 when the second server is lost. Someone who asked to be removed stays in the copies as long.
 
-**What is not in a dump** is the role `app` and its password. The deployer makes both again. The settings of the runner, with the public key and the key for Backblaze, are in a file on the server until secrets have their own place. A script in `infra` looks whether the bucket has its lock, and then makes the two keys for Backblaze. The one that only writes goes in that file, and the one that only reads on the laptop. The key for the second server was made on the first one and never leaves it. The private key of `age` is with the owner.
+**What is not in a dump** is the role `app` and its password. The deployer makes both again. The settings of the runner, with the public key and the key for Backblaze, are in a file on the server, because sealed secrets are for projects only. A script in `infra` looks whether the bucket has its lock, and then makes the two keys for Backblaze. The one that only writes goes in that file, and the one that only reads on the laptop. The key for the second server was made on the first one and never leaves it. The private key of `age` is with the owner.
 
 vyoh.gg and Engram keep their own database and backups for now.
 
