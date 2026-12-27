@@ -6,7 +6,7 @@
 # is built from is the root of the repo.
 ARG NODE_VERSION
 
-FROM docker:29.8.2-cli AS docker
+FROM docker:29.10.2-cli AS docker
 
 FROM node:${NODE_VERSION}-trixie-slim
 # age seals the copies of databases that leave the server. ssh is for the server's
