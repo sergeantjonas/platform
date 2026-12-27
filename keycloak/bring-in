@@ -1,0 +1,19 @@
+#!/bin/bash
+# Brings settings.yaml into the Keycloak at KEYCLOAK_URL, and stops. It waits for
+# a Keycloak that is still starting.
+set -eu
+
+# An empty secret would be brought in as it is.
+: "${KEYCLOAK_URL:?}" "${KEYCLOAK_CLIENTSECRET:?}" "${DEPLOYER_SECRET:?}"
+
+# Without `cache.enabled=false` the tool skips a file that it has seen before, also
+# when a setting was changed by hand or a secret is new.
+exec java -jar /opt/settings/tool.jar \
+  --keycloak.login-realm=master \
+  --keycloak.grant-type=client_credentials \
+  --keycloak.client-id=settings \
+  --keycloak.availability-check.enabled=true \
+  --keycloak.availability-check.timeout=120s \
+  --import.files.locations=/opt/settings/settings.yaml \
+  --import.var-substitution.enabled=true \
+  --import.cache.enabled=false

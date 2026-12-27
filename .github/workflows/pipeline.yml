@@ -1,7 +1,7 @@
 # Calls the repo's own scripts, and decides only what runs at the same time: what
 # is checked is in the `verify` scripts of each package.json, and what is uploaded
-# in deployer/scripts/ and packages/create/scripts/release.ts. Actions are pinned
-# by commit, with the version they had beside it.
+# in the `scripts` folders of the deployer, Keycloak and packages/create. Actions
+# are pinned by commit, with the version they had beside it.
 name: pipeline
 
 on:
@@ -26,9 +26,9 @@ env:
 
 jobs:
   # What `pnpm verify` checks one after the other on a laptop, in jobs that run
-  # at the same time: these, and `image`. Each starts from a fresh clone. A step
-  # that is added to the root's `verify`, or to the deployer's, needs a place here
-  # as well.
+  # at the same time: these, `image` and `keycloak`. Each starts from a fresh clone.
+  # A step that is added to the root's `verify`, or to the deployer's, needs a place
+  # here as well.
   parts:
     name: ${{ matrix.part }}
     runs-on: ubuntu-24.04
@@ -92,11 +92,38 @@ jobs:
           overwrite: true # when the job is repeated
           retention-days: 7 # an upload that failed can be repeated for so long
 
+  # Keycloak's image, with all its tests. `upload` gets that same image too.
+  keycloak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      id: ${{ steps.save.outputs.id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # Names the version that the tests update from.
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install
+      - run: pnpm --filter keycloak run verify
+      - id: save
+        if: github.event_name == 'push'
+        run: pnpm --filter keycloak run save "$RUNNER_TEMP/keycloak-image.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: keycloak-image
+          path: ${{ runner.temp }}/keycloak-image.tar
+          if-no-files-found: error
+          overwrite: true # when the job is repeated
+          retention-days: 7 # an upload that failed can be repeated for so long
+
   # The merge rule on main asks for this job by name. It always runs, because
   # GitHub skips a job when one that it needs has failed, and lets a merge
   # through when the job it asks for was skipped.
   verify:
-    needs: [parts, image]
+    needs: [parts, image, keycloak]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -107,12 +134,22 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
 
   # The only job that may write to the registry. It builds nothing: it uploads
-  # the image that `image` tested, and stops when it got another one.
+  # the images that `image` and `keycloak` tested, and stops when it got another one.
   upload:
-    needs: [verify, image]
+    name: upload ${{ matrix.image }}
+    needs: [verify, image, keycloak]
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    strategy:
+      # One upload that fails does not stop the other.
+      fail-fast: false
+      matrix:
+        include:
+          - image: deployer
+            tested: ${{ needs.image.outputs.id }}
+          - image: keycloak
+            tested: ${{ needs.keycloak.outputs.id }}
     permissions:
       contents: read
       packages: write
@@ -124,15 +161,18 @@ jobs:
       # Not in the checkout, where a new file would make the commit `-dirty`.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: deployer-image
+          name: ${{ matrix.image }}-image
           path: ${{ runner.temp }}
-      - run: pnpm --filter deployer run load "$RUNNER_TEMP/deployer-image.tar" "$TESTED"
+      - run: pnpm --filter "$IMAGE" run load "$RUNNER_TEMP/$IMAGE-image.tar" "$TESTED"
         env:
-          TESTED: ${{ needs.image.outputs.id }}
+          IMAGE: ${{ matrix.image }}
+          TESTED: ${{ matrix.tested }}
       - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         env:
           TOKEN: ${{ github.token }}
-      - run: pnpm --filter deployer run push
+      - run: pnpm --filter "$IMAGE" run push
+        env:
+          IMAGE: ${{ matrix.image }}
 
   # Offers the packages to npm when the merge raised their version. A job of its
   # own, because every step of a job can use its rights. npm knows this repo, the
