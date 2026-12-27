@@ -1,6 +1,6 @@
 # Updates
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 3 of the build steps at the end are done, and step 4 is built but not released. `hello` runs on version 0.3.0 of the packages and deploys with a key of its own, and `hello` and `platform` have the new rules.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 3 of the build steps at the end are done, and step 4 is in version 0.4.0 of the packages, which `hello` takes over next. `hello` runs on version 0.3.0 of the packages and deploys with a key of its own, and `hello` and `platform` have the new rules.
 
 New versions of our own packages, of libraries, of Node and of pnpm reach every project as pull requests. Small ones merge by themselves when all checks are green, and are live a few minutes later. Large ones wait for us, and so does everything in `platform`.
 
