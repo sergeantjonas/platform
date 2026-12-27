@@ -18,11 +18,16 @@ afterAll(() => {
 
 // With `--strict` it also refuses a setting that this version only knows under an
 // older name. So a new Renovate that needs other settings is red.
-test('the Renovate that is pinned accepts the settings', () => {
-  const settings = '/platform/updates/config.ts';
-  const validate = ['--entrypoint', 'renovate-config-validator', IMAGE, '--strict', settings];
-  expect(docker('run', '--rm', ...validate)).toContain('Config validated successfully');
-});
+test.each(['', 'me/notes@26.15.1 me/other@24.24.0'])(
+  'the Renovate that is pinned accepts the settings',
+  (behind) => {
+    const settings = '/platform/updates/config.ts';
+    const node = ['--env', `NODE_BEHIND=${behind}`];
+    const program = ['--entrypoint', 'renovate-config-validator', IMAGE];
+    const validate = [...node, ...program, '--strict', settings];
+    expect(docker('run', '--rm', ...validate)).toContain('Config validated successfully');
+  },
+);
 
 // Renovate installs pnpm itself, so here the script finds nothing to change.
 test('the script for Drizzle finds its files in the image', () => {

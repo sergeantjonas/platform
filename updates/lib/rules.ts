@@ -22,7 +22,7 @@ const GITHUB = 19864447;
 
 const DAY_MS = 86_400_000;
 const DAYS_OLD = 3;
-const NODE_VERSIONS = 'https://nodejs.org/dist/index.json';
+export const NODE_VERSIONS = 'https://nodejs.org/dist/index.json';
 const DEPLOY_FORMAT = 1;
 
 type Commit = {

@@ -17,14 +17,14 @@ How a project is made, checked and deployed is in [`starter.md`](starter.md), an
 | Drizzle | a pull request of its own | in the pull request of our own packages |
 | Other libraries | a pull request a week | a pull request a week |
 | Libraries that come with other libraries | a pull request a month that makes the lockfile from nothing | the same, and it waits for us |
-| Node and pnpm | a pull request a week, for the repo and the template together | a pull request a week |
+| Node and pnpm | a pull request a week, for the repo and the template together. A security fix of Node comes at once | the same |
 | The pinned GitHub Actions | a pull request a quarter from Dependabot | by hand, with `pipeline.yml` |
 | The Postgres image, within 18 | a pull request | nothing: it comes with a new deployer and our packages |
 | Docker's command in the deployer's image, and Renovate itself | a pull request | nothing |
 | Keycloak, and the tool that brings in its settings | a pull request for each | nothing |
 | The deployer's image | uploaded after every merge | by hand in `infra`, as now |
 
-- **Three days.** Renovate proposes a version three days after its release, because an author can withdraw it from npm in that time. The same goes for Docker images, and for Renovate itself. Our own packages skip the wait: the owner has approved them. A pull request for a known security problem comes at once, from GitHub's alerts, but until the version is three days old it waits for us.
+- **Three days.** Renovate proposes a version three days after its release, because an author can withdraw it from npm in that time. The same goes for Docker images, and for Renovate itself. Our own packages skip the wait: the owner has approved them. A pull request for a known security problem comes at once, from GitHub's alerts or for Node from a check of our own, but until the version is three days old it waits for us.
 - **One day is the floor.** pnpm refuses a younger version in `verify`, whoever put it in the lockfile. With the limit set to 30 days, it refused 95 entries of `hello` in 0.9 seconds. So a security fix can wait up to a day too. Libraries that come with other libraries only have this one day. For a security problem in one of those, someone starts the monthly pull request early.
 - **Once a week, together.** All small library updates of a project are one pull request. When one of them breaks a check, the rest waits until someone leaves that one out in the settings. Each large version is a pull request of its own, and so is a new middle number below 1.0. Libraries that belong together, such as `react` and `react-dom`, share one.
 - **Ranges are raised in `package.json` too.** `@vyoh/server` and `@vyoh/platform` name their libraries as `^1.2.0`. Renovate would by default change only the lockfile there, and such a change cannot be made again from `package.json` (see "Who may do what").
@@ -97,6 +97,8 @@ Everything is in a folder `updates/` of `platform`, with the workflow `updates.y
 
 It runs from Monday to Thursday, at 5:17 in the morning. Nothing goes live by itself just before or in a weekend. What comes once a week is opened on Monday, and what comes once a month on the first Monday. On the other days the bot brings its open pull requests up to date with `main`, and with versions that became old enough. The first run, with five pull requests in two repos, took three minutes.
 
+On a Friday only the check of Node below runs, and Renovate too when that finds a project that is behind. So a fix that came out on a Thursday does not wait for Monday.
+
 Someone can also start it by hand, and can then have what is weekly or monthly at once. How is in the [README of `updates/`](../updates/README.md).
 
 **Renovate runs in a container,** on GitHub's machine. The step before it makes the token from the App's private key, and only the token goes in. The token gets the four rights above by name, also when the App ever has more.
@@ -106,6 +108,14 @@ Someone can also start it by hand, and can then have what is weekly or monthly a
 **No library of a project runs beside the token.** Renovate only works out the lockfile, with the pnpm that the project names. That pnpm and its Node could read the token, as Renovate itself can. That is why the bot does not write `contract.json`: that starts the project's app, with everything it loads.
 
 Renovate itself is about a thousand packages of others, so its version is pinned by digest, and a new one waits for us. That pin is in `updates/Dockerfile`, because the bot could not propose it in a workflow. `verify` checks that the version in it accepts our settings.
+
+**A Node with a known security fault makes the run red,** and GitHub then mails the owner. GitHub's alerts cover libraries and not Node, so the first job, `node`, compares the Node of every project where the App is installed with the newest security fix of its line, such as 26. It names the project, its version, the version that it needs, and where nodejs.org says so. Renovate gets that list, and opens a pull request for exactly that version in the same run, without waiting for Monday or for three days.
+
+- **It reads two sources,** because neither has every fix. In [the list of versions](https://nodejs.org/dist/index.json) most of them are marked, but 26.15.1 was not, which repaired a critical fault in `JSON.parse` (CVE-2026-143945). [The posts about faults](https://nodejs.org/en/feed/vulnerability.xml) name the versions with the fix, but three of 2024 did not. Node's own list of faults for programs, in `nodejs/security-wg`, was two months behind on 2026-12-27.
+- **What cannot be read is red too:** a source that is down or looks different, a project without an exact Node, and a post that names no version from around its own date. Two or three posts a year are like that, and someone then reads them (see the [README of `updates/`](../updates/README.md)). Node announces most fixes about a week before they are there. Such a post is only shown. It is red when the fix is there and it still names no version, or after two weeks.
+- **From Monday to Friday is enough.** Of the 25 posts about fixes from 2022 to 2026, five came on a Thursday, two on a Friday and none in a weekend. A fix of a Friday is found on Monday.
+- **It does not notice a line that gets no fixes any more.** Node 26 gets them until April 2029.
+- **It has a token of its own,** which can only read, and loads no library. For the hub it is a part of the bot's run: when that failed, the hub says so.
 
 **The GitHub Actions,** of `platform` and of the template, come from Dependabot, in `platform` only, once a quarter. It is part of GitHub, so there is no key of ours to steal. For everything else it falls short: it does not raise the Node version of `devEngines`, pnpm or the Postgres image, and cannot run our script.
 
@@ -127,7 +137,7 @@ It never touches a migration or `schema.ts`. A renamed field in `platform.jsonc`
 
 ## What merges by itself
 
-`updates.yml` has two jobs now: a dry run, which judges every open pull request by all rules and merges nothing, and then Renovate. With step 7 it gets three, one after the other:
+Beside the check of Node, `updates.yml` has two jobs now: a dry run, which judges every open pull request by all rules and merges nothing, and then Renovate. With step 7 these become three, one after the other:
 
 1. **Compare,** without any key. It makes the lockfile of each open pull request of the bot again, and says for each commit whether it is the same.
 2. **Merge,** with the key of `vyoh-merge`, in an environment of its own. That App may write files and pull requests, and read the results of checks. The job runs only Node and our own files. It checks all other rules itself, and takes nothing else from the first job. It merges exactly the commit that it looked at.
@@ -178,6 +188,7 @@ Until this program exists, the owner or Claude merges. All of these rules are on
 |---|---|
 | The bot's token is stolen | It cannot merge, write to `deploy` or write a new workflow. A library that it hides in a lockfile shows when that is made again |
 | A bad version of a library | Three days of waiting, `verify`, the check of the new container on the server, and the previous version that comes back. A version that behaves well in all of these goes live |
+| Node has a security fault | The run is red within a day, and on Monday after a weekend. The pull request with the fix is there after the same run |
 | A bad release of our own | `hello` gets it first, and the others only once it is live there |
 | Two updates that only fail together | A branch must have the newest `main` before it is merged, and one is merged at a time |
 | A merged update fails on the server | The previous version comes back, a mail goes out, and no other update follows. `main` still has the update, so someone reverts it before the next merge |
