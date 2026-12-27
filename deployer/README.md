@@ -75,7 +75,7 @@ A version with another value in the second one is refused. The third one looks l
 - **What this deployer cannot do yet** waits for a newer one: several containers, a `start`, and another `databaseMemory` than 256. The log says so, and the version that runs goes on.
 - **Without this label** an image runs as `app`, with 256 MB, one core and no secrets, as before there was one.
 - **Another format,** a larger limit, a field that it does not know and anything that cannot be read are refused.
-- **A deployer from before 2026-12-27** does not look at this label. It runs every image with 256 MB and one core, and gives no secrets. So do not go back to such a deployer while a live version names a secret or needs more memory: it would run without them, also after the newer deployer is back, until the next deploy.
+- **A deployer from before commit `39260f7`** does not look at this label. It runs every image with 256 MB and one core. One from before `2915e8e` gives no secrets. So do not go back to such a deployer while a live version names a secret or needs more memory: it would run without them, also after the newer deployer is back, until the next deploy.
 
 ## What it tells a project
 
