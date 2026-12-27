@@ -13,15 +13,17 @@ jobs:
   hang:
     name: ${{ matrix.what }} hangs
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 6
     strategy:
       fail-fast: false
       matrix:
         include:
           - what: apt-get
             how: echo 'Acquire::http::Dl-Limit "50";' | sudo tee /etc/apt/apt.conf.d/99-slow
+          - what: browser download
+            how: echo '10.255.255.1 cdn.playwright.dev playwright.download.prss.microsoft.com' | sudo tee -a /etc/hosts
           - what: docker build
-            how: sudo iptables -I DOCKER-USER -j DROP && sudo iptables -I FORWARD -j DROP
+            how: sudo tc qdisc add dev docker0 root tbf rate 200kbit burst 32kbit latency 400ms
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,6 +32,4 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install
       - run: ${{ matrix.how }}
-      - run: >-
-          (while sleep 30; do date; ps -eo pid,ppid,user,etimes,args | grep -E 'apt|sudo|docker|playwright|vitest|pnpm' | grep -v grep | cut -c1-150; done) &
-          pnpm --filter @vyoh/platform run test tests/with-database.test.ts -t 'without migrations'
+      - run: pnpm --filter @vyoh/platform run verify
