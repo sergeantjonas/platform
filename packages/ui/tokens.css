@@ -22,6 +22,7 @@
     --primary-press: color-mix(in oklab, var(--primary) 76%, var(--background));
     /* Laid over what is under the pointer, when that has no colour of its own. */
     --hover: color-mix(in oklab, var(--foreground) 6%, transparent);
+    --destructive-hover: color-mix(in oklab, var(--destructive) 8%, transparent);
 
     /* A picture behind the page, on top of the background. */
     --ground: none;
