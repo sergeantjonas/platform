@@ -1,6 +1,6 @@
 # Updates
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 4 of the build steps at the end are done. `hello` runs on version 0.4.0 of the packages and deploys with a key of its own, and `hello` and `platform` have the new rules.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 5 of the build steps at the end are done. `hello` runs on version 0.4.0 of the packages and deploys with a key of its own. `hello` and `platform` have the new rules, and get their updates from the bot. Until steps 6 and 7 are done, someone checks and merges each pull request by hand.
 
 New versions of our own packages, of libraries, of Node and of pnpm reach every project as pull requests. Small ones merge by themselves when all checks are green, and are live a few minutes later. Large ones wait for us, and so does everything in `platform`.
 
@@ -86,11 +86,13 @@ It has no right to workflows, settings, secrets, packages or GitHub Actions. Its
 
 So before a merge, the lockfile of every pull request of the bot is made again, from the one on `main` and the `package.json` of the pull request. For the monthly pull request it is made from nothing. Both have to be the same to the last byte. In the trial they were for the four small updates of Renovate, and they were not for the lockfile with `left-pad`. It is made with the pnpm that `main` names, and not the one that the pull request brings. A version that came out later does not count: pnpm is told to look only at what was old enough when the first `verify` of that commit began. GitHub sets that time. The time of a commit is set by whoever pushes it, and an old one would bring back old libraries.
 
+**From version 12 on, pnpm writes itself in the lockfile too,** and what it writes depends on how it was installed. Its program for the laptop added more there than the one from npm that the bot uses (tried with 12.30.1 on 2026-12-27). So a pull request with pnpm 12 does not pass this comparison yet. Step 6 has to settle that before pnpm 12 is merged.
+
 ## The bot
 
 Everything is in a folder `updates/` of `platform`, with the workflow `updates.yml`. A project has no file for it. Which projects take part follows from where the App is installed, which is one click per project on GitHub's website. `launch` prints the link.
 
-It runs from Monday to Thursday, at 5:17 in the morning. Nothing goes live by itself just before or in a weekend. What comes once a week is opened on Monday, and what comes once a month on the first Monday. On the other days the bot brings its open pull requests up to date with `main`, and with versions that became old enough. In the trial a first run with five pull requests took three minutes.
+It runs from Monday to Thursday, at 5:17 in the morning. Nothing goes live by itself just before or in a weekend. What comes once a week is opened on Monday, and what comes once a month on the first Monday. On the other days the bot brings its open pull requests up to date with `main`, and with versions that became old enough. The first run, with five pull requests in two repos, took three minutes.
 
 Someone can also start it by hand, and can then have what is weekly or monthly at once. How is in the [README of `updates/`](../updates/README.md).
 
@@ -184,8 +186,12 @@ Each step fits one session. Changing settings on GitHub waits for a yes from the
 
    - **In `hello`,** `verify` stopped at its first check once the two versions were raised, and named the command. The command wrote the pipeline, `verify` was green, and the merge went live as deploy 18 ([the run](https://github.com/sergeantjonas/hello/actions/runs/52123087179)). Drizzle stayed the same in this release, so only the tests show what the check and the command do with it.
    - **In `rules-trial`,** `launch` switched the setting on, and a later run found nothing to change. A run within a few seconds of the first one switched it on once more, which does no harm. After such a change GitHub still gives the old value for about 11 seconds (9 of the 10 times that this was measured).
-5. **The bot.** The App, its environment, `updates.yml` with the settings and the script, and Dependabot for the Actions. The App exists since 2026-12-27, and its private key waits on the laptop. The owner installs it on `platform` and `hello`, and the key moves to the environment. Done when `hello` gets a pull request for a release of our packages, for libraries and for Node, each with only the changes above, and `verify` runs on them without a click. An older Postgres and Drizzle in a branch of `platform` are found, and a test build of Drizzle is not. The case of a fork needs a second account, so it is only tried if the owner has one.
-6. **The command that judges a pull request,** with all rules above. Done when the tests refuse one pull request for each rule, the lockfile with `left-pad` and one with an old date, and the command agrees with a pull request of the bot in `hello`.
+5. **The bot.** Done on 2026-12-27. The App is installed on `platform` and `hello`, and its key is in the environment `updates`, open to `main` only. `updates.yml` runs with the settings and the script, and Dependabot looks after the Actions. Done when `hello` gets a pull request for a release of our packages, for libraries and for Node, each with only the changes above, and `verify` runs on them without a click. An older Postgres and Drizzle in a branch of `platform` are found, and a test build of Drizzle is not. The case of a fork was not tried, because the owner has no second account.
+
+   - **On a branch of `hello` that was one version behind,** the bot opened five pull requests: our packages with Drizzle, the small libraries, Node, pnpm 12, and the monthly one. Each changed only `package.json` and the lockfile, the monthly one only the lockfile, and had one commit, signed as the App's. `verify` started without a click and was green on all five. Except for pnpm 12, each lockfile was the same when it was made again. The pull requests and their branches are gone again.
+   - **The first run on `main`** opened two pull requests in `hello` and three in `platform`. The small libraries were merged in both, and went live in `hello` as deploy 19 ([the run](https://github.com/sergeantjonas/hello/actions/runs/52134578819)).
+   - **The older Postgres and Drizzle** were in a copy of `platform` on the laptop, where Renovate only looks and opens nothing. From rc.5 it proposed rc.6, and not the test build of rc.5, which npm counts as newer than both.
+6. **The command that judges a pull request,** with all rules above, and a way to compare the lockfile from pnpm 12 on. Done when the tests refuse one pull request for each rule, the lockfile with `left-pad` and one with an old date, and the command agrees with a pull request of the bot in `hello`.
 7. **Merging by itself,** after some weeks of merging by hand. The second App, the two other jobs, and `launch` that adds the App to rulesets that exist already. Done when a small update of `hello` goes live without anyone, and a branch that changes between the check and the merge is not merged. A deploy that is made to fail sends a mail and stops the next merge.
 
 **An App can be the exception that step 7 needs.** That was tried on 2026-12-27, with `vyoh-updates` as an exception in `main-writers` for a moment. It could merge a green pull request, and only with the commit that was its newest. A red one and a push to `main` were still refused. `verify` ran on its pull request without a click, and the merge started the run on `main`.
