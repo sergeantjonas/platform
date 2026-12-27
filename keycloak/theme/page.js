@@ -2,11 +2,11 @@
 {
   const root = document.documentElement;
   // The build fills this in, from the files in `keycloak/looks`.
-  const looks = {};
+  const looks = new Map([]);
   // Keycloak keeps the name of the project in the address on every step. Anyone can
   // write something else there, so it only picks from the list.
-  const project = new URLSearchParams(location.search).get('client_id') ?? '';
-  const look = Object.hasOwn(looks, project) ? looks[project] : undefined;
+  const project = new URLSearchParams(location.search).get('client_id');
+  let look = looks.get(project);
   if (look) {
     root.dataset.look = project;
     // mode.js, which comes after this, leaves it alone.
@@ -21,6 +21,15 @@
     const remember = byId('rememberMe');
     if (remember) remember.checked = true;
 
+    // Another site can send someone here with one project in the address and another in
+    // a form. Keycloak goes by the form, and its page then names that one.
+    const action = document.forms[0]?.getAttribute('action');
+    const asked = action && new URL(action, location).searchParams.get('client_id');
+    if (look && asked && asked !== project) {
+      delete root.dataset.look;
+      if (look.mode) delete root.dataset.mode;
+      look = undefined;
+    }
     if (look) byId('kc-header-wrapper').textContent = look.title;
     // Who signs in once more stands where the heading is on the other pages.
     const who = byId('kc-attempted-username');

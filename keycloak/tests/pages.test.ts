@@ -2,7 +2,13 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
-import type { Browser, BrowserContext, BrowserContextOptions, Page } from '@playwright/test';
+import type {
+  Browser,
+  BrowserContext,
+  BrowserContextOptions,
+  Page,
+  Request,
+} from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, test as plain } from 'vitest';
 import { checkLook } from '../../packages/ui/src/check-look.ts';
 import { readImage } from '../scripts/lib/image.ts';
@@ -10,11 +16,11 @@ import { writeLook } from '../scripts/lib/look.ts';
 import { buildTheme } from '../theme/build.ts';
 import { addDevice, backAt, type Engine, fillIn, launch, SIZES, signInAt } from './browser.ts';
 import { Front } from './front.ts';
-import { ADMIN_ADDRESS, Server } from './server.ts';
+import { ADDRESS, ADMIN_ADDRESS, Server } from './server.ts';
 import { Admin, PROJECT } from './visitor.ts';
 
 const { tag } = readImage();
-const REALM = 'https://id.vyoh.gg/realms/vyoh';
+const REALM = `${ADDRESS}/realms/vyoh`;
 /** The looks that the image has, beside the one of the platform. */
 const OURS = readdirSync(join(import.meta.dirname, '../looks'))
   .filter((file) => file.endsWith('.css'))
@@ -28,14 +34,12 @@ const TESTED = {
     .replace(/--primary-foreground: .*;/, '--primary-foreground: var(--primary);'),
 };
 /** The copy refuses this one. It is here for the lock that comes after that. */
-const LOADS = `@import url("https://evil.test/import.css");
-@font-face { font-family: "evil"; src: url("https://evil.test/font.woff2"); }
+const LOADS = `@font-face { font-family: "evil"; src: url("https://font.evil.test/a.woff2"); }
 :root[data-look="project-loads"] {
   --project-title: "Loads";
   --font-sans: "evil", sans-serif;
-  --ground: url("https://evil.test/picture.png");
+  --ground: url("https://picture.evil.test/a.png");
 }
-input[value^="a"] { background: url("https://evil.test/a.png"); }
 `;
 
 const folder = mkdtempSync(join(tmpdir(), 'keycloak-test-'));
@@ -143,21 +147,23 @@ async function visitAll(page: Page, project: string, look: (name: string) => Pro
   await page.goto(signInAt(project, { redirect_uri: 'https://elsewhere.vyoh.gg' }));
   await look('That did not work');
 
-  // An account that the owner made without a name and a mail address.
+  // An account that the owner made without a name and a mail address. What it is called
+  // is as long as a mail address can be, and one word.
+  const only = `${name}-${'only'.repeat(9)}@example.com`;
   await settings.change('POST', '/users', {
-    username: `${name}-only`,
+    username: only,
     enabled: true,
     credentials: [{ type: 'password', value: 'chosen', temporary: false }],
   });
   await page.context().clearCookies({ domain: 'id.vyoh.gg' });
   await page.goto(signInAt(project));
-  await fillIn(page, { username: `${name}-only`, password: 'chosen' });
+  await fillIn(page, { username: only, password: 'chosen' });
   await look('Complete your account');
-  await fillIn(page, { email: `${name}-only@example.com`, firstName: 'Some', lastName: 'One' });
+  await fillIn(page, { email: only, firstName: 'Some', lastName: 'One' });
   await backAt(page, project);
 
   await page.goto(signInAt(project, { prompt: 'login' }));
-  await look(`${name}-only`);
+  await look(only);
   await page.goto(`${REALM}/protocol/openid-connect/logout?client_id=project-${project}`);
   await look('Sign out');
   await page.locator('#kc-logout').click();
@@ -185,6 +191,8 @@ describe.concurrent('every page', () => {
             await visitAll(page, project, async (name) => {
               const heading = page.getByRole('heading', { level: 1, name, exact: true });
               await heading.waitFor();
+              // The script does its part when all of the page is there.
+              await page.waitForLoadState();
               names.push(name);
               expect(await page.title(), name).toBe(
                 `${name} · ${{ hello: 'vyoh.gg', market: 'Market', cinema: 'Cinema' }[project]}`,
@@ -223,7 +231,7 @@ function measure() {
 }
 
 describe.concurrent('signing in', () => {
-  for (const project of ['hello', 'market']) {
+  for (const project of ['hello', 'market'] as const) {
     test(`a first one makes a passkey, and the next needs nothing typed, from ${project}`, async ({
       open,
     }) => {
@@ -236,8 +244,10 @@ describe.concurrent('signing in', () => {
       // Nobody touches the device, and then someone does.
       await page.locator('#registerWebAuthn').click();
       await page.getByRole('heading', { name: 'The passkey did not work' }).waitFor();
+      await page.waitForLoadState();
       const { violations } = await new AxeBuilder({ page }).analyze();
       expect(violations).toEqual([]);
+      expect(await ground(page)).toBe(GROUNDS[project].light);
       await addDevice(page);
       await page.locator('#kc-try-again').click();
       page.once('dialog', (asked) => asked.accept('My laptop'));
@@ -299,6 +309,7 @@ describe.concurrent('signing in', () => {
     expect(await page.locator('#password').getAttribute('type')).toBe('text');
     await fillIn(page, { username: 'nobody' });
     await page.getByText('Invalid username or password.').waitFor();
+    await page.waitForLoadState();
     for (const field of ['#username', '#password']) {
       const reason = await page.locator(field).getAttribute('aria-describedby');
       expect(await page.locator(`#${reason}`).innerText()).toBe('Invalid username or password.');
@@ -311,14 +322,19 @@ describe.concurrent('the look', () => {
     open,
   }) => {
     const { page } = await open('chrome');
+    const ran: string[] = [];
+    page.on('dialog', async (dialog) => {
+      ran.push(dialog.message());
+      await dialog.dismiss();
+    });
     for (const name of ['nobody', '__proto__', 'x"><img src=1 onerror=alert(1)>', "'-alert(1)-'"]) {
-      page.on('dialog', () => expect.fail(`${name} runs a script`));
       await page.goto(signInAt('hello', { client_id: name }));
       expect(await ground(page)).toBe(GROUNDS.hello.light);
       expect(await page.locator('body').innerText()).not.toContain(name);
       expect(await page.locator('img').count()).toBe(0);
       expect(await page.evaluate(() => document.documentElement.dataset.look)).toBeUndefined();
     }
+    expect(ran).toEqual([]);
     await page.goto(signInAt('hello'));
     expect(await ground(page)).toBe(GROUNDS.hello.light);
   });
@@ -392,23 +408,74 @@ describe.concurrent('the look', () => {
   }) => {
     const name = `someone-${++accounts}`;
     await settings.makeAccount(name, 'chosen');
+    const asked = () => new Set(front.elsewhere.filter((site) => site.endsWith('.evil.test:443')));
+    const goThere = async (page: Page) => {
+      await page.goto(signInAt('loads'));
+      // A look cannot do these two, and the rule stops them as well.
+      await page.evaluate(() => {
+        fetch('https://connection.evil.test/').catch(() => {});
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'https://style.evil.test/';
+        document.head.append(link);
+      });
+    };
     for (const engine of ['chrome', 'safari'] as const) {
       const { page } = await open(engine);
-      front.elsewhere.length = 0;
-      await page.goto(signInAt('loads'));
+      await goThere(page);
       await fillIn(page, { username: name, password: 'chosen' });
       await backAt(page, 'loads');
-      expect(front.elsewhere.filter((site) => site.includes('evil'))).toEqual([]);
+    }
+    expect([...asked()]).toEqual([]);
 
-      // Without the rule of the realm, the same page does ask.
-      await page.context().clearCookies();
+    // Without the rule of the realm, the same page does ask.
+    for (const engine of ['chrome', 'safari'] as const) {
+      front.elsewhere.length = 0;
+      const { page } = await open(engine);
       await page.route(`${REALM}/**`, async (route) => {
         const response = await route.fetch();
         const { 'content-security-policy': _, ...headers } = response.headers();
         await route.fulfill({ response, headers });
       });
-      await page.goto(signInAt('loads'));
-      await expect.poll(() => front.elsewhere).toContain('evil.test:443');
+      await goThere(page);
+      const kinds = ['connection', 'font', 'picture', 'style'];
+      const all = new Set(kinds.map((kind) => `${kind}.evil.test:443`));
+      await expect.poll(asked, { timeout: 10_000 }).toEqual(all);
+    }
+  });
+
+  test('follows from its own values where it names none', async ({ open }) => {
+    const { page } = await open('chrome');
+    await page.goto(signInAt('cinema'));
+    const accent = await page.evaluate(() =>
+      getComputedStyle(document.documentElement).getPropertyValue('--brand'),
+    );
+    expect(accent).toBe('light-dark(#2b7763, #4e9c86)');
+  });
+
+  test('is that of the project that someone signs in to, and not of another in the address', async ({
+    open,
+  }) => {
+    const { page } = await open('chrome', { colorScheme: 'light' });
+    const { searchParams: market } = new URL(signInAt('market'));
+    for (const other of ['hides', 'cinema']) {
+      await page.goto('https://other.vyoh.gg');
+      await page.evaluate(
+        ([action, fields]) => {
+          const form = document.createElement('form');
+          Object.assign(form, { method: 'post', action });
+          for (const [name, value] of fields)
+            form.append(Object.assign(document.createElement('input'), { name, value }));
+          document.body.append(form);
+          form.submit();
+        },
+        [`${REALM}/protocol/openid-connect/auth?client_id=project-${other}`, [...market]] as const,
+      );
+      await page.getByRole('heading', { name: 'Sign in' }).waitFor();
+      await page.waitForLoadState();
+      expect(new URL(page.url()).searchParams.get('client_id')).toBe(`project-${other}`);
+      expect(await page.title()).toBe('Sign in · vyoh.gg');
+      expect(await ground(page)).toBe(GROUNDS.hello.light);
     }
   });
 });
@@ -416,16 +483,17 @@ describe.concurrent('the look', () => {
 describe.concurrent('a first visit', () => {
   test('weighs at most 55 kB, all of it from id.vyoh.gg', async ({ open }) => {
     const { page } = await open('chrome');
-    const files: Record<string, number> = {};
-    page.on('requestfinished', async (request) => {
-      const { origin, pathname } = new URL(request.url());
-      expect(origin).toBe('https://id.vyoh.gg');
-      files[parse(pathname).base] = (await request.sizes()).responseBodySize;
-    });
+    const asked: Request[] = [];
+    page.on('request', (request) => asked.push(request));
     await page.goto(signInAt('hello'), { waitUntil: 'networkidle' });
-    const total = Object.values(files).reduce((sum, size) => sum + size, 0);
-    console.log(`A first visit: ${(total / 1_000).toFixed(1)} kB in ${Object.keys(files).length}`);
-    expect(Object.keys(files).filter((name) => name.endsWith('.woff2'))).toHaveLength(1);
+    await page.evaluate(() => document.fonts.ready);
+
+    const addresses = asked.map((request) => new URL(request.url()));
+    expect(new Set(addresses.map(({ origin }) => origin))).toEqual(new Set([ADDRESS]));
+    const sizes = await Promise.all(asked.map((request) => request.sizes()));
+    const total = sizes.reduce((sum, { responseBodySize }) => sum + responseBodySize, 0);
+    console.log(`A first visit: ${(total / 1_000).toFixed(1)} kB in ${asked.length} files`);
+    expect(addresses.filter(({ pathname }) => pathname.endsWith('.woff2'))).toHaveLength(1);
     expect(total).toBeGreaterThan(40_000);
     expect(total).toBeLessThanOrEqual(55_000);
   });

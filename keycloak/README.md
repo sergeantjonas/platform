@@ -65,7 +65,8 @@ The build of the image runs `build.ts`. Its files have a part of their content i
 
 - **What the file does not name stays as it is.** A new setting that signing in relies on belongs in the file, also when Keycloak has that value by default.
 - **A role that leaves the file is removed** by the next run, and so from every account that had it. The same goes for one that gets another name.
-- **What the browser may load** is `contentSecurityPolicy`. It holds for the admin page of the realm too, which has another address and asks for its tokens at the public one.
+- **What the browser may load** is `contentSecurityPolicy`. It holds for the admin page of the realm too, which has another address and asks for its tokens at the public one. It also stops the frame that Keycloak uses to sign out of a project through the browser.
+- **The page for one's own account,** `/realms/vyoh/account`, does not work with these settings: Keycloak answers its requests with 401. Nobody needs it yet.
 - **One thing is not put back:** a role that someone adds by hand to the scope `roles` stays, and then it can be in the token of who has it. One that was taken away does come back. Seen with version 6.6.0 of the tool.
 
 ## A new version

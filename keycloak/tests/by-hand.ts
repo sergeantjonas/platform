@@ -74,11 +74,15 @@ function pageOf(name: Name, signedIn: boolean): string {
   })}`;
   const link = (address: string, text: string) => `<li><a href="${address}">${text}</a></li>`;
   const others = (Object.keys(PROJECTS) as Name[]).filter((other) => other !== name);
-  const only = name === 'cinema' ? 'data-mode="dark"' : '';
+  const look = {
+    hello: '',
+    market: `data-look="project-market"`,
+    cinema: `data-look="project-cinema" data-mode="dark"`,
+  }[name];
   const choice = (mode: string) =>
     `<button class="ui-button ui-button-outline" onclick="choose('${mode}')">${mode}</button>`;
   return `<!doctype html>
-<html lang="en" data-look="project-${name}" ${only}>
+<html lang="en" ${look}>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${title}</title>
 <script src="/js"></script><link rel="stylesheet" href="/css">
 <style>

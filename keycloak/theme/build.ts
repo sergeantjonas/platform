@@ -27,27 +27,29 @@ export function buildTheme(to: string, folders: string[]): void {
 
   const styles = [
     ...[join(UI, 'tokens.css'), join(UI, 'ui.css')].map(read),
-    ...[join(UI, 'looks/platform.css'), ...looks].map((look) => withFonts(look, files)),
+    // Not for a project with a look: what that leaves out follows from its own values.
+    withFonts(join(UI, 'looks/platform.css'), files).replace(':root {', ':root:not([data-look]) {'),
+    ...looks.map((look) => withFonts(look, files)),
     read(join(HERE, 'page.css')),
   ];
   const css = withoutComments(styles.join('\n'));
   const page = read(join(HERE, 'page.js'));
-  const list = 'const looks = {};';
-  if (!page.includes(list)) throw new Error(`page.js has no line \`${list}\` to fill in.`);
+  const list = 'new Map([])';
+  if (!page.includes(list)) throw new Error(`page.js has no \`${list}\` to fill in.`);
   const js = [
-    page.replace(list, () => `const looks = ${JSON.stringify(listed)};`),
+    page.replace(list, () => `new Map(${JSON.stringify(Object.entries(listed))})`),
     read(join(UI, 'mode.js')),
   ];
 
   const properties = [
     read(join(HERE, 'theme.properties')),
     `styles=${write(files, 'css/page.css', css + forOldBrowsers(css))}`,
+    `favicons.icon=${write(files, 'img/icon.svg', readFileSync(join(HERE, 'icon.svg')))}`,
     `scripts=${write(files, 'js/page.js', js.join('\n').replace(/^\s*\/\/.*\n/gm, ''))}`,
   ];
   write(login, 'theme.properties', `${properties.join('\n')}\n`, false);
   mkdirSync(join(login, 'messages'), { recursive: true });
   cpSync(join(HERE, 'messages_en.properties'), join(login, 'messages/messages_en.properties'));
-  cpSync(join(HERE, 'img'), join(files, 'img'), { recursive: true });
 }
 
 const read = (file: string) => readFileSync(file, 'utf8');

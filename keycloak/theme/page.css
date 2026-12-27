@@ -12,6 +12,12 @@ body {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
 }
+/* Before 2023. */
+@supports not (height: 1svh) {
+  body {
+    padding: 6rem 1rem 2rem;
+  }
+}
 body > div {
   max-width: 20rem;
   margin-inline: auto;
@@ -26,6 +32,8 @@ h1,
   margin: 0.5rem 0 0;
   font: var(--weight-heading) 1.625rem / 1.25 var(--font-heading);
   letter-spacing: -0.02em;
+  /* A name can be one long word, such as a mail address. */
+  overflow-wrap: anywhere;
 }
 /* "Has to be filled in" stands above the heading in Keycloak's page. */
 header > div:not([id]) {
@@ -34,7 +42,7 @@ header > div:not([id]) {
 }
 /* Who signs in once more. */
 #kc-username {
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: baseline;
 }
 
@@ -121,4 +129,11 @@ a:not(.ui-button):focus-visible {
 }
 .reveal .hide::after {
   content: "Hide";
+}
+/* What only a script can do. */
+@media (scripting: none) {
+  .reveal,
+  #authenticateWebAuthnButton {
+    display: none;
+  }
 }
