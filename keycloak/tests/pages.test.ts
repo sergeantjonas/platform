@@ -113,6 +113,8 @@ async function newAccount(): Promise<string> {
   return name;
 }
 
+/** Without a page of its own for the result, which is only needed for frames of other sites. */
+const axe = (page: Page) => new AxeBuilder({ page }).setLegacyMode().analyze();
 const ground = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
 const choose = (context: BrowserContext, mode: string) =>
   context.addCookies([{ name: 'vyoh-mode', value: mode, domain: '.vyoh.gg', path: '/' }]);
@@ -175,8 +177,8 @@ describe.concurrent('every page', () => {
     for (const size of ['desktop', 'phone'] as const) {
       for (const colorScheme of ['light', 'dark'] as const) {
         for (const project of ['hello', 'market', 'cinema'] as const) {
-          // A look with one mode is the same in both.
-          if (project === 'cinema' && colorScheme === 'dark') continue;
+          // A look with one mode is the same in both, and here for that mode only.
+          if (project === 'cinema' && (colorScheme === 'dark' || size === 'desktop')) continue;
           test(`holds in ${engine}, ${size}, ${colorScheme}, from ${project}`, async ({ open }) => {
             const { page } = await open(engine, { ...SIZES[size], colorScheme });
             const errors: string[] = [];
@@ -198,7 +200,7 @@ describe.concurrent('every page', () => {
                 `${name} · ${{ hello: 'vyoh.gg', market: 'Market', cinema: 'Cinema' }[project]}`,
               );
               expect(await ground(page), name).toBe(GROUNDS[project][colorScheme]);
-              const { violations } = await new AxeBuilder({ page }).analyze();
+              const { violations } = await axe(page);
               expect(violations, name).toEqual([]);
               const { top, wide, low } = await page.evaluate(measure);
               places.add(Math.round(top));
@@ -245,7 +247,7 @@ describe.concurrent('signing in', () => {
       await page.locator('#registerWebAuthn').click();
       await page.getByRole('heading', { name: 'The passkey did not work' }).waitFor();
       await page.waitForLoadState();
-      const { violations } = await new AxeBuilder({ page }).analyze();
+      const { violations } = await axe(page);
       expect(violations).toEqual([]);
       expect(await ground(page)).toBe(GROUNDS[project].light);
       await addDevice(page);

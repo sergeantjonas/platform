@@ -7,8 +7,9 @@
   "scripts": {
     "build": "node scripts/build.ts",
     "page": "pnpm run build && node tests/by-hand.ts",
+    "browsers": "playwright install ${CI:+--with-deps} --only-shell chromium webkit",
     "test": "pnpm run build && vitest run",
-    "verify": "tsc && playwright install ${CI:+--with-deps} --only-shell chromium webkit && pnpm run test",
+    "verify": "tsc && pnpm run '/^(browsers|build)$/' && vitest run",
     "save": "node scripts/save.ts",
     "load": "node scripts/load.ts",
     "push": "node scripts/push.ts"
