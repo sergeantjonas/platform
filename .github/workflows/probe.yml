@@ -2,8 +2,7 @@
 name: probe
 
 on:
-  push:
-    branches: [steady-tests]
+  workflow_dispatch:
 
 permissions:
   contents: read

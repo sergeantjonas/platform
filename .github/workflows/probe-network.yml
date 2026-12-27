@@ -1,0 +1,33 @@
+# Temporary: shows when Chromium gives up on a page. Goes before the merge.
+name: probe network
+
+on:
+  push:
+    branches: [steady-tests]
+    paths: [probe/**]
+
+permissions:
+  contents: read
+
+jobs:
+  network:
+    name: ${{ matrix.mode }}, IPv6 off ${{ matrix.off }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mode: none, off: 0 }
+          - { mode: docker, off: 0 }
+          - { mode: docker, off: 1 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install --filter keycloak
+      - run: pnpm --filter keycloak exec playwright install --only-shell chromium
+      - run: docker pull --quiet postgres:18-alpine
+      - run: sudo sysctl net.ipv6.conf.default.disable_ipv6=${{ matrix.off }}
+      - run: node probe/network.mjs ${{ matrix.mode }}
