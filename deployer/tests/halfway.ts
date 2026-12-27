@@ -9,6 +9,7 @@ import { databaseUrlIn, prepareDatabase } from '../src/database.ts';
 import type { Project, Version } from '../src/deploy.ts';
 import { containersOf, DEPLOY_NUMBER_LABEL, docker } from '../src/docker.ts';
 import { writeFacts } from '../src/files.ts';
+import { keepSecrets, type Secrets } from '../src/secrets.ts';
 import { folders, projectOf, publish, removeAfterwards, versionOf } from './projects.ts';
 import type { Fault } from './versions.ts';
 
@@ -23,6 +24,7 @@ export async function liveProject(
   port: number,
   { onTestFinished }: Pick<TestContext, 'onTestFinished'>,
   faults: [good: Fault, broken: Fault] = ['none', 'turns unhealthy'],
+  secrets: Secrets = {},
 ) {
   const project = projectOf(name, port);
   removeAfterwards(project, onTestFinished);
@@ -31,10 +33,9 @@ export async function liveProject(
   const directory = join(stateDirectory, project.name);
   await mkdir(directory, { recursive: true });
   if (faults[0].endsWith('with a database')) await prepareDatabase(project, directory, true);
-  await start(project, good, directory, {
-    limits: USUAL,
-    databaseUrl: await databaseUrlIn(directory),
-  });
+  const databaseUrl = await databaseUrlIn(directory);
+  await keepSecrets(directory, 1, secrets);
+  await start(project, good, directory, { limits: USUAL, databaseUrl, secrets });
   await writeFacts(directory, { lastGood: good, failed: [] });
   return { project, directory, good, broken: versionOf(project, 2, faults[1]) };
 }
@@ -99,9 +100,10 @@ export async function killAt(
   project: Project,
   version: Version | undefined,
   look = () => stateOf(step.startsWith('checking') ? `${project.name}_check` : project.name),
+  secrets: Secrets = {},
 ) {
   const script = join(import.meta.dirname, 'deploy-once.ts');
-  const input = JSON.stringify({ project, version, folders });
+  const input = JSON.stringify({ project, version, folders, secrets });
   const child = spawn(process.execPath, [script, input], { detached: true });
   const closed = new Promise((resolve) => child.on('close', resolve));
   let output = '';

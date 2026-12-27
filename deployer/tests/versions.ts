@@ -29,6 +29,8 @@ const FAULTS = [
   'none, with limits, with a database',
   'none, with more memory for it, with a database',
   'none, with a secret',
+  'turns unhealthy, with a secret',
+  'none, with a secret, with a database',
 ] as const;
 export type Fault = (typeof FAULTS)[number];
 /** The image on this machine, and what a registry calls it once it is there. */
@@ -113,12 +115,21 @@ const limits = { memory: 320, cpus: 1.5 };
 /** What the image says that it needs. The others are from before there was such a label. */
 const NEEDS: Partial<Record<Fault, object>> = {
   'none, with too much memory': { format: 1, containers: { app: { ...app, memory: 4096 } } },
-  'none, with a secret': { format: 1, containers: { app: { ...app, secrets: ['API_KEY'] } } },
   'none, in a new format': { format: 2, containers: { app } },
   'none, with two containers': { format: 1, containers: { web: app, api: app } },
   'none, with limits, with a database': {
     format: 1,
     containers: { app: { ...app, ...limits, database: true } },
+    databaseMemory: 256,
+  },
+  'none, with a secret': { format: 1, containers: { app: { ...app, secrets: ['API_KEY'] } } },
+  'turns unhealthy, with a secret': {
+    format: 1,
+    containers: { app: { ...app, secrets: ['API_KEY'] } },
+  },
+  'none, with a secret, with a database': {
+    format: 1,
+    containers: { app: { ...app, database: true, secrets: ['API_KEY'] } },
     databaseMemory: 256,
   },
   'none, with more memory for it, with a database': {

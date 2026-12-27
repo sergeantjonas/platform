@@ -12,7 +12,7 @@ export async function migrate(
   project: Project,
   version: Version,
   directory: string,
-  given: Given,
+  given: Omit<Given, 'secrets'>,
 ): Promise<'done' | 'table in use' | { fault: string }> {
   const fault = await startMigration(project, version, directory, given);
   if (fault) return { fault: `its migration failed: ${fault}` };

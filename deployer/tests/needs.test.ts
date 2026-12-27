@@ -63,7 +63,6 @@ describe.concurrent('what an image asks for', () => {
         'none, with more memory for it, with a database',
         'its image asks for 1024 MB for its database, and this deployer gives 256',
       ],
-      ['none, with a secret', 'its image asks for secrets, and this deployer has none'],
     ] as const;
     for (const [index, [fault, reason]] of waits.entries()) {
       await publish(project, fault);

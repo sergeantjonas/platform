@@ -14,13 +14,14 @@ export class TookTooLong extends Error {
   }
 }
 
-/** Runs `docker` and returns what it printed. */
+/** Runs `docker` and returns what it printed. `more` comes on top of its environment. */
 export async function docker(
   args: string[],
   timeout = COMMAND_TIMEOUT_MS,
   input = '',
+  more: NodeJS.ProcessEnv = {},
 ): Promise<string> {
-  const { stdout } = await dockerOutput(args, timeout, input);
+  const { stdout } = await dockerOutput(args, timeout, input, more);
   return stdout.trim();
 }
 
@@ -28,11 +29,13 @@ export function dockerOutput(
   args: string[],
   timeout = COMMAND_TIMEOUT_MS,
   input = '',
+  more: NodeJS.ProcessEnv = {},
 ): Promise<{ stdout: string; stderr: string }> {
   return new Promise((resolve, reject) => {
     // `docker run` passes a normal stop on to the container and waits for that.
     const killSignal = 'SIGKILL' as const;
-    const options = { timeout, killSignal, maxBuffer: 64 * 1024 * 1024 };
+    const env = { ...process.env, ...more };
+    const options = { timeout, killSignal, maxBuffer: 64 * 1024 * 1024, env };
     const command = execFile('docker', args, options, (error, stdout, stderr) => {
       if (!error) return resolve({ stdout, stderr });
       if (error.killed) return reject(new TookTooLong(args));

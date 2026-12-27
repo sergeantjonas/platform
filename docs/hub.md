@@ -73,11 +73,12 @@ The hub needs the addresses of its Discord channels, and a project cannot get an
 
 1. `pnpm platform secret DISCORD_MUST_ACT` asks for the value, encrypts it with `age` for the project's server and for the owner, whose public keys are in `infra`, and opens a pull request in `infra` with the file `secrets/<project>/DISCORD_MUST_ACT.age`.
 2. The build writes the names in a label of the image, `gg.vyoh.run`, which says for each container how it has to run: its start command, its memory and cores, whether it gets the database, and which secrets. Its form is in the [README of the deployer](../deployer/README.md). A project with one container has `app` there, and gets all of its secrets. The migration gets none.
-3. The deployer opens the files with a key that was made on that server and never leaves it. It gives the project its secrets as environment variables.
+3. The deployer opens the files with a key that was made on that server and never leaves it. It gives the project its secrets as environment variables. How is in the [README of the deployer](../deployer/README.md), under "Secrets".
 
 - One file per secret, and not one per project, because changing one value then opens none of the others and needs no private key on the laptop.
 - When a secret that a version names is not there, the version waits, as it does for an image that cannot be pulled. The deployer reports to the hub which one.
-- A new value counts from the next deploy. `pnpm platform deploy` does one without a new commit.
+- A new value counts from the next deploy. `pnpm platform deploy` does one without a new commit. A version that comes back has the values that it was started with, because a wrong new value would otherwise take the way back away.
+- What is sealed also names the project, its repo and the secret. So whoever can write in `infra` cannot read a secret by copying its file to a project of their own, or by giving a project on the list another repo.
 - `platform verify`, the tests and the laptop use the examples. In a project with secrets, `verify` also sets `EXAMPLE_SECRETS`, so that work that starts by itself leaves out what calls others. The code finds it as `app.deployment.hasExampleSecrets`.
 - The deployer, the backups and the scripts on the servers are not projects. Their keys are put in a file on the server with a command, as the settings of the backups are now.
 
@@ -251,6 +252,9 @@ They run from a Compose file in `infra`, like Keycloak will. The images are name
 | A key of a sender leaks | It can only report as that sender, and cannot say what the owner should do. A new key is a pull request and a new setting |
 | A sender says that all is well while it is not | Nothing in the hub. So each reports what it checked last, such as the test restore, and not that it started |
 | A mistake in the list | It stops changes on both servers. What runs goes on |
+| Someone else can write in `infra` | They can read no secret. They can take a project off the list, or give one a value of their own or an older one. With another key in `secrets/keys.json` they would read the next value that someone seals, so `platform secret` shows the keys before it asks |
+| A project is taken over | Whoever did it has the secrets of that project, and of no other |
+| Someone has root on a server, or may use Docker there | They can read the secrets of every project on that server |
 | argus is broken into | The copies of backups stay closed, and so do the secrets and the passwords of `vyoh`. Whoever did it can read the logs of both servers and the repo `infra`, and silence every warning |
 | A project on argus is taken over | It cannot reach the stores of the logs, and has no key of the hub but its own. The key of the devhub can also change messages once that is built |
 | The hub's database is lost | It is restored from Backblaze. What it missed since then becomes unknown until the next fact |
