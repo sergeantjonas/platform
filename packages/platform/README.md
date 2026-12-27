@@ -27,6 +27,7 @@ Its rules are in [`src/lib/project-file.ts`](https://github.com/sergeantjonas/pl
 pnpm platform launch                    # puts the project online, in two runs
 pnpm platform update                    # makes the project fit the installed version
 pnpm platform contract                  # writes contract.json from the routes
+pnpm platform secret <NAME>             # asks for a secret, and seals it for the server
 pnpm platform dev                       # starts the server and the page
 pnpm platform database run <command>    # runs a command with the project's database
 pnpm platform database reset            # starts that database over
@@ -108,7 +109,16 @@ A project names its secrets in `platform.jsonc`, each with an example, and gets 
 
 `verify` uses the examples and never a real value, and so does `dev` as long as the terminal has none. Both also set `EXAMPLE_SECRETS`, which the code finds as `app.deployment.hasExampleSecrets` (see the README of [`@vyoh/server`](https://github.com/sergeantjonas/platform/blob/main/packages/server/README.md), under "Work that starts by itself"). A migration on the server gets none, and the image test tries it that way too.
 
-- **To try a real one on the laptop,** set it in the terminal, where it goes before the example: `API_KEY=… EXAMPLE_SECRETS=false pnpm dev`. Without the second one, the code still hears that its secrets are examples.
+**`platform secret <NAME>`** gives the server the real value. It asks for it without showing it, and opens a pull request in the private repo `infra` with the file `secrets/<project>/<NAME>.age`. It needs `gh` with a sign-in, and [`age`](https://age-encryption.org). Merge that pull request, and the server has the value a minute later. A version that waits for it then goes live. One that runs already keeps the value that it has until the next deploy, which can be `pnpm platform deploy`, without a new commit.
+
+- **Only the server and the owner can open the file.** Their public keys are in `secrets/keys.json` in `infra`. The command shows both before it asks for the value. Wait for that question: a paste that comes earlier can show on the screen, and is refused.
+- **A value with several lines,** such as a private key, comes from a file: `pnpm platform secret GITHUB_KEY < key.pem`. Never give a value in the command itself, because the shell remembers it.
+- **To read one back,** open it on the laptop with the owner's private key: `age --decrypt --identity <private key> secrets/<project>/<NAME>.age` in `infra`. That shows the value on the screen, in JSON.
+- **When a secret has leaked,** make a new one where it comes from first, give it with this command, and then deploy. In the history of `infra` the old file stays, still sealed.
+
+With the examples:
+
+- **To try a real value on the laptop,** set it in the terminal, where it goes before the example. `read -rs API_KEY` asks for it without showing it. Then run `export API_KEY EXAMPLE_SECRETS=false` and `pnpm dev`. With only the value, the code still hears that its secrets are examples.
 - **An editor and `pnpm vitest`** know nothing of the examples until `vitest.config.ts` has them:
 
   ```ts

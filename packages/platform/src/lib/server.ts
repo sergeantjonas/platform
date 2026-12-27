@@ -3,7 +3,7 @@ import { VOLUME_LABEL } from './database.ts';
 import { CheckFailed, read } from './run.ts';
 
 /** The server, as ssh on the laptop knows it. */
-const SERVER = 'vyoh';
+export const SERVER = 'vyoh';
 const DEPLOYER = 'platform_deployer-deployer-1';
 // Without a terminal nobody can answer a question.
 const OPTIONS = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10'];

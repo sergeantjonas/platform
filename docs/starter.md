@@ -106,6 +106,8 @@ When the second run is stopped while it waits for the first deploy, the next one
 
 **`pnpm platform verify`, `push` and `deploy`** are the pipeline. They also run on a laptop. Another command, `platform compress`, is for the project's own `build` script. It writes the compressed copies of the page's files.
 
+**`pnpm platform secret <NAME>`** asks for the value of a secret, seals it for the server and the owner, and opens a pull request with it in `infra` (see [`hub.md`](hub.md), "Secrets").
+
 **`pnpm platform database` and `platform backup`** are for a project with a database. The first gives a command on the laptop the project's own database, and the second restores a dump on the server or tests a copy at Backblaze (see [`database.md`](database.md)).
 
 ## The packages

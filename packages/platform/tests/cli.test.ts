@@ -37,6 +37,8 @@ test.each([
   [['launch', 'now'], 'launch takes nothing'],
   [['update', '0.4.0'], 'update takes nothing'],
   [['dev', 'now'], 'dev takes nothing'],
+  [['secret'], 'Give the name of one secret, and not its value'],
+  [['secret', 'API_KEY', 'made-up'], 'Give the name of one secret, and not its value'],
   [['compress'], 'Give the folder to compress'],
   [['backup'], 'Give `restore` and the name of a project'],
   [['backup', 'restore'], 'Give `restore` and the name of a project'],

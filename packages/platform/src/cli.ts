@@ -6,6 +6,7 @@ const commands: Record<string, () => Promise<(args: string[]) => void | Promise<
   launch: async () => (await import('./launch.ts')).launch,
   update: async () => (await import('./update.ts')).update,
   contract: async () => (await import('./contract.ts')).contract,
+  secret: async () => (await import('./secret.ts')).secret,
   dev: async () => (await import('./dev.ts')).dev,
   database: async () => (await import('./database.ts')).database,
   verify: async () => (await import('./verify.ts')).verify,
@@ -18,6 +19,7 @@ const commands: Record<string, () => Promise<(args: string[]) => void | Promise<
 const USAGE = `pnpm platform launch                    puts the project online, in two runs
 pnpm platform update                    makes the project fit the installed version
 pnpm platform contract                  writes contract.json from the routes
+pnpm platform secret <NAME>             asks for a secret, and seals it for the server
 pnpm platform dev                       starts the server and the page
 pnpm platform database run <command>    runs a command with the project's database
 pnpm platform database reset            starts that database over

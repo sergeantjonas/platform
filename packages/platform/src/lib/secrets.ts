@@ -28,7 +28,8 @@ export function faultInValue(value: string): string | undefined {
   if (Buffer.byteLength(value) > MOST_BYTES) return `it is longer than ${MOST_BYTES / 1000} kB`;
   // A key in a file can have lines, and nothing real has a zero or an escape in it.
   // biome-ignore lint/suspicious/noControlCharactersInRegex: those are what it looks for.
-  if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)) return 'it has an invisible character';
+  if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))
+    return 'it has an invisible character, such as an arrow key gives';
   return undefined;
 }
 
