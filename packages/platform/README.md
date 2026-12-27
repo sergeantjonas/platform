@@ -12,11 +12,14 @@ Every project has a `platform.jsonc` in its root:
   "name": "notes", // folder, image and container
   "address": "notes.vyoh.gg",
   "audience": "users", // or "me", for a personal tool
-  "database": "postgres-18" // left out: no database
+  "database": "postgres-18", // left out: no database
+  "memory": 512, // in MB, at most 2048; left out: 256
+  "cpus": 1.5, // at most 4; left out: 1
+  "secrets": { "API_KEY": "example" } // see "Secrets"
 }
 ```
 
-Its rules are in [`src/lib/project-file.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/project-file.ts), and only there. The build writes `project.schema.json` from them, which gives the editor the same rules. The build writes `database` into the image, as the label that the deployer reads. What a project with a database has in its code is in the README of [`@vyoh/server`](https://github.com/sergeantjonas/platform/blob/main/packages/server/README.md), under "With a database".
+Its rules are in [`src/lib/project-file.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/project-file.ts), and only there. The build writes `project.schema.json` from them, which gives the editor the same rules. The build writes `database`, the limits and the names of the secrets into the image, as the labels that the deployer reads. They are in the [README of the deployer](https://github.com/sergeantjonas/platform/blob/main/deployer/README.md). What a project with a database has in its code is in the README of [`@vyoh/server`](https://github.com/sergeantjonas/platform/blob/main/packages/server/README.md), under "With a database".
 
 ## The commands
 
@@ -50,7 +53,7 @@ pnpm platform compress <folder>         # writes the compressed copies of a buil
 5. `migrations`, in a project with a database: see below
 6. `api`: the tests that Vitest finds
 7. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package. A project has none of its own.
-8. `page`: the tests that Playwright finds, against that image. It runs with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts). When the project has a database, it first starts an empty one as the server has it, and runs the image's own `src/server/migrate.ts` on it.
+8. `page`: the tests that Playwright finds, against that image. It runs with the project's own limits, and otherwise with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts). When the project has a database, it first starts an empty one as the server has it, and runs the image's own `src/server/migrate.ts` on it.
 
 The tools are the project's own, so it lists them in its `devDependencies`. The image build runs the project's `build` script, which is `vite build && platform compress dist/web`.
 
@@ -98,6 +101,22 @@ export default defineConfig({ test: { include: ['tests/**/*.test.ts'], ...testDa
 ```
 
 With this, every test file has a database of its own, with all migrations and without data. `DATABASE_URL` is set before the file imports the app. The Postgres of a run has its data in memory, and is gone when the run ends or is killed. A watch and an editor keep it, and run a new migration before the next tests. When a migration was changed after it ran, start the watch again. A project with a `globalSetup` or `setupFiles` of its own puts them in one list with these.
+
+## Secrets
+
+A project names its secrets in `platform.jsonc`, each with an example, and gets them as environment variables. A name has capitals, digits and underscores, and starts with a letter. Those that the platform sets itself, such as `PORT` and `DATABASE_URL`, are taken. What should not show in a public repo is a secret. Any other setting is a line in the code.
+
+`verify` uses the examples and never a real value, and so does `dev` as long as the terminal has none. Both also set `EXAMPLE_SECRETS`, which the code finds as `app.deployment.hasExampleSecrets` (see the README of [`@vyoh/server`](https://github.com/sergeantjonas/platform/blob/main/packages/server/README.md), under "Work that starts by itself"). A migration on the server gets none, and the image test tries it that way too.
+
+- **To try a real one on the laptop,** set it in the terminal, where it goes before the example: `API_KEY=… EXAMPLE_SECRETS=false pnpm dev`. Without the second one, the code still hears that its secrets are examples.
+- **An editor and `pnpm vitest`** know nothing of the examples until `vitest.config.ts` has them:
+
+  ```ts
+  import { exampleSecrets } from '@vyoh/platform/vitest';
+  import { defineConfig } from 'vitest/config';
+
+  export default defineConfig({ test: { env: exampleSecrets() } });
+  ```
 
 ## Migrations
 

@@ -1,8 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { NO_PROJECT_FILE, PROJECT_FILE, readCommit, readRepo } from './clone.ts';
 import type { DATABASE } from './database.ts';
-import { parseProjectFile } from './project-file.ts';
+import { type ContainerNeeds, USUAL } from './needs.ts';
+import { type ProjectFile, parseProjectFile } from './project-file.ts';
 import { CheckFailed } from './run.ts';
+import { EXAMPLE_SECRETS } from './secrets.ts';
 
 export type Project = {
   name: string;
@@ -10,6 +13,10 @@ export type Project = {
   address: string;
   audience: 'users' | 'me';
   database: typeof DATABASE | undefined;
+  /** What its container gets to run with. */
+  needs: ContainerNeeds;
+  /** What stands in for its secrets on a laptop and in the pipeline, as variables. */
+  examples: Record<string, string>;
   /** One sentence about it, from package.json. */
   description: string;
   nodeVersion: string;
@@ -26,10 +33,8 @@ export const builtNow = new Set<string>();
 
 /** Reads the project in the folder that the command runs in. */
 export function readProject(): Project {
-  if (!existsSync(PROJECT_FILE)) throw new CheckFailed(NO_PROJECT_FILE);
-  const { name, address, audience, database } = parseProjectFile(
-    readFileSync(PROJECT_FILE, 'utf8'),
-  );
+  const file = readProjectFile();
+  const { name, address, audience, database, memory = USUAL.memory, cpus = USUAL.cpus } = file;
   const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
   // The server reports the name from package.json, the image takes it from here.
   if (manifest.name !== name) {
@@ -49,10 +54,30 @@ export function readProject(): Project {
     address,
     audience,
     database,
+    needs: {
+      ...{ memory, cpus, database: database !== undefined },
+      secrets: Object.keys(file.secrets ?? {}),
+    },
+    examples: examplesIn(file),
     description: String(manifest.description ?? ''),
     nodeVersion,
     commit,
     repo: readRepo(),
     image: `${name}:${commit}`,
   };
+}
+
+function readProjectFile(folder = '.'): ProjectFile {
+  const path = join(folder, PROJECT_FILE);
+  if (!existsSync(path)) throw new CheckFailed(NO_PROJECT_FILE);
+  return parseProjectFile(readFileSync(path, 'utf8'));
+}
+
+/** What stands in for the secrets of the project in a folder. */
+export const readExamples = (folder?: string) => examplesIn(readProjectFile(folder));
+
+/** The example of every secret, and the word that they are examples. Empty without any. */
+function examplesIn({ secrets = {} }: ProjectFile): Record<string, string> {
+  if (Object.keys(secrets).length === 0) return {};
+  return { ...secrets, [EXAMPLE_SECRETS]: 'true' };
 }

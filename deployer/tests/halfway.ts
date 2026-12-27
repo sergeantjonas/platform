@@ -3,6 +3,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { expect, type TestContext } from 'vitest';
+import { USUAL } from '../../packages/platform/src/lib/needs.ts';
 import { start } from '../src/compose.ts';
 import { databaseUrlIn, prepareDatabase } from '../src/database.ts';
 import type { Project, Version } from '../src/deploy.ts';
@@ -30,7 +31,10 @@ export async function liveProject(
   const directory = join(stateDirectory, project.name);
   await mkdir(directory, { recursive: true });
   if (faults[0].endsWith('with a database')) await prepareDatabase(project, directory, true);
-  await start(project, good, directory, await databaseUrlIn(directory));
+  await start(project, good, directory, {
+    limits: USUAL,
+    databaseUrl: await databaseUrlIn(directory),
+  });
   await writeFacts(directory, { lastGood: good, failed: [] });
   return { project, directory, good, broken: versionOf(project, 2, faults[1]) };
 }

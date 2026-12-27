@@ -46,17 +46,27 @@ test.each([
   expect(platform(...args)).toEqual({ status: 2, stderr: expect.stringContaining(reason) });
 });
 
-test('dev gives a free port to the scripts of the project, or the one that is chosen', () => {
+test('dev gives the scripts of the project a port and its examples, unless the terminal has them', ({
+  onTestFinished,
+}) => {
+  const folder = mkdtempSync(join(tmpdir(), 'dev-'));
+  onTestFinished(() => rmSync(folder, { recursive: true }));
+  const secrets = { API_KEY: 'an example', OTHER_KEY: 'another' };
+  const file = { name: 'hello', address: 'hello.vyoh.gg', audience: 'users', secrets };
+  writeFileSync(join(folder, 'platform.jsonc'), JSON.stringify(file));
   // Stands in for the pnpm that runs them.
-  writeFileSync(join(project, 'pnpm'), '#!/bin/sh\necho "$PORT $*"\n', { mode: 0o755 });
-  const dev = (PORT: string | undefined) =>
+  const pnpm = '#!/bin/sh\necho "$PORT $*, $API_KEY, $OTHER_KEY, $EXAMPLE_SECRETS"\n';
+  writeFileSync(join(folder, 'pnpm'), pnpm, { mode: 0o755 });
+  const dev = (own: NodeJS.ProcessEnv) =>
     spawnSync(process.execPath, [CLI, 'dev'], {
-      cwd: project,
+      cwd: folder,
       encoding: 'utf8',
-      env: { ...process.env, PATH: `${project}:${process.env.PATH}`, PORT },
+      env: { ...process.env, PATH: `${folder}:${process.env.PATH}`, PORT: undefined, ...own },
     }).stdout;
-  expect(dev(undefined)).toMatch(/^[1-9]\d{3,4} run \/\^dev:\/\n$/);
-  expect(dev('3000')).toBe('3000 run /^dev:/\n');
+  expect(dev({})).toMatch(/^[1-9]\d{3,4} run \/\^dev:\/, an example, another, true\n$/);
+  expect(dev({ PORT: '3000', API_KEY: 'real', EXAMPLE_SECRETS: 'false' })).toBe(
+    '3000 run /^dev:/, real, another, false\n',
+  );
 });
 
 test('verify fails on a wrong project file before it checks anything', () => {

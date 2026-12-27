@@ -18,7 +18,9 @@ const APP = 'src/server/app.ts';
  * who uses them. Returns the text of the contract, and the routes in it.
  */
 export async function readRoutes(): Promise<{ file: string; routes: string[] }> {
-  const { name } = readProject();
+  const { name, examples } = readProject();
+  // The app can read its secrets as soon as it is imported.
+  Object.assign(process.env, examples);
   const schemas: Json[] = [];
   const app = await startApp(name, schemas);
   try {

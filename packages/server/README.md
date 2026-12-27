@@ -103,6 +103,13 @@ if (deployNumber !== null && !isCheck) sendWaitingNotifications();
 
 `isCheck` is false in the tests too, and when `pnpm verify` starts the app to read its routes. So the example also looks at `deployNumber`, which is `null` when nothing deployed the app. The image test of `verify` does give it a number, so such work starts there, on an empty database. Stop a timer in an `onClose` hook, or it goes on after the app is closed.
 
+**With example secrets,** calling others can only fail. `app.deployment.hasExampleSecrets` is true where `@vyoh/platform` fills in the examples from `platform.jsonc`: in `verify`, also in its image test, and in `pnpm dev`. On the server it is false:
+
+```ts
+const { deployNumber, isCheck, hasExampleSecrets } = app.deployment;
+if (deployNumber !== null && !isCheck && !hasExampleSecrets) fetchMatchesEveryNight();
+```
+
 ## In the page
 
 ```ts

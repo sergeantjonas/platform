@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { MIGRATION_FILE } from '../../packages/platform/src/lib/database.ts';
+import type { Limits } from '../../packages/platform/src/lib/needs.ts';
 import { PORT, service } from '../../packages/platform/src/lib/service.ts';
 import type { Project, Version } from './deploy.ts';
 import { containersOf, DEPLOY_NUMBER_LABEL, DockerRefused, docker } from './docker.ts';
@@ -14,13 +15,20 @@ export const migrateNameOf = (project: Project) => `${project.name}_migrate`;
 /** Of the Compose project, the network and the volume. */
 export const databaseNameOf = (project: Project) => `${project.name}_database`;
 
+/** What a version gets to run with. */
+export type Given = {
+  limits: Limits;
+  /** The address of its database, with the password. */
+  databaseUrl?: string | undefined;
+};
+
 /** Set in a check container only, for work that must not run beside the version that is live. */
 const CHECK = 'DEPLOY_CHECK';
 
 /** What every project gets, with the number that tells which deploy a container is. */
-function serviceOf(version: Version) {
+function serviceOf(version: Version, limits: Limits) {
   const labels = { [DEPLOY_NUMBER_LABEL]: String(version.deployNumber) };
-  return { ...service(version), labels };
+  return { ...service(version, limits), labels };
 }
 
 /** The Compose file of a version. With a database, it joins that network beside its own. */
@@ -45,9 +53,9 @@ export function startCheck(
   project: Project,
   version: Version,
   directory: string,
-  databaseUrl?: string,
+  { limits, databaseUrl }: Given,
 ) {
-  const app = serviceOf(version);
+  const app = serviceOf(version, limits);
   const environment = { ...app.environment, [CHECK]: 'true' };
   const file = fileOf(checkNameOf(project), { ...app, environment }, project, databaseUrl);
   return up(join(directory, 'check.yaml'), file, version);
@@ -58,10 +66,10 @@ export function startMigration(
   project: Project,
   version: Version,
   directory: string,
-  databaseUrl: string,
+  { limits, databaseUrl }: Given,
 ) {
   const app = {
-    ...serviceOf(version),
+    ...serviceOf(version, limits),
     command: ['node', MIGRATION_FILE],
     healthcheck: { disable: true },
   };
@@ -80,10 +88,10 @@ export async function start(
   project: Project,
   version: Version,
   directory: string,
-  databaseUrl?: string,
+  { limits, databaseUrl }: Given,
 ): Promise<string | undefined> {
   const app = {
-    ...serviceOf(version),
+    ...serviceOf(version, limits),
     ports: [`127.0.0.1:${project.port}:${PORT}`],
     // Back after a crash or a reboot, unless the deployer stopped it.
     restart: 'unless-stopped',

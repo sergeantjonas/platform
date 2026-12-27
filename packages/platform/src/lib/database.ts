@@ -23,7 +23,9 @@ export const DATABASE_IMAGE =
 
 /** Where the volume goes. The data is in a folder per major version. */
 const FOLDER = '/var/lib/postgresql';
-const MEMORY = '256m';
+/** In MB, for a project that asks for nothing else. */
+export const DATABASE_MEMORY = 256;
+const MEMORY = `${DATABASE_MEMORY}m`;
 
 /** What the container that makes the data and the one that runs it have in common. */
 const LIMITS = {

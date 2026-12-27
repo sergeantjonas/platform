@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestProject } from 'vitest/node';
 import { DATABASE_IMAGE, DATABASE_LABEL } from '../../packages/platform/src/lib/database.ts';
+import { NEEDS_LABEL } from '../../packages/platform/src/lib/needs.ts';
 
 const FAULTS = [
   'none',
@@ -22,6 +23,12 @@ const FAULTS = [
   'fails to migrate, with a database',
   'finds a table in use, with a database',
   'never ends its migration, with a database',
+  'none, with too much memory',
+  'none, in a new format',
+  'none, with two containers',
+  'none, with limits, with a database',
+  'none, with more memory for it, with a database',
+  'none, with a secret',
 ] as const;
 export type Fault = (typeof FAULTS)[number];
 /** The image on this machine, and what a registry calls it once it is there. */
@@ -76,6 +83,8 @@ export default function setup(project: TestProject) {
     ]);
     const database = databaseOf(fault);
     if (database !== undefined) args.push('--label', `${DATABASE_LABEL}=${database}`);
+    const needs = NEEDS[fault];
+    if (needs !== undefined) args.push('--label', `${NEEDS_LABEL}=${JSON.stringify(needs)}`);
     run('build', '--quiet', '--tag', local, ...args, join(import.meta.dirname, 'version'));
     const uploaded = `${registry}/${LOCAL}:${index}`;
     run('tag', local, uploaded);
@@ -98,6 +107,26 @@ export default function setup(project: TestProject) {
     rmSync(backupsDirectory, { recursive: true });
   };
 }
+
+const app = { memory: 256, cpus: 1, database: false, secrets: [] };
+const limits = { memory: 320, cpus: 1.5 };
+/** What the image says that it needs. The others are from before there was such a label. */
+const NEEDS: Partial<Record<Fault, object>> = {
+  'none, with too much memory': { format: 1, containers: { app: { ...app, memory: 4096 } } },
+  'none, with a secret': { format: 1, containers: { app: { ...app, secrets: ['API_KEY'] } } },
+  'none, in a new format': { format: 2, containers: { app } },
+  'none, with two containers': { format: 1, containers: { web: app, api: app } },
+  'none, with limits, with a database': {
+    format: 1,
+    containers: { app: { ...app, ...limits, database: true } },
+    databaseMemory: 256,
+  },
+  'none, with more memory for it, with a database': {
+    format: 1,
+    containers: { app: { ...app, database: true } },
+    databaseMemory: 1024,
+  },
+};
 
 function databaseOf(fault: Fault): string | undefined {
   if (fault.endsWith('with an unknown database')) return 'postgres-19';

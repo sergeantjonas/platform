@@ -7,7 +7,7 @@ import { databaseUrl, MIGRATION_FILE, MIGRATION_MINUTES, SERVICE } from '../lib/
 import { letIn, needDatabaseImage, ownDatabaseService, PASSWORD } from '../lib/postgres.ts';
 import { builtNow, readProject } from '../lib/project.ts';
 import { CheckFailed, MB, needDocker, read, run } from '../lib/run.ts';
-import { HEALTHY_WITHIN_SECONDS, MEMORY_MB, PORT, service } from '../lib/service.ts';
+import { HEALTHY_WITHIN_SECONDS, PORT, service } from '../lib/service.ts';
 
 const CGROUP = '/sys/fs/cgroup';
 const DEPLOY_NUMBER = 1;
@@ -31,12 +31,13 @@ export async function page(): Promise<void> {
 
   // Started through Compose, as on the server, but on a free port of this machine
   // only. Its file has a folder of its own, because Compose reads the .env there.
-  const version = service({ image: project.image, deployNumber: DEPLOY_NUMBER });
+  const { needs, examples } = project;
+  const version = service({ image: project.image, deployNumber: DEPLOY_NUMBER }, needs);
   const ports = [`127.0.0.1::${PORT}`];
   const content =
     project.database === undefined
-      ? { services: { app: { ...version, ports } } }
-      : withDatabase(version, ports);
+      ? { services: { app: withExamples({ ...version, ports }, examples) } }
+      : withDatabase(version, ports, examples);
   const folder = mkdtempSync(join(tmpdir(), 'verify-'));
   const file = join(folder, 'compose.yaml');
   // JSON is valid YAML, and needs no library to write.
@@ -78,8 +79,8 @@ export async function page(): Promise<void> {
       throw error;
     }
 
-    printMemory(name);
-    stopCleanly(name);
+    printMemory(name, needs.memory);
+    stopCleanly(name, needs.memory);
   } finally {
     remove();
     // A signal that arrived while a command ran is delivered only now.
@@ -89,11 +90,27 @@ export async function page(): Promise<void> {
   }
 }
 
+/** Compose fills in what comes after a single dollar, and an example can have one. */
+function withExamples<Service extends { environment: Record<string, string> }>(
+  app: Service,
+  examples: Record<string, string>,
+): Service {
+  const values = Object.entries(examples).map(([name, value]) => [
+    name,
+    value.replaceAll('$', () => '$$'),
+  ]);
+  return { ...app, environment: { ...Object.fromEntries(values), ...app.environment } };
+}
+
 /**
  * As on the server: the app and the migration find the database in a network
- * that has no way out, and only the app has its normal one too.
+ * that has no way out. Only the app has its normal one too, and the secrets.
  */
-function withDatabase(version: ReturnType<typeof service>, ports: string[]) {
+function withDatabase(
+  version: ReturnType<typeof service>,
+  ports: string[],
+  examples: Record<string, string>,
+) {
   const environment = { ...version.environment, DATABASE_URL: databaseUrl(PASSWORD) };
   return {
     services: {
@@ -105,7 +122,10 @@ function withDatabase(version: ReturnType<typeof service>, ports: string[]) {
         healthcheck: { disable: true },
         networks: ['database'],
       },
-      app: { ...version, environment, ports, networks: ['default', 'database'] },
+      app: withExamples(
+        { ...version, environment, ports, networks: ['default', 'database'] },
+        examples,
+      ),
     },
     networks: { database: { internal: true } },
     volumes: { data: {} },
@@ -170,18 +190,18 @@ async function waitUntilHealthy(name: string): Promise<void> {
  * Says how close the project came to its memory limit. Files the kernel keeps
  * in memory are left out: it drops those when the room is needed.
  */
-function printMemory(name: string): void {
+function printMemory(name: string, limit: number): void {
   const stat = read('docker', ['exec', name, 'cat', `${CGROUP}/memory.stat`]) ?? '';
   const events = read('docker', ['exec', name, 'cat', `${CGROUP}/memory.events`]) ?? '';
   const used = Number(/^anon (\d+)$/m.exec(stat)?.[1]);
   const timesAtLimit = Number(/^max (\d+)$/m.exec(events)?.[1]);
   if (Number.isNaN(used)) return;
-  console.log(`\nMemory in use after the tests: ${MB(used)} of ${MEMORY_MB} MB`);
+  console.log(`\nMemory in use after the tests: ${MB(used)} of ${limit} MB`);
   if (timesAtLimit > 0) console.log(`It reached the limit ${timesAtLimit} times.`);
 }
 
 /** Stopping is part of the check: a deploy stops the old version every time. */
-function stopCleanly(name: string): void {
+function stopCleanly(name: string, limit: number): void {
   if (read('docker', ['stop', name], 'show') === undefined) {
     throw new CheckFailed('Docker could not stop the container.');
   }
@@ -189,7 +209,7 @@ function stopCleanly(name: string): void {
     read('docker', ['inspect', '--format', '{{.State.ExitCode}} {{.State.OOMKilled}}', name]) ?? ''
   ).split(' ');
   if (outOfMemory === 'true') {
-    throw new CheckFailed(`The container ran out of its ${MEMORY_MB} MB of memory.`);
+    throw new CheckFailed(`The container ran out of its ${limit} MB of memory.`);
   }
   if (exitCode !== '0') {
     run('docker', ['logs', '--tail', '40', name]);

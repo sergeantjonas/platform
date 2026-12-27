@@ -1,6 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DATABASE_LABEL } from '../../packages/platform/src/lib/database.ts';
+import { NEEDS_LABEL } from '../../packages/platform/src/lib/needs.ts';
 
 const COMMAND_TIMEOUT_MS = 2 * 60 * 1000;
 
@@ -69,13 +70,19 @@ export function dockerWithFile(
   });
 }
 
-export type Container = {
+/** What an image says about itself. A container has the labels of its image too. */
+export type Labels = {
+  /** The commit it was built from. */
+  commit: string;
+  /** Empty when it asks for no database. */
+  database: string;
+  /** How it has to run. Empty for an image from before there was such a label. */
+  needs: string;
+};
+
+export type Container = Labels & {
   id: string;
   image: string;
-  /** From the image's label. */
-  commit: string;
-  /** From the image's label: empty when it asks for no database. */
-  database: string;
   /** The address it was started with. */
   databaseUrl: string | undefined;
   /** `NaN` for a database, which belongs to no deploy. */
@@ -118,8 +125,7 @@ export async function containersOf(
   return JSON.parse(inspected).map((container: any) => ({
     id: container.Id,
     image: container.Config.Image,
-    commit: container.Config.Labels[COMMIT_LABEL] ?? '',
-    database: container.Config.Labels[DATABASE_LABEL] ?? '',
+    ...readLabels(container.Config.Labels),
     databaseUrl: container.Config.Env?.find((one: string) => one.startsWith(DATABASE_URL))?.slice(
       DATABASE_URL.length,
     ),
@@ -131,8 +137,12 @@ export async function containersOf(
   }));
 }
 
-/** The commit an image was built from, and the database it asks for. Both can be empty. */
-export type Labels = { commit: string; database: string };
+// An image without any label has `null`.
+const readLabels = (labels: Record<string, string> | null): Labels => ({
+  commit: labels?.[COMMIT_LABEL] ?? '',
+  database: labels?.[DATABASE_LABEL] ?? '',
+  needs: labels?.[NEEDS_LABEL] ?? '',
+});
 
 /** What an image says about itself, or `undefined` when it is not here. */
 export async function labelsOf(image: string): Promise<Labels | undefined> {
@@ -140,10 +150,7 @@ export async function labelsOf(image: string): Promise<Labels | undefined> {
     const labels = await docker([
       ...['image', 'inspect', '--format', '{{json .Config.Labels}}', image],
     ]);
-    // An image without any label has `null`.
-    const { [COMMIT_LABEL]: commit = '', [DATABASE_LABEL]: database = '' } =
-      JSON.parse(labels) ?? {};
-    return { commit, database };
+    return readLabels(JSON.parse(labels));
   } catch (error) {
     if (error instanceof DockerRefused) return undefined;
     throw error;

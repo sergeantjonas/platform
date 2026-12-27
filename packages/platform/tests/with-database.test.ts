@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect, test, vi } from 'vitest';
 import { DATABASE, DATABASE_LABEL } from '../src/lib/database.ts';
+import { NEEDS_LABEL } from '../src/lib/needs.ts';
 import { newDatabaseProject } from './database-project.ts';
 
 const NAME = `platform-test-${process.pid}`;
@@ -82,6 +83,53 @@ test('two projects can run `pnpm dev` at once', { timeout: 3 * MINUTES }, async 
     await Promise.all(runs.map((run) => run.signal('SIGINT')));
     project.pnpm('platform', 'database', 'reset');
   }
+});
+
+// Compose would fill in what comes after a dollar.
+const EXAMPLE = 'a "made-up" key with $HOME';
+
+test('a project with secrets is tested with its examples, and its migration without', {
+  timeout: 5 * MINUTES,
+}, () => {
+  const file = readFileSync(join(project.folder, 'platform.jsonc'), 'utf8');
+  const more = { memory: 320, cpus: 1.5, secrets: { API_KEY: EXAMPLE } };
+  project.write('platform.jsonc', file.replace('{', `{ ${JSON.stringify(more).slice(1, -1)},`));
+  // The template asks for nothing of this, so the parts that look at it are added.
+  const app = readFileSync(join(project.folder, 'src/server/app.ts'), 'utf8');
+  const needsIt = `if (process.env.API_KEY !== ${JSON.stringify(EXAMPLE)}) throw new Error('no key');`;
+  project.write('src/server/app.ts', `${app}\n${needsIt}\n`);
+  const migration = readFileSync(join(project.folder, 'src/server/migrate.ts'), 'utf8');
+  const hasNone = `if (process.env.NODE_ENV === 'production' && process.env.API_KEY) throw new Error('a key');`;
+  project.write('src/server/migrate.ts', `${hasNone}\n${migration}`);
+  project.write(
+    'tests/api.test.ts',
+    `import { expect, test } from 'vitest';
+import { buildApp } from '../src/server/app.ts';
+test('the app knows that its secrets are examples', async () => {
+  const app = buildApp({ logger: false });
+  await app.ready();
+  expect(app.deployment.hasExampleSecrets).toBe(true);
+  await app.close();
+});
+`,
+  );
+  project.remove('tests/notes.spec.ts');
+  project.remove('tests/page.spec.ts');
+  project.commit();
+
+  const { status, output } = project.pnpm('verify', 'contract', 'api', 'build', 'page');
+
+  expect(status, output).toBe(0);
+  expect(output).toMatch(/Memory in use after the tests: \d+ MB of 320 MB/);
+  expect(output).not.toContain('made-up');
+  const label = `{{index .Config.Labels "${NEEDS_LABEL}"}}`;
+  const image = `${NAME}:${project.head()}`;
+  expect(JSON.parse(docker('image', 'inspect', '--format', label, image))).toEqual({
+    format: 1,
+    containers: { app: { memory: 320, cpus: 1.5, database: true, secrets: ['API_KEY'] } },
+    databaseMemory: 256,
+  });
+  project.git('reset', '--quiet', '--hard', 'HEAD~1');
 });
 
 test('an image without migrations fails before it starts', { timeout: 5 * MINUTES }, () => {
