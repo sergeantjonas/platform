@@ -161,16 +161,17 @@ export function withAnswer(answer: string): NodeJS.ProcessEnv {
 }
 
 /**
- * Makes `playwright install` do nothing in a project. The page test runs it first, and on
- * GitHub that also gets 222 MB of system libraries, which can take longer than the job
- * may. No test here opens a page. The pipeline of every project does install them.
+ * Makes installing browsers do nothing in a project. The page test does it first, and on
+ * GitHub that also gets some 220 MB of system libraries. No test here opens a page.
  */
 function leaveOutBrowsers(folder: string): void {
   const command = join(folder, 'node_modules/.bin/playwright');
   // Every install of the project puts its own back.
   if (readFileSync(command, 'utf8').includes('playwright-itself')) return;
   renameSync(command, `${command}-itself`);
-  const script = '#!/bin/sh\n[ "$1" = install ] || exec "$(dirname "$0")/playwright-itself" "$@"\n';
+  // Both `install` and `install-deps`.
+  const script =
+    '#!/bin/sh\ncase "$1" in install*) exit;; esac\nexec "$(dirname "$0")/playwright-itself" "$@"\n';
   writeFileSync(command, script, { mode: 0o755 });
 }
 

@@ -47,9 +47,10 @@ try {
   run('pnpm', ['pack', '--pack-destination', folder], join(import.meta.dirname, '..'));
   const [packed = ''] = readdirSync(folder);
   if (process.env.CI) {
-    // The project's own check leaves these out, because it runs as on a laptop.
-    const libraries = ['exec', 'playwright', 'install-deps', 'webkit', 'chromium'];
-    run('pnpm', libraries, TEMPLATE);
+    // The project's own check leaves out what they need of the system, because it runs
+    // as on a laptop.
+    const install = join(REPO, 'packages/platform/scripts/install-browsers.ts');
+    run('pnpm', ['exec', 'node', install, 'webkit', 'chromium'], TEMPLATE);
   }
   const command = `file:${join(folder, packed)}`;
   makeProject(command, NAMES.without, false);

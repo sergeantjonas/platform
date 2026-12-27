@@ -8,7 +8,7 @@
   "scripts": {
     "page": "vite --open /page/",
     "test": "playwright test",
-    "verify": "tsc && playwright install ${CI:+--with-deps} --only-shell chromium firefox webkit && playwright test"
+    "verify": "tsc && node ../platform/scripts/install-browsers.ts chromium firefox webkit && playwright test"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
