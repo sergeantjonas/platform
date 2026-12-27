@@ -53,7 +53,8 @@ async function inTerminal(...steps: [after: string, typed: string][]): Promise<s
 }
 const ASKED = 'The value: ';
 
-describe.concurrent('a terminal', () => {
+// Every command waits a second by itself, and GitHub's machine is busy with other tests.
+describe.concurrent('a terminal', { timeout: 30_000 }, () => {
   test('shows nothing of what is typed', async ({ expect }) => {
     const shown = await inTerminal([ASKED, 'a real $valux\x7fe\r']);
     expect(shown).toContain(`got ${hex('a real $value')}`);

@@ -125,6 +125,10 @@ jobs:
           fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - run: pnpm install
+      # Chromium gives up on a page (ERR_NETWORK_CHANGED) when an address of this
+      # machine comes or goes while it connects. With IPv6, every container that
+      # starts or stops beside the browser brings or takes one.
+      - run: sudo sysctl net.ipv6.conf.all.disable_ipv6=1
       - run: pnpm --filter keycloak run verify
       - id: save
         if: github.event_name == 'push'

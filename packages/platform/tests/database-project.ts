@@ -18,6 +18,10 @@ const TEMPLATE_MODULES = join(REPO, 'packages/create/template/node_modules');
 
 // What pnpm and Vitest add for this repo would hide what the project itself lacks.
 const added = /^(npm_|pnpm_config_|pnpm_script|vitest|node_env$|base_url$|force_color$)/i;
+// A test's own limit cannot stop a command that the test waits for: Vitest's clock stands
+// still until then. Without this one, a command that hangs takes the whole job with it,
+// and nothing says which it was. The slowest one takes about a minute.
+const LIMIT_MINUTES = 3;
 const env = {
   ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !added.test(name))),
   PATH: process.env.PATH?.split(delimiter)
@@ -155,11 +159,18 @@ function writeFiles(folder: string, name: string, packages: Packages): void {
 function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {
   const options = { cwd: folder, env: { ...env, ...changes } };
   const run = (command: string, args: string[]) => {
-    const { status, stdout, stderr } = spawnSync(command, args, {
+    const { status, stdout, stderr, error } = spawnSync(command, args, {
       ...options,
       encoding: 'utf8',
+      timeout: LIMIT_MINUTES * 60_000,
+      killSignal: 'SIGKILL',
     });
-    return { status, output: `${stdout}${stderr}` };
+    const output = `${stdout}${stderr}`;
+    if ((error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT') {
+      const what = [command, ...args].join(' ');
+      throw new Error(`${what} was not done within ${LIMIT_MINUTES} minutes. It said:\n${output}`);
+    }
+    return { status, output };
   };
   const must = (command: string, ...args: string[]) => {
     const { status, output } = run(command, args);
