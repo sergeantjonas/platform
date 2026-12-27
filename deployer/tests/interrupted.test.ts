@@ -57,6 +57,16 @@ describe.concurrent('a deploy that was killed halfway', () => {
     },
   );
 
+  test('goes live when nothing is wrong with it and the old one still runs', async (context) => {
+    // Docker gives the old one ten seconds to stop, so the kill is in time.
+    const live = await liveProject('good', 2148, context, ['is slow to stop', 'none']);
+    const { project, broken: newer } = live;
+    await killAt('swapping to 2', /^1:running 2:created$/, project, newer);
+    expect(await deploy(project, newer, quiet)).toEqual({ result: 'already live', running: 2 });
+    expect(await stateOf(project.name)).toBe('2:running');
+    expect(await historyOf(project)).toEqual(['2 live']);
+  });
+
   test('is finished without knowing which version is wanted now', async (context) => {
     const { project, broken } = await liveProject('offline', 2182, context);
     await killAt('watching 2', /^2:running$/, project, broken);
