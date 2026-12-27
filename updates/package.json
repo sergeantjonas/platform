@@ -1,0 +1,10 @@
+{
+  "name": "updates",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "verify": "tsc && vitest run"
+  }
+}

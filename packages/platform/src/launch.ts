@@ -69,6 +69,8 @@ const RULESETS: { name: string; branch: string; rules: object[]; exceptions?: ob
 // The pipeline of the template names both, and the title is what GitHub shows.
 const ENVIRONMENT = 'deploy';
 const KEY = { secret: 'DEPLOY_KEY', title: 'platform deploy' };
+// Opens the pull requests with updates. GitHub tells only the App itself where it is.
+const UPDATES_APP = 'vyoh-updates';
 
 /** What `launch` works with outside this folder. The tests have their own. */
 export type World = {
@@ -140,7 +142,7 @@ export async function putOnline(project: Project, world: World): Promise<void> {
         'The variable DEPLOYS of the repo is not "on". The template\'s pipeline deploys a merge only when it is.',
       );
     }
-    sayStatusPage(project.address);
+    sayWhatIsByHand(project.address);
     return;
   }
 
@@ -163,10 +165,14 @@ export async function putOnline(project: Project, world: World): Promise<void> {
   turnOnDeploys(repo, world.api);
   await world.deployCommit(sha);
   console.log('Every merge goes live by itself from now on.');
-  sayStatusPage(project.address);
+  sayWhatIsByHand(project.address);
 }
 
-function sayStatusPage(address: string): void {
+/** What this command can neither do nor see. */
+function sayWhatIsByHand(address: string): void {
+  console.log(
+    `\nUpdates arrive as pull requests, once this repo is chosen for the App ${UPDATES_APP}:\n  https://github.com/apps/${UPDATES_APP}/installations/new`,
+  );
   console.log(
     `\nThe status page warns when the site is down, once this is in targets.toml of the status.vyoh.gg repo:\n\n[[target]]\nhost = "${address}"\npath = "/health"\nexpected = [200]\ngroup = "platform"`,
   );

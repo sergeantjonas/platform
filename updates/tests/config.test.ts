@@ -1,0 +1,26 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, test } from 'vitest';
+import config from '../config.ts';
+
+// Renovate checks how the settings are written, and says nothing when one of these
+// no longer finds what it is for.
+
+test('the image of the database is found, and its version is read', () => {
+  const [manager] = config.customManagers;
+  const file = 'packages/platform/src/lib/database.ts';
+  const inside = (pattern = '') => new RegExp(pattern.replace(/^\/|\/$/g, ''));
+  expect(file).toMatch(inside(manager?.managerFilePatterns[0]));
+
+  const text = readFileSync(join(import.meta.dirname, '../..', file), 'utf8');
+  const { depName, currentValue } = text.match(manager?.matchStrings[0] ?? '')?.groups ?? {};
+  expect(depName).toBe('postgres');
+  expect(currentValue).toMatch(new RegExp(manager?.versioningTemplate.replace('regex:', '') ?? ''));
+  const rule = config.packageRules.find((rule) => rule.allowedVersions !== undefined);
+  expect(currentValue).toMatch(inside(rule?.allowedVersions));
+});
+
+test('Renovate may run the command that the settings name', () => {
+  const [command] = config.packageRules.flatMap((rule) => rule.postUpgradeTasks?.commands ?? []);
+  expect(command).toMatch(new RegExp(config.allowedCommands[0] ?? ''));
+});

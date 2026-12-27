@@ -1,0 +1,59 @@
+# Opens the pull requests with updates, here and in every project where the App
+# `vyoh-updates` is installed. What it looks for is in updates/config.ts, and what it
+# may do in docs/updates.md. It merges nothing.
+name: updates
+
+on:
+  schedule:
+    # Never right before a weekend. Not on the hour, when GitHub is busy and can
+    # leave out a run, and after the backups of the night.
+    - cron: "17 5 * * 1-4"
+      timezone: Europe/Brussels
+  workflow_dispatch:
+    inputs:
+      early:
+        description: What does not wait for its own day
+        type: choice
+        options: [nothing, weekly, monthly]
+      branch:
+        description: To try something, a branch that takes the place of main in every repo that has it
+
+permissions:
+  contents: read
+
+# Two runs at once would push to the same branches.
+concurrency: updates
+
+jobs:
+  renovate:
+    runs-on: ubuntu-24.04
+    # Shorter than the hour that the token is valid.
+    timeout-minutes: 45
+    # GitHub opens it to main only.
+    environment: updates
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --tag updates --file updates/Dockerfile .
+      # The private key stays in this step, and Renovate gets only the token. It has
+      # these rights, also when the App ever gets more, and ends with the job.
+      - id: app
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: "6411512" # the App's own id, which GitHub accepts as well
+          private-key: ${{ secrets.UPDATES_KEY }}
+          # Every repo where the App is installed.
+          owner: ${{ github.repository_owner }}
+          permission-contents: write
+          permission-pull-requests: write
+          permission-statuses: write
+          permission-vulnerability-alerts: read
+      # In a container, so Renovate cannot read what the steps above had in memory.
+      - run: docker run --rm --env RENOVATE_TOKEN --env LOG_LEVEL --env EARLY --env BRANCH updates
+        env:
+          RENOVATE_TOKEN: ${{ steps.app.outputs.token }}
+          # More with "Enable debug logging", when a run is repeated on GitHub.
+          LOG_LEVEL: ${{ runner.debug == '1' && 'debug' || 'info' }}
+          EARLY: ${{ inputs.early }}
+          BRANCH: ${{ inputs.branch }}

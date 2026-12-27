@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { applyEdits, modify } from 'jsonc-parser';
+import type { Misfit } from './lib/drizzle.ts';
 import { readProject } from './lib/project.ts';
 import { CONTRACT_FILE } from './lib/routes.ts';
 import { CheckFailed, run, WrongUse } from './lib/run.ts';
@@ -8,7 +9,6 @@ import {
   findOtherDrizzle,
   hasPipeline,
   MANIFEST,
-  type Misfit,
   needSameVersion,
   PIPELINE,
   readPipeline,

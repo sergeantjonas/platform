@@ -23,9 +23,10 @@ How a project is made, checked and deployed is in [`starter.md`](starter.md), an
 | Docker's command in the deployer's image, and Renovate itself | a pull request | nothing |
 | The deployer's image | uploaded after every merge | by hand in `infra`, as now |
 
-- **Three days.** Renovate proposes a version three days after its release, because an author can withdraw it from npm in that time. Our own packages skip the wait: the owner has approved them. A pull request for a known security problem comes at once, from GitHub's alerts, but until the version is three days old it waits for us.
+- **Three days.** Renovate proposes a version three days after its release, because an author can withdraw it from npm in that time. The same goes for Docker images, and for Renovate itself. Our own packages skip the wait: the owner has approved them. A pull request for a known security problem comes at once, from GitHub's alerts, but until the version is three days old it waits for us.
 - **One day is the floor.** pnpm refuses a younger version in `verify`, whoever put it in the lockfile. With the limit set to 30 days, it refused 95 entries of `hello` in 0.9 seconds. So a security fix can wait up to a day too. Libraries that come with other libraries only have this one day. For a security problem in one of those, someone starts the monthly pull request early.
-- **Once a week, together.** All small library updates of a project are one pull request. When one of them breaks a check, the rest waits until someone leaves that one out in the settings. Each large version is a pull request of its own.
+- **Once a week, together.** All small library updates of a project are one pull request. When one of them breaks a check, the rest waits until someone leaves that one out in the settings. Each large version is a pull request of its own, and so is a new middle number below 1.0. Libraries that belong together, such as `react` and `react-dom`, share one.
+- **Ranges are raised in `package.json` too.** `@vyoh/server` and `@vyoh/platform` name their libraries as `^1.2.0`. Renovate would by default change only the lockfile there, and such a change cannot be made again from `package.json` (see "Who may do what").
 - **Drizzle follows its tag `rc`.** Without that, Renovate proposed `1.0.0-rc.5-ab785fc`, a test build, as an update of rc.6.
 - **Postgres stays within 18.** Another major version is a job of its own (see [`database.md`](database.md), "Later"). The pull request says that the deployer in `infra` has to be updated after the merge.
 
@@ -88,15 +89,19 @@ So before a merge, the lockfile of every pull request of the bot is made again, 
 
 Everything is in a folder `updates/` of `platform`, with the workflow `updates.yml`. A project has no file for it. Which projects take part follows from where the App is installed, which is one click per project on GitHub's website. `launch` prints the link.
 
-It runs from Monday to Thursday, early in the morning. Nothing goes live by itself just before or in a weekend. In the trial a first run with five pull requests took three minutes.
+It runs from Monday to Thursday, at 5:17 in the morning. Nothing goes live by itself just before or in a weekend. What comes once a week is opened on Monday, and what comes once a month on the first Monday. On the other days the bot brings its open pull requests up to date with `main`, and with versions that became old enough. In the trial a first run with five pull requests took three minutes.
+
+Someone can also start it by hand, and can then have what is weekly or monthly at once. How is in the [README of `updates/`](../updates/README.md).
+
+**Renovate runs in a container,** on GitHub's machine. The step before it makes the token from the App's private key, and only the token goes in. The token gets the four rights above by name, also when the App ever has more.
 
 **After a new version of our packages,** Renovate runs one small script of ours. It reads from npm which Drizzle the new `@vyoh/server` asks for, writes that in `package.json`, and updates the lockfile. In the trial, with a stand-in for that script, one pull request held the new versions of both packages, `drizzle-orm`, `drizzle-kit` and the lockfile. Renovate runs no other command of ours.
 
-**No library of a project runs beside the token.** Renovate only works out the lockfile, with the pnpm that the project names. That is why the bot does not write `contract.json`: that starts the project's app, with everything it loads.
+**No library of a project runs beside the token.** Renovate only works out the lockfile, with the pnpm that the project names. That pnpm and its Node could read the token, as Renovate itself can. That is why the bot does not write `contract.json`: that starts the project's app, with everything it loads.
 
-Renovate itself is about a thousand packages of others, so its version is pinned by digest, and a new one waits for us. That pin is in a file outside `.github/workflows`, or the bot could not propose it.
+Renovate itself is about a thousand packages of others, so its version is pinned by digest, and a new one waits for us. That pin is in `updates/Dockerfile`, because the bot could not propose it in a workflow. `verify` checks that the version in it accepts our settings.
 
-**The two GitHub Actions** come from Dependabot, in `platform` only, once a quarter. It is part of GitHub, so there is no key of ours to steal. For everything else it falls short: it does not raise the Node version of `devEngines`, pnpm or the Postgres image, and cannot run our script.
+**The GitHub Actions,** of `platform` and of the template, come from Dependabot, in `platform` only, once a quarter. It is part of GitHub, so there is no key of ours to steal. For everything else it falls short: it does not raise the Node version of `devEngines`, pnpm or the Postgres image, and cannot run our script.
 
 ## `pnpm platform update`
 
@@ -126,8 +131,8 @@ So a pull request is open for at least a night. It merges by itself when all of 
 
 1. `vyoh-updates` opened it, to `main`, and made every commit in it.
 2. `verify` is green for its newest commit, and the branch has the newest `main`.
-3. Only `package.json` and `pnpm-lock.yaml` changed.
-4. In `package.json` only these changed: versions of libraries that were there already, `packageManager`, and the version in `devEngines.runtime`. Each is one exact version.
+3. Only `package.json` and `pnpm-lock.yaml` changed. In a repo with several packages, that is the `package.json` of every package, and not only the one in the root.
+4. In each `package.json` only these changed: versions of libraries that were there already, `packageManager`, and the version in `devEngines.runtime`. Each is one exact version.
 5. Each new version is higher, within the same large version, and at least three days old. Below 1.0, a new middle number counts as large.
 6. The lockfile is the same when it is made again. Otherwise the pull request waits for us.
 7. The newest run on `main` is green, and `deploy.json` has no hold.

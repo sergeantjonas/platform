@@ -1,0 +1,5 @@
+# Nothing goes to Docker unless it is named here.
+*
+!updates/config.ts
+!updates/fit-drizzle.ts
+!packages/platform/src/lib/drizzle.ts

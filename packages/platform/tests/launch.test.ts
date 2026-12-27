@@ -420,6 +420,7 @@ test('a project that is live stays as it is', async () => {
   const words = said();
   expect(words).toContain('✓ https://notes.vyoh.gg is live, with deploy 3, commit ccccccc.');
   expect(words).toContain('host = "notes.vyoh.gg"');
+  expect(words).toContain('https://github.com/apps/vyoh-updates/installations/new');
   expect(words).not.toContain('DEPLOYS');
 
   state.variables = {};
