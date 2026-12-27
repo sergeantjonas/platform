@@ -138,6 +138,7 @@ test('the template has the same versions as this repo', () => {
 
   const PIPELINE = '.github/workflows/pipeline.yml';
   const actions = (text: string) => [...new Set(text.match(/uses: .+/g))];
+  expect(actions(read(PIPELINE))).not.toEqual([]);
   // This repo uses more of them, because its image goes from one job to another.
   expect(actions(readFileSync(join(REPO, PIPELINE), 'utf8'))).toEqual(
     expect.arrayContaining(actions(read(PIPELINE))),
