@@ -310,7 +310,7 @@ Each step fits one session and is merged on its own. The deploy comes first, bec
 | The devhub keeps the record of what should be live, and replaces the `deploy` branches | once the devhub has a database and sign-in |
 | Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |
 | Sign-in, secrets, a warning when something expected does not happen | with Keycloak and the hub |
-| Component skeleton and design brief | the first real screens |
+| Component skeleton and design brief (see [`design-system.md`](design-system.md)) | the first real screens |
 | Limit on page size | once a few projects show what is normal |
 | Private repos. The server then needs read access per project and a registry sign-in, and GitHub's free plan cannot block a merge on failed checks there | the first project that has to be private |
 | Old and new version side by side for zero downtime | a project that cannot miss a second |

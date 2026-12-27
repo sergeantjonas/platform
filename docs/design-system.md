@@ -1,0 +1,226 @@
+# Design system
+
+**Status:** Agreed on 2026-12-27. Nothing is built yet. Step 1 of the build steps at the end comes next.
+
+Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
+
+How a project is made is in [`starter.md`](starter.md), and how new versions reach it in [`updates.md`](updates.md). The plans for sign-in and the hub are not in this repo yet. All trials ran on 2026-12-27, in the engines of Chrome, Safari and Firefox, and are not in this repo either.
+
+## What is shared
+
+| Shared | A project's own |
+|---|---|
+| names of the tokens | their values: colours, fonts, corners, depth, density, labels, movement |
+| parts with behaviour: button, field, dialog, rows that open, and later menu, select, tooltip and messages | cards, headings, strips of figures, navigation, and the layout |
+| the rules that no look may break | everything above those rules |
+
+A part is shared when it has rules for the keyboard, the focus or a screen reader. In vyoh.gg and Engram those parts behave the same, while their cards and rows have only the idea in common.
+
+**When a look needs more than the tokens can say,** a project takes three steps, in this order:
+
+1. A token.
+2. A CSS rule on the class of the shared part, in the project's own styles and not in its look file.
+3. A part of its own, on the same base.
+
+A rule that a third project writes too becomes a token. Two looks that were made to break the parts, a newspaper and a loud one, each needed four CSS rules. A look that needs another structure, such as a dialog that slides up from the bottom, takes the third step.
+
+## The tokens
+
+A token is a CSS variable with a name for its job. There are two layers.
+
+**15 values that every look gives:** `background`, `card`, `popover`, `foreground`, `muted-foreground`, `border`, `input`, `primary`, `primary-foreground`, `ring`, `destructive`, `warning`, `success`, `font-sans` and `radius`. Colours have a value for light and one for dark, on one line:
+
+```css
+--card: light-dark(#eff1f5, #1e1e2e);
+```
+
+**About 25 that follow from those,** until a look replaces one. Examples are the colour of a button under the pointer, the font of figures, the style of a label, the height of a button, the ground behind the page, and how something appears. `brand` is the accent of a look when its buttons have another colour, as in vyoh.gg.
+
+**The names are those of shadcn,** with new ones only where it has none. A component copied from shadcn then takes on the look of a project. This was tried with its `badge`. Its names `secondary`, `muted` and `accent` follow from ours.
+
+**Tailwind** gets the names from one shared file, so `bg-card` works in every project, and `dark:` follows the system, a choice by hand, and a part of a page with its own mode.
+
+**Vite needs one setting.** Without it, Vite 8 rewrites `light-dark()` for old browsers, and a part of a page can no longer have its own mode. A small plugin in `@vyoh/ui` sets it.
+
+## A look
+
+A project has one look, in `src/web/look.css`. The file is the project's own. A visitor cannot choose another look.
+
+**The floor,** which no look goes below:
+
+- Text has a contrast of 4.5 to 1. The edge of a field and the focus ring have 3 to 1. This also holds under the pointer and while a button is pressed. A button that is busy may be paler.
+- Quiet text is a colour of its own, never made see-through. In vyoh.gg, text at 60% drops to 3.36 to 1.
+- On a phone, what can be touched is 44 px high.
+- A state is also a word or a shape.
+- Who asked for less movement gets none.
+
+**Which pairs are measured** is one list in `@vyoh/ui`. It has 21 pairs of a colour and its ground, such as `muted-foreground` on `popover`, `primary-foreground` on the button under the pointer, and `input` on `card`.
+
+**Every look has light and dark.** A look with only one says so in its file, with the reason:
+
+```css
+--only-mode: dark;
+--only-mode-because: "The posters are the only bright thing.";
+```
+
+The build of the project and the sign-in page both read it there. Engram will be such a look.
+
+**A new project starts neutral,** with the colours that the template has now, and with a brief in `docs/look.md` that is filled in before the first screen. It asks:
+
+1. For whom is it, and where do they use it?
+2. Which three words describe the feeling?
+3. What is the only thing that may stand out?
+4. Dense or airy?
+5. Which fonts, and for what?
+6. What should it not look like?
+
+## The look of the platform's own pages
+
+Sign-in, the gate and the devhub share one look. The gate is the program that lets only the owner through to private projects. Its form is that of the trial "Ink": the font Hanken Grotesk, figures in JetBrains Mono, small corners, and little movement. Its colours are those of Catppuccin, a theme for code editors: Latte for light and Mocha for dark.
+
+In light, 7 of its 12 colours missed the floor. They kept their hue and became darker. In dark none had to change. The colours of a button under the pointer and while pressed are our own. The lowest contrast of text is now 4.8 to 1 in light and 5.7 in dark. The colours are copied once and do not follow new versions of Catppuccin.
+
+Grafana and `status.vyoh.gg` keep their own look.
+
+Late and broken have to stand out on these pages. So the accent, mauve, stays away from their yellow and red and from the green of fine.
+
+## The package
+
+`@vyoh/ui` lives in `packages/ui` of `platform` and has the version number of the other packages.
+
+| Part | Holds |
+|---|---|
+| `tokens.css` | the values that follow from the 15 |
+| `ui.css` | the shared parts, as classes |
+| `tailwind.css` | the names for Tailwind |
+| `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licences |
+| the Vite plugin | the script for light and dark, and the setting for Vite |
+| `button`, `disclosure`, `mode-switch` | the first three parts in React. `disclosure` is for rows that open |
+| `test` | the check of a look, for the page tests of a project |
+
+**The parts are styled with plain CSS classes** that read only tokens. Keycloak can pass a class name to a page and nothing else, so a variant is a class too: `ui-button ui-button-primary`. A class of Tailwind in a project wins over them.
+
+**The browser's own elements come first.** Button, field, dialog and rows that open are built on those: together 0.6 kB in React, compressed. Base UI, a library for behaviour without a look, comes in with the first menu, select, tooltip or message. For a menu and a tooltip that is 48 kB, half of the script that `hello` loads. Placing them with CSS alone works in all browsers only since 2026-12-08, which is too new.
+
+**What is not shared** can be copied from shadcn into a project, and is the project's own from then on.
+
+**The oldest browsers** that show the colours are Safari 17.5, Chrome 123 and Firefox 128, all from 2024. An older one shows no colours: a field has no edge and a button no ground. The sign-in page therefore has the light values once more, for those browsers.
+
+## Light and dark
+
+A page follows the system until someone chooses. The switch has three choices: system, light and dark.
+
+**The choice counts for every site under `vyoh.gg`.** It is in one cookie, `vyoh-mode`, with only the word `light` or `dark`. A page accepts no other value. The cookie lasts a year, goes over https only, and has `SameSite=Lax`. On another domain or on the laptop, it belongs to that address only.
+
+**Nothing flashes.** A script of about 0.3 kB in the head reads the cookie before anything is drawn, and sets `data-mode` on the page. With a light system and dark chosen by hand, the first frame was dark. Without the script it was light. The Vite plugin adds the script at each build, so a repair reaches every project. There is one source for it, which the sign-in page uses too.
+
+**On a page rendered on the server** the same script works. `<html>` then needs `suppressHydrationWarning`, because React otherwise warns about the attribute.
+
+**Safari may delete the cookie** after seven days without a visit to any of the sites. The page then follows the system again. The script writes the cookie again on every visit, in case Safari also counts from the day it was written. That is not clear from its documentation.
+
+## Sign-in in the look of the project
+
+vyoh.gg shows only dark. Without this part, someone with a light system would go from its black page to a pale one with a purple button.
+
+Keycloak keeps the name of the project in the address while someone signs in. A script in the head looks it up in a list that is made with the image, and picks the look. The form and the address `id.vyoh.gg` stay the same for everyone, and the name of the project stands above the form. This was tried with a real Keycloak 26.8.4 and three looks. Each held on the first page, after a wrong password, on an expired page and on an error.
+
+Keycloak can also give each project a theme of its own. That was not chosen, because it needs a folder and a setting at Keycloak for every project.
+
+- **A project without a look file there** gets the look of the platform's own pages. So do all private projects behind a gate, because each gate is one client at Keycloak.
+- **A look with only one mode** wins over the visitor's choice, as it does in the project.
+
+**A command copies the look** from a project into `keycloak/looks/`, and binds it to the name that the project has at Keycloak, `project-<name>`. The look then travels with Keycloak's image. The sign-in page loads nothing from a project, so a project that is taken over cannot change the page where passwords are typed.
+
+**The copy takes over only what is on a list,** because CSS that can select a field could read the name that someone typed, hide an error, or add text:
+
+- **Names:** only our tokens, on `:root`. Those for movement stay out. `@import` and every other rule are refused.
+- **Values:** nothing that can load something, no `<`, and every bracket and quote closed. Sizes have a lowest and a highest value.
+- **Fonts:** only by name, from the packages of Fontsource that `platform` has pinned. A font file from a project is never copied, because nobody can read it in a review. Each font gets a name of its own per look, so one look cannot replace the font of another. A font token may name only those fonts and the general words, such as `sans-serif`. A font of symbols on someone's own computer would otherwise make the page unreadable. A look with more than 60 kB of fonts is refused.
+- **The name of the project** follows the rule of the project file.
+
+The command reads the look with a CSS parser and writes a new file from what it understood. A first version with search patterns refused 13 attempts, and then let others through in the review, such as a font address with a quote in it. Those attempts become tests in step 2 of sign-in, which builds the part that reads and writes a look.
+
+**The pipeline of `platform` checks each copied look again,** on the sign-in page itself: the contrast of each pair, and axe. A pull request there waits for us, and that is the real lock.
+
+vyoh.gg keeps its picture of colours and its glass, because the ground behind the page and the glass are tokens. A rule that a project wrote on a shared class does not come along. Its sign-in page then has the usual shape of a field, in the project's colours.
+
+**Keycloak also tells the browser** to load styles, fonts and pictures, and to make connections, only from `id.vyoh.gg`. This second lock is not tried yet.
+
+A changed look needs that command again, and then a new image and a restart of Keycloak. Until then the sign-in page shows the old look, and no check says so.
+
+The first version has only the look of the platform's own pages. A project adds its file when it starts to use the shared sign-in.
+
+## How it is guarded
+
+| Check | Where | What it stops |
+|---|---|---|
+| The look file | the page tests of each project, in `verify`, like axe. `verify` fails when a project has a look file and its tests do not call this check | a missing value, a pair of colours below the floor in light or dark, and one mode without a reason. It measures in the browser, because some values are mixed there |
+| axe on every page, in light and dark | the page tests of each project, as it is now | errors in accessibility that axe can find |
+| Height on a phone, the keyboard, and no movement for who asked for none | the tests of `@vyoh/ui` | a shared part that breaks one of those |
+| Pictures of every part, in each look, light and dark, in the engines of Chrome and Safari | the pipeline of `platform` | a part that looks different, until someone approves the new picture |
+| Size of each part | the pipeline of `platform` | a part that grows over its limit |
+
+**By hand** remains whether a state is also a word or a shape, and whether a project's own parts are large enough to touch.
+
+**The pictures are the last place where someone sees a change.** New versions of our own packages merge by themselves in every project, and nothing merges by itself in `platform`. The pipeline makes the pictures, so the laptop's way of drawing letters does not matter. It cannot write in the repo, so approving is a command on the laptop: it fetches the new pictures of that run and commits them.
+
+A limit on the size of a whole page waits until a few projects show what is normal, as [`starter.md`](starter.md) says.
+
+## vyoh.gg, Engram and Angular
+
+- **vyoh.gg** keeps its own components. It has more than the shared set, and they are tied to its glass and movement. It gives only its look file, when it starts to use the shared sign-in.
+- **Engram** takes over the tokens and the shared parts when it moves onto the platform. That is 353 class names in 36 files, 27 buttons and 10 fields.
+- **Angular** gets nothing of its own. The CSS never depends on React, so the first Angular project can use the classes, with Angular Aria for behaviour.
+
+## What can go wrong
+
+| What | What stops it |
+|---|---|
+| A new version breaks a CSS rule that a project wrote on a shared class | No check. The classes are part of what the package promises: one that is renamed or removed is named in the text of the release |
+| Text over a picture is hard to read | axe cannot measure it, and the look check does not see it. Whoever makes the screen has to look |
+| A project writes a colour of its own, outside the tokens | axe finds it when it is text on a plain ground. Nothing else does |
+| Another site under `vyoh.gg` writes nonsense in the cookie | The script accepts two words, and otherwise follows the system |
+| The address of the sign-in page names a project that does not exist | It gets the look of the platform's own pages. The script never uses the name from the address in a path or on the page |
+| Fonts make the sign-in page slow, or move the text when they arrive | The font of the platform's look is 34 kB. The step for the page has a limit, and asks for text that does not move. A font of the system, set to the same width until ours is there, should do that |
+| Every look is in one file, so everyone loads all of them | A look is about 0.7 kB compressed, and its fonts load only where they are used |
+| Keycloak is down, and nginx shows a page of its own | The page has the colours in itself and uses a font of the system |
+
+## Build steps
+
+Each step fits one session and is merged on its own. A release and every setting on npm wait for the owner.
+
+1. **The tokens and the first classes,** in `platform`. The folder `packages/ui`, with `private` in its `package.json` so that a release leaves it out. In it are `tokens.css`, the neutral look, the look of the platform's own pages with its brief, and the script for light and dark. The CSS covers the button, the field and the text of an error. A test page shows them in both looks. Done when that page has no errors that axe can find, in light and dark, at phone and desktop size. The tests cover the height of both parts on a phone, and less movement.
+2. **The check of a look,** in the same folder. Done when a missing value, a pair below the floor in one mode, a pair that fails only under the pointer, and one mode without a reason each make it fail, and both looks pass.
+
+   **Then step 2 of sign-in, the sign-in page,** which uses these files.
+
+3. **The package.** The button, the rows that open and the switch in React, `tailwind.css` and the Vite plugin. Done when the tests cover the keyboard for each part, the height on a phone and less movement for the new ones, and the six combinations of system and choice, also for a look with one mode. A build without the plugin has to fail the test on `light-dark()`. A small project that installs the packed file shows a component copied from shadcn in the right look.
+4. **Pictures and sizes.** Done when one changed corner makes the pipeline red with a picture of the difference, and the command that approves it makes it green. A part above its limit makes it red too.
+5. **The release.** `private` goes, and the tests and scripts that name our three packages get the fourth. The first version goes to npm by hand, as with the other packages. Done when that version is on npm, the pipeline may offer the next one, and `private` is nowhere left.
+6. **The template and `create`.** The look file, the brief, the plugin and the look check. The template's button comes from the package. The release goes through the pipeline. `verify` gets the rule about a look file without its check. Done when a new project passes, and fails with a colour below the floor and without the call of the check. After the release, `hello` has taken it over and looks as it did. Its first visit, 98.7 kB in `starter.md`, grew by 3 kB at most.
+
+   **Then step 13 of the hub, the devhub,** the first screen with all of it.
+
+7. **The public page,** as a project of its own, for example at `ui.vyoh.gg`. It shows each part in each look with a switch, its contrast and its size. It starts from the test page of step 1. Done when it is live, and has no errors that axe can find in any look.
+
+**When.** Steps 1 and 2 can start now, beside the updates. They touch a new folder, the lockfile, and perhaps the part of the pipeline that runs their tests. Steps 1 and 2 of sign-in can follow right after them, because they only touch `keycloak/` and its job in the pipeline. Steps 3 to 6 come after step 12 of the hub and right before step 13, because both plans change the template, `create` and `verify`. Step 7 comes after the last step of the hub, and may run beside the rest of sign-in.
+
+**What changes in other documents,** once it is true:
+
+| Document | Change |
+|---|---|
+| `starter.md` | "What a project contains" gets the look file and the brief, "The packages" gets `@vyoh/ui`, and the row "Component skeleton and design brief" leaves "Later" |
+| `updates.md` | `@vyoh/ui` joins our own packages in "What is updated, and how" |
+| `platform.md` in the private repo `commonplace` | "One skeleton, many looks" links to this plan |
+
+## Later
+
+| What | When |
+|---|---|
+| Field and dialog in React | the first screen that asks something |
+| Menu, select, tooltip and messages, on Base UI | the first screen that needs one |
+| Pictures in a project | when an update breaks a project's own CSS rule |
+| The switch in the template | when a second project wants it |
+| Parts in Angular, or an Angular example on the public page | the first Angular project |
+| Tokens in the standard JSON format | when Figma or a phone app has to read them |
+| Colours for charts | the first chart on the platform |
