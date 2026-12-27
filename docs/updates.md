@@ -6,7 +6,7 @@ New versions of our own packages, of libraries, of Node and of pnpm reach every 
 
 Renovate opens the pull requests. It runs in GitHub Actions in the `platform` repo, as a GitHub App of our own. GitHub does not let it merge, write to `deploy` or write a new workflow. A small program of our own, with a second App, does the merging.
 
-How a project is made, checked and deployed is in [`starter.md`](starter.md), and what a database adds in [`database.md`](database.md). The trials below ran on 2026-12-26 and 27, in the throwaway repo `rules-trial` and in copies on the laptop, with Renovate 45.55.0.
+How a project is made, checked and deployed is in [`starter.md`](starter.md), and what a database adds in [`database.md`](database.md). The trials below ran on 2026-12-26 and 27, in the throwaway repos `rules-trial` and `guards-trial`, and in copies on the laptop, with Renovate 45.55.0.
 
 ## What is updated, and how
 
@@ -35,7 +35,7 @@ How a project is made, checked and deployed is in [`starter.md`](starter.md), an
 
 Without new rules, every sign-in that can write to a project can also write to its `deploy` branch, and can merge anything green. `verify` is no protection against such a sign-in: it runs the script that `package.json` in the pull request names.
 
-Two new rulesets change that. They stand beside `main` and `deploy`, which have no exceptions. So a red pull request stays blocked for everyone, the owner included.
+Two new rulesets change that. They stand beside the rulesets `main` and `deploy`, which have no exceptions. So a red pull request stays blocked for everyone, the owner included.
 
 | Ruleset | Forbids | Except for |
 |---|---|---|
@@ -55,7 +55,7 @@ In the trial GitHub's own token stood in for the bot first, and on 2026-12-27 th
 | Merge a red pull request, as the App or as the owner, also with a green `verify` that was made by hand | refused |
 | Merge a green pull request as the owner | allowed |
 
-**A workflow is only refused when it is new.** GitHub's documentation says so too: the same file, with the same content, may be pushed again when another branch of the repo has it. So the bot can only bring back a version that some branch still has, and a branch has to go after its merge. GitHub does that by itself in `platform` and `hello`, with the setting "Automatically delete head branches". `launch` does not switch that on, so a new project needs it by hand. A branch that is closed without a merge always goes by hand. Whether GitHub also counts a file from a fork's pull request is not tested. If it does, a stolen token could push a workflow that overwrites the tag of an image. It still could not write `main` or `deploy`, or read a key.
+**A workflow is only refused when it is new.** GitHub's documentation says so too: the same file, with the same content, may be pushed again when another branch of the repo has it. So the bot can only bring back a version that some branch still has, and a branch has to go after its merge. GitHub does that by itself in `platform` and `hello`, with the setting "Automatically delete head branches". `launch` does not switch that on, so a new project needs it by hand. The branch of a pull request that is closed without a merge always goes by hand. Whether GitHub also counts a file from a fork's pull request is not tested. If it does, a stolen token could push a workflow that overwrites the tag of an image. It still could not write `main` or `deploy`, or read a key.
 
 The exception has to be of the kind `exempt`. With `always`, GitHub shows every pull request of the owner as blocked, and `gh pr merge` refuses it.
 
