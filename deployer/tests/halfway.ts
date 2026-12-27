@@ -119,8 +119,9 @@ export async function killAt(
     try {
       process.kill(-(child.pid as number), name);
     } catch (error) {
-      // It has ended by itself.
-      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+      // It has ended by itself. macOS says EPERM until Node has noticed that.
+      const { code = '' } = error as NodeJS.ErrnoException;
+      if (!['ESRCH', 'EPERM'].includes(code)) throw error;
     }
   };
   // A container is `created` only until the deployer has it started, which can be sooner
