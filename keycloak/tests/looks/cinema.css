@@ -1,0 +1,31 @@
+/* Only dark, as Engram will be, with the font named as Fontsource names it. */
+:root {
+  --background: light-dark(#f3eee6, #100e0c);
+  --card: light-dark(#faf7f1, #1a1714);
+  --popover: light-dark(#fffdf9, #221e1a);
+  --foreground: light-dark(#211c17, #f2ede4);
+  --muted-foreground: light-dark(#665b4f, #9c9288);
+  --border: light-dark(#cfc5b7, #3d3530);
+  --input: light-dark(#8b7f71, #786d62);
+  --primary: light-dark(#2b7763, #4e9c86);
+  --primary-foreground: light-dark(#ffffff, #0b1713);
+  --ring: var(--foreground);
+  --destructive: light-dark(#a5304a, #e8798c);
+  --warning: light-dark(#83590c, #d9a441);
+  --success: light-dark(#2b7763, #4e9c86);
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+  --radius: 0.25rem;
+
+  --primary-hover: light-dark(#236552, #61af98);
+  --primary-press: light-dark(#1c5444, #41907a);
+  --weight-heading: 700;
+  --weight-control: 600;
+  --radius-control: 0;
+  --control: 2rem;
+  --text-control: 0.78125rem;
+  --label-case: uppercase;
+  --duration: 0ms;
+
+  --only-mode: dark;
+  --only-mode-because: "The posters are the only bright thing.";
+}
