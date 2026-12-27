@@ -54,7 +54,7 @@ Keycloak, its Postgres and the gate of `vyoh` run from a Compose file in `infra`
 
 **Only what sign-in needs is public.** Nginx lets through `/resources/` and, under `/realms/vyoh/`, the sign-in, the address where programs read Keycloak's details, its public keys, and the address for tokens and the hourly check. Everything else is a 404: `/admin`, the realm `master`, the pages where people manage their account, and the one where programs can register themselves. `/health` and `/metrics` are on a port that is not published. In the trial everything under `/realms/vyoh/` was open and the rest was closed, so the narrower list still has to be tried.
 
-The last three are for the gate on argus, which asks Keycloak over the internet. So the list is tried from argus too.
+The gate on argus uses the last ones too, and asks over the internet. So the list is tried from argus as well.
 
 **The admin page** goes over ssh:
 
