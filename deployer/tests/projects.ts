@@ -1,6 +1,7 @@
 import { inject, type TestContext } from 'vitest';
 import type { Project, Version } from '../src/deploy.ts';
 import { docker } from '../src/docker.ts';
+import { opener } from '../src/secrets.ts';
 import { type Fault, OWNER, PREFIX } from './versions.ts';
 
 const versions = inject('versions');
@@ -8,6 +9,8 @@ const versions = inject('versions');
 export const folders = {
   stateDirectory: inject('stateDirectory'),
   backupsDirectory: inject('backupsDirectory'),
+  /** Without a key it opens nothing, and only a version that names a secret asks. */
+  openSecrets: opener(async () => undefined, '/no-key'),
 };
 
 type Named = Pick<Project, 'name'>;

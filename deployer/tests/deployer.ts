@@ -13,11 +13,15 @@ export function entryOf(name: string, port: number): Entry {
   return { ...project, address: `${project.name}.example.com`, audience: 'users' };
 }
 
-/** The deployer's own image as it runs on the server, but looking every second. */
+/**
+ * The deployer's own image as it runs on the server, but looking every second.
+ * `more` is for `docker create`.
+ */
 export async function deployerContainer(
   name: string,
   registry: string,
   onTestFinished: TestContext['onTestFinished'],
+  more: string[] = [],
 ) {
   const repos = await mkdtemp(join(inject('stateDirectory'), 'repos-'));
   await mkdir(join(repos, OWNER));
@@ -35,6 +39,7 @@ export async function deployerContainer(
     ...['--env', 'GIT_CONFIG_GLOBAL=/repos/gitconfig'],
     ...['--env', 'LIST_REPO=file:///repos/list.git', '--env', 'REPOS=file:///repos'],
     ...['--env', `REGISTRY=${registry}`, '--env', 'INTERVAL_SECONDS=1'],
+    ...more,
     readImage().tag,
   ]);
   onTestFinished(async () => {

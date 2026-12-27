@@ -5,6 +5,7 @@ import { PORT, service } from '../../packages/platform/src/lib/service.ts';
 import type { Project, Version } from './deploy.ts';
 import { containersOf, DEPLOY_NUMBER_LABEL, DockerRefused, docker } from './docker.ts';
 import { PRIVATE, replaceFile } from './files.ts';
+import type { Secrets } from './secrets.ts';
 
 type Service = { environment: Record<string, string>; [part: string]: unknown };
 type ComposeFile = { name: string; services: Record<string, object>; [part: string]: unknown };
@@ -20,7 +21,18 @@ export type Given = {
   limits: Limits;
   /** The address of its database, with the password. */
   databaseUrl?: string | undefined;
+  secrets: Secrets;
 };
+
+// The values are in no Compose file. Compose fills them in from its environment, as
+// they are, so a dollar or a line in one means nothing to it. Not under their own
+// names, because `DOCKER_HOST` would mean something. By hand, such a file does not
+// start: the mark at the end makes a value that is not there an error.
+const variableOf = (name: string) => `SECRET_${name}`;
+const namesFor = (secrets: Secrets) =>
+  Object.fromEntries(Object.keys(secrets).map((name) => [name, `\${${variableOf(name)}:?}`]));
+const valuesFor = (secrets: Secrets) =>
+  Object.fromEntries(Object.entries(secrets).map(([name, value]) => [variableOf(name), value]));
 
 /** Set in a check container only, for work that must not run beside the version that is live. */
 const CHECK = 'DEPLOY_CHECK';
@@ -53,20 +65,23 @@ export function startCheck(
   project: Project,
   version: Version,
   directory: string,
-  { limits, databaseUrl }: Given,
+  { limits, databaseUrl, secrets }: Given,
 ) {
   const app = serviceOf(version, limits);
-  const environment = { ...app.environment, [CHECK]: 'true' };
+  const environment = { ...namesFor(secrets), ...app.environment, [CHECK]: 'true' };
   const file = fileOf(checkNameOf(project), { ...app, environment }, project, databaseUrl);
-  return up(join(directory, 'check.yaml'), file, version);
+  return up(join(directory, 'check.yaml'), file, version, secrets);
 }
 
-/** Starts the migration of a version, with the same limits as the version itself. */
+/**
+ * Starts the migration of a version, with the same limits as the version itself.
+ * It gets no secrets: it only has to change the database.
+ */
 export function startMigration(
   project: Project,
   version: Version,
   directory: string,
-  { limits, databaseUrl }: Given,
+  { limits, databaseUrl }: Omit<Given, 'secrets'>,
 ) {
   const app = {
     ...serviceOf(version, limits),
@@ -88,32 +103,40 @@ export async function start(
   project: Project,
   version: Version,
   directory: string,
-  { limits, databaseUrl }: Given,
+  { limits, databaseUrl, secrets }: Given,
 ): Promise<string | undefined> {
+  const base = serviceOf(version, limits);
   const app = {
-    ...serviceOf(version, limits),
+    ...base,
+    environment: { ...namesFor(secrets), ...base.environment },
     ports: [`127.0.0.1:${project.port}:${PORT}`],
     // Back after a crash or a reboot, unless the deployer stopped it.
     restart: 'unless-stopped',
   };
   const file = fileOf(project.name, app, project, databaseUrl);
   const path = join(directory, 'compose.yaml');
-  const fault = await up(path, file, version);
+  const fault = await up(path, file, version, secrets);
   if (fault !== undefined) return fault;
   // When an earlier call was cut off while it replaced the container, there are
   // two. Compose from 5.7.0 to at least 5.8.1 then removes the old one, does not
   // start the new one, and says that all went well. The next time it starts it.
   const containers = await containersOf(project.name);
   if (!containers.some((one) => one.status === 'created')) return undefined;
-  return up(path, file, version);
+  return up(path, file, version, secrets);
 }
 
-export async function composeUp(path: string, file: ComposeFile, timeout?: number): Promise<void> {
+export async function composeUp(
+  path: string,
+  file: ComposeFile,
+  timeout?: number,
+  secrets: Secrets = {},
+): Promise<void> {
   // JSON is valid YAML, and needs no library to write.
   await replaceFile(path, `${JSON.stringify(file, null, 2)}\n`, PRIVATE);
   // The name is in the file too, but a COMPOSE_PROJECT_NAME would go before that.
   const project = ['--project-name', file.name, '--file', path];
-  await docker(['compose', '--progress', 'quiet', ...project, 'up', '--detach'], timeout);
+  const command = ['compose', '--progress', 'quiet', ...project, 'up', '--detach'];
+  await docker(command, timeout, '', valuesFor(secrets));
 }
 
 /** Returns why it could not start, or `undefined` when it did. */
@@ -121,9 +144,10 @@ async function up(
   path: string,
   file: ComposeFile,
   { deployNumber }: Version,
+  secrets: Secrets = {},
 ): Promise<string | undefined> {
   try {
-    await composeUp(path, file);
+    await composeUp(path, file, undefined, secrets);
     return undefined;
   } catch (error) {
     if (!(error instanceof DockerRefused)) throw error;

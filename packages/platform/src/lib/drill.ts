@@ -11,9 +11,10 @@ import {
 import { constants, homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import * as z from 'zod';
+import { needAge } from './age.ts';
 import { openBucket } from './backblaze.ts';
 import { ask, startThrowaway } from './postgres.ts';
-import { CheckFailed, kB, MB, needDocker, read } from './run.ts';
+import { CheckFailed, kB, MB, needDocker } from './run.ts';
 
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 
@@ -123,12 +124,6 @@ function readSettings(): z.infer<typeof settingsSchema> {
   }
   const { identity } = result.data;
   return { ...result.data, identity: identity.replace(/^~(?=\/)/, homedir()) };
-}
-
-function needAge(): void {
-  if (read('age', ['--version']) === undefined) {
-    throw new CheckFailed('age does not answer. Install it with `brew install age`.');
-  }
 }
 
 /** With the terminal, because the private key can have a password. */

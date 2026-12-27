@@ -3,16 +3,22 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { deploy, resume, type Version } from './deploy.ts';
 import { replaceFile } from './files.ts';
-import { fileIn } from './git.ts';
+import { fileIn, findIn } from './git.ts';
 import { type Entry, parseDeploy, parseList } from './list.ts';
 import { restoreIfAsked } from './restore.ts';
+import { opener } from './secrets.ts';
 
 export type Settings = {
   stateDirectory: string;
   /** The folder on the server with the dumps, which outlives the deployer's container. */
   backupsDirectory: string;
-  /** The repo with the server's list, as `projects.json` on `main`. */
+  /**
+   * The repo with the server's list, as `projects.json` on `main`. The sealed
+   * secrets of the projects are in it too.
+   */
   listRepo: string;
+  /** The file with the private key that opens the secrets. */
+  secretsKey: string;
   /** Where the projects' own repos are, such as `https://github.com`. */
   repos: string;
   registry: string;
@@ -25,7 +31,9 @@ export type Settings = {
 export async function run(settings: Settings): Promise<void> {
   const { stateDirectory, backupsDirectory, registry, intervalMs, log } = settings;
   await mkdir(stateDirectory, { recursive: true });
-  const readList = fileIn(join(stateDirectory, 'list.git'), 'main', 'projects.json');
+  const listCopy = join(stateDirectory, 'list.git');
+  const readList = fileIn(listCopy, 'main', 'projects.json');
+  const openSecrets = opener((path) => findIn(listCopy, 'main', path), settings.secretsKey);
   const copy = join(stateDirectory, 'projects.json');
   const firstLook = Promise.withResolvers<void>();
   let entries = new Map<string, Entry>();
@@ -47,7 +55,7 @@ export async function run(settings: Settings): Promise<void> {
       intervalMs,
       (message) => log(`${name}: ${message}`),
       async (say) => {
-        const options = { stateDirectory, backupsDirectory, log: say };
+        const options = { stateDirectory, backupsDirectory, openSecrets, log: say };
         const known = entries.get(name);
         // Before anything from outside is asked, which a restore does not need.
         const resumed =

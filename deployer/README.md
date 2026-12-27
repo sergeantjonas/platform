@@ -70,20 +70,31 @@ A version with another value in the second one is refused. The third one looks l
 ```
 
 - **Memory** is in MB. A container gets at most 2048 MB and 4 cores. The migration has the limits of the container with the database.
-- **`secrets`** are only names. **`databaseMemory`** is only there with a database.
-- **Several containers** each have a name of their own, and in `start` the command that they run. This deployer cannot start them yet, nor open secrets.
-- **What this deployer cannot do yet** waits for a newer one: several containers, a `start`, secrets, and another `databaseMemory` than 256. The log says so, and the version that runs goes on.
+- **`secrets`** are only names (see [Secrets](#secrets)). **`databaseMemory`** is only there with a database.
+- **Several containers** each have a name of their own, and in `start` the command that they run. This deployer cannot start them yet.
+- **What this deployer cannot do yet** waits for a newer one: several containers, a `start`, and another `databaseMemory` than 256. The log says so, and the version that runs goes on.
 - **Without this label** an image runs as `app`, with 256 MB, one core and no secrets, as before there was one.
 - **Another format,** a larger limit, a field that it does not know and anything that cannot be read are refused.
 - **A deployer from before 2026-12-27** does not look at this label. It runs every image with 256 MB and one core, and gives no secrets.
 
 ## What it tells a project
 
-| Variable        | Holds                                             | In                               |
-| --------------- | ------------------------------------------------- | -------------------------------- |
-| `DEPLOY_NUMBER` | the number of the deploy, which `/health` reports | every container                  |
-| `DATABASE_URL`  | the address of its database, with the password    | every container, with a database |
-| `DEPLOY_CHECK`  | `true`: another version is live beside this one   | the check container only         |
+| Variable        | Holds                                             | In                                |
+| --------------- | ------------------------------------------------- | --------------------------------- |
+| `DEPLOY_NUMBER` | the number of the deploy, which `/health` reports | every container                   |
+| `DATABASE_URL`  | the address of its database, with the password    | every container, with a database  |
+| `DEPLOY_CHECK`  | `true`: another version is live beside this one   | the check container only          |
+| each secret     | its value, under the name that the image gives    | every container but the migration |
+
+## Secrets
+
+The secrets of a project are files in the repo with the list, `secrets/<project>/<NAME>.age`. [`age`](https://age-encryption.org) sealed them for this server and for the owner. `pnpm platform secret` makes one (see the README of [`@vyoh/platform`](../packages/platform/README.md), under "Secrets"), and the deployer opens it with a key that was made on this server.
+
+- **When one is missing,** or this server cannot open it, the version waits. The log says which one and why: `cannot give 12 its secrets yet: API_KEY was sealed for another server`. The version that runs goes on, and the database is not touched.
+- **A file belongs to one project.** What is sealed names the project, its repo and the secret. A file that is copied to another project gives that one nothing, and neither does an entry in the list that got another repo. After a repo is renamed, every secret has to be sealed again.
+- **A new value** counts from the next deploy. A version that comes back gets the values that it was started with, so a wrong value cannot take the way back away. When the old value does not work any more, make a new deploy with `pnpm platform deploy`.
+- **Where the values are:** in `secrets.json` in the project's folder, for the version that runs and the one that is being deployed, and in what Docker keeps about a container. `docker inspect` shows them there. Both are for root on the server only, and whoever may use Docker is root. The Compose files, the log of the deployer and the image have no value.
+- **What a project writes in its own log** is not hidden, and `failed-<number>.txt` has the end of that log.
 
 ## Running it
 
@@ -93,14 +104,17 @@ It needs more memory with every project, because at its start it asks Docker abo
 
 The Compose file it runs from on the server is in the private repo `infra`. That file runs the [nightly backups](#nightly-backups) too. The list is in `infra` as well, so git reads it over ssh with a key. The Compose file sets `GIT_SSH_COMMAND` for it.
 
-| Variable            | Holds                                          | Without it           |
-| ------------------- | ---------------------------------------------- | -------------------- |
-| `LIST_REPO`         | the address of the repo with the list, for git | it does not start    |
-| `REPOS`             | where the projects' repos are                  | `https://github.com` |
-| `REGISTRY`          | where their images are                         | `ghcr.io`            |
-| `INTERVAL_SECONDS`  | the time between two looks at a repo           | 60                   |
-| `STATE_DIRECTORY`   | where it keeps what is below                   | `/state`             |
-| `BACKUPS_DIRECTORY` | where the dumps of databases go                | `/backups`           |
+| Variable            | Holds                                          | Without it                 |
+| ------------------- | ---------------------------------------------- | -------------------------- |
+| `LIST_REPO`         | the address of the repo with the list, for git | it does not start          |
+| `REPOS`             | where the projects' repos are                  | `https://github.com`       |
+| `REGISTRY`          | where their images are                         | `ghcr.io`                  |
+| `INTERVAL_SECONDS`  | the time between two looks at a repo           | 60                         |
+| `STATE_DIRECTORY`   | where it keeps what is below                   | `/state`                   |
+| `BACKUPS_DIRECTORY` | where the dumps of databases go                | `/backups`                 |
+| `SECRETS_KEY`       | the file with the private key of `age`         | `/run/secrets/secrets-key` |
+
+Without that key it still runs, and only a version that names a secret waits.
 
 To remove a project, take it off the list first. The deployer then says in its log that it leaves the project as it is, and its containers and its folder can go. The folder holds the deploy numbers it has had, so a new project with the same name would have its first deploys refused:
 
@@ -110,7 +124,7 @@ docker exec platform_deployer-deployer-1 rm -r /state/<name>
 docker image ls --all --digests --format '{{.Repository}}@{{.Digest}}' ghcr.io/<owner>/<name> | xargs --no-run-if-empty docker image rm
 ```
 
-The last line is for its images, which only a later deploy of the same project would clean up. All of this leaves its database, when it has one.
+The last line is for its images, which only a later deploy of the same project would clean up. All of this leaves its database, when it has one, and its sealed secrets in the repo with the list.
 
 ## Databases
 
@@ -233,6 +247,7 @@ A deploy that was overtaken by a newer one before it had a result has no line in
 | `<name>/migrate.yaml`           | the same for its migration                                                                                 |
 | `<name>/database.yaml`          | the same for its database                                                                                  |
 | `<name>/database-password`      | the password of its database: a new one is made when it is lost                                            |
+| `<name>/secrets.json`           | the values that the version that runs was started with, and the one that is being deployed                 |
 | `<name>/failed-<number>.txt`    | why that deploy failed, with its log and exit codes                                                        |
 | `<name>/failed-restore.txt`     | the same for the last restore of which the migration failed                                                |
 | `<name>/restore.json`           | a dump that someone wants restored, until that has a result                                                |

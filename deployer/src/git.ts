@@ -26,6 +26,17 @@ export function fileIn(directory: string, branch: string, file: string) {
   };
 }
 
+/** A file as the last fetch left it there, or `undefined` when the branch does not have it. */
+export async function findIn(
+  directory: string,
+  branch: string,
+  file: string,
+): Promise<string | undefined> {
+  const list = ['ls-tree', '--format=%(objectname)', `refs/heads/${branch}`, '--', file];
+  const id = (await git(['-C', directory, ...list])).trim();
+  return id === '' ? undefined : git(['-C', directory, 'cat-file', 'blob', id]);
+}
+
 function git(args: string[]): Promise<string> {
   return new Promise((resolve, reject) => {
     const options = {
