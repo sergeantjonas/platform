@@ -57,10 +57,13 @@ test('a sealed secret reaches its own project only, and no log', async ({
   };
 
   put();
+  await writeFile(keyFile, 'no key at all');
   writeDeploy(deployer.repos, project, 1, 'none, with a secret');
   await deployer.start();
   await deployer.says(`cannot give 1 its secrets yet: ${NAME} is not there`);
   put(sealedFor(other.recipient));
+  await deployer.says('the key for secrets at /run/secrets/secrets-key cannot be used');
+  await writeFile(keyFile, server.text);
   await deployer.says(`${NAME} was sealed for another server`);
   // Someone copies the file of another project, or changes the repo of one.
   put(sealedFor(server.recipient, { ...own, project: 'other' }));
@@ -80,7 +83,8 @@ test('a sealed secret reaches its own project only, and no log', async ({
   expect(await docker(['exec', app?.id ?? '', 'printenv', NAME])).toBe('made-up-value');
 
   expect((await deployer.log()).join()).not.toContain('made-up-value');
-  // Everything that it keeps, git's own files too.
+  // Git packs what it keeps, so the plain text that was committed above does not show
+  // here. It is in the copy of the list's repo, as it is in that repo itself.
   const search = ['grep', '-rl', 'made-up-value', '/state'];
   expect(await docker(['exec', `${PREFIX}sealed-deployer`, ...search])).toBe(
     `/state/${project.name}/secrets.json`,

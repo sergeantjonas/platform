@@ -105,11 +105,14 @@ export async function resume(project: Project, options: Options): Promise<Resume
   // Without its database it would only be refused for that. It makes place for
   // the last good one, and `deploy` tries it again.
   if (unfinished && !job.trouble) {
-    // Without its secrets too: it makes place, and `deploy` opens them again.
-    const given = await givenAgain(job, unfinished, unfinished).catch((error) => {
-      job.log(error.message);
-    });
-    if (given) await swapAndWatch(job, unfinished, given);
+    const secrets = await keptSecrets(
+      directory,
+      unfinished.deployNumber,
+      appIn(unfinished).secrets,
+    );
+    // Without its secrets too: `deploy` opens them again.
+    if (!secrets) job.log(`the secrets of ${unfinished.deployNumber} are lost`);
+    else await swapAndWatch(job, unfinished, { ...(await runsWith(job, unfinished)), secrets });
   }
 
   // A restore that was cut off can still be swapping, and must not find the project there.
@@ -208,8 +211,12 @@ export async function deploy(
   // When the last good one is lost, a new version is the only way up.
   const wrong = lost ?? trouble;
   if (wrong && hasResult(wanted.deployNumber, facts)) throw wrong;
-  if (wanted.deployNumber === facts.lastGood?.deployNumber) return outcome(job, 'already live');
-  if (facts.failed.includes(wanted.deployNumber)) return outcome(job, 'failed before');
+  if (hasResult(wanted.deployNumber, facts)) {
+    // The call that gave it one can have been cut off before this.
+    await forgetOtherSecrets(job);
+    const isLive = wanted.deployNumber === facts.lastGood?.deployNumber;
+    return outcome(job, isLive ? 'already live' : 'failed before');
+  }
   const newest = Math.max(facts.lastGood?.deployNumber ?? 0, ...facts.failed);
   if (wanted.deployNumber < newest) {
     throw new Error(
@@ -232,6 +239,7 @@ export async function deploy(
   // Before its migration, so the data never waits for a value in its new form.
   const { secrets, missing: closed } = await job.openSecrets(project, appIn(labels).secrets);
   if (closed !== undefined) return notYet(`give ${wanted.deployNumber} its secrets`, closed);
+  await keepSecrets(directory, wanted.deployNumber, secrets);
   if (labels.database) {
     const { missing } = await pull(job, DATABASE_IMAGE);
     if (missing !== undefined) return notYet('pull its database', missing);
@@ -247,7 +255,6 @@ export async function deploy(
   fault = await check(job, wanted, given);
   if (fault) return fail(job, wanted, fault, checkNameOf(project));
   await takeDown(checkNameOf(project));
-  await keepSecrets(directory, wanted.deployNumber, secrets);
   return swapAndWatch(job, wanted, given);
 }
 
@@ -331,11 +338,20 @@ async function runsWith(job: Job, labels: Labels): Promise<Omit<Given, 'secrets'
 }
 
 /**
- * The same for a version that ran before, with the values that its secrets had
- * then: a new value that is wrong must not take the way back away.
+ * The same for the last good version when it comes back, with the values that its
+ * secrets had then: a new value that is wrong must not take the way back away.
+ * When those are lost, the newest ones are better than no site.
  */
 async function givenAgain(job: Job, { deployNumber }: Version, labels: Labels): Promise<Given> {
-  const secrets = await keptSecrets(job.directory, deployNumber, appIn(labels).secrets);
+  const { secrets: names } = appIn(labels);
+  let secrets = await keptSecrets(job.directory, deployNumber, names);
+  if (!secrets) {
+    job.log(`the secrets of ${deployNumber} are lost, so it gets the newest ones`);
+    const opened = await job.openSecrets(job.project, names);
+    if (opened.missing !== undefined) throw new Error(opened.missing);
+    secrets = opened.secrets;
+    await keepSecrets(job.directory, deployNumber, secrets);
+  }
   return { ...(await runsWith(job, labels)), secrets };
 }
 

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { access, readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readOpened, sealedFile } from '../../packages/platform/src/lib/secrets.ts';
 import type { Project } from './deploy.ts';
@@ -27,11 +27,11 @@ export function opener(
 ): OpenSecrets {
   return async (project, names) => {
     if (names.length === 0) return { secrets: {} };
-    try {
-      await access(key);
-    } catch {
-      return { missing: `this deployer has no key for secrets at ${key}` };
-    }
+    // Docker makes a folder of a file that is not there.
+    const isThere = await stat(key)
+      .then((file) => file.isFile())
+      .catch(() => false);
+    if (!isThere) return { missing: `this deployer has no key for secrets at ${key}` };
     const secrets: Secrets = {};
     const missing: string[] = [];
     for (const name of names) {
@@ -70,7 +70,11 @@ function open(
     const command = execFile('age', args, options, (error, stdout, stderr) => {
       if (!error) return resolve({ text: stdout });
       if (error.killed) return reject(new Error('age took too long'));
-      if (typeof error.code !== 'number') return reject(new Error('age could not be started'));
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+        return reject(new Error('age is not here'));
+      if (stderr.startsWith(`age: error: reading "${key}"`)) {
+        return reject(new Error(`the key for secrets at ${key} cannot be used`));
+      }
       const isForOther = stderr.includes('no identity matched any of the recipients');
       resolve({ fault: isForOther ? 'was sealed for another server' : 'cannot be opened' });
     });
@@ -90,45 +94,47 @@ type Kept = Record<string, Secrets>;
 async function readKept(directory: string): Promise<Kept> {
   try {
     return JSON.parse(await readFile(join(directory, FILE), 'utf8'));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
-    // The parser would quote a part of it.
-    throw new Error(`${FILE} cannot be read`);
+  } catch {
+    // Not there, or damaged. Then none of it is kept, and the newest values count.
+    return {};
   }
 }
 
-/** Remembers what a version gets, before it starts. */
+/** Remembers what a version gets, before anything of it starts. */
 export async function keepSecrets(
   directory: string,
   deployNumber: number,
   secrets: Secrets,
 ): Promise<void> {
-  if (Object.keys(secrets).length === 0) return;
-  await write(directory, { ...(await readKept(directory)), [deployNumber]: secrets });
+  const kept = await readKept(directory);
+  const before = JSON.stringify(kept);
+  delete kept[deployNumber];
+  if (Object.keys(secrets).length > 0) kept[deployNumber] = secrets;
+  if (JSON.stringify(kept) !== before) await write(directory, kept);
 }
 
-/** What a version was started with. Throws when one of these is not there any more. */
+/** What a version was started with, or `undefined` when one of these is not there any more. */
 export async function keptSecrets(
   directory: string,
   deployNumber: number,
   names: string[],
-): Promise<Secrets> {
-  if (names.length === 0) return {};
-  const kept = (await readKept(directory))[deployNumber] ?? {};
-  const gone = names.filter((name) => kept[name] === undefined);
-  if (gone.length === 0) return kept;
-  throw new Error(`${FILE} does not have ${gone.join(' and ')} of ${deployNumber} any more`);
+): Promise<Secrets | undefined> {
+  const kept = names.length > 0 ? ((await readKept(directory))[deployNumber] ?? {}) : {};
+  const secrets: Secrets = {};
+  for (const name of names) {
+    const value = kept[name];
+    if (value === undefined) return undefined;
+    secrets[name] = value;
+  }
+  return secrets;
 }
 
 /** Forgets the values of every version but this one. */
 export async function forgetSecrets(directory: string, except: number | undefined): Promise<void> {
   const kept = await readKept(directory);
   const others = Object.keys(kept).filter((number) => number !== String(except));
-  if (others.length === 0) return;
-  await write(
-    directory,
-    Object.fromEntries(Object.entries(kept).filter(([number]) => !others.includes(number))),
-  );
+  for (const number of others) delete kept[number];
+  if (others.length > 0) await write(directory, kept);
 }
 
 const write = (directory: string, kept: Kept) =>

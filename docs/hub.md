@@ -252,7 +252,7 @@ They run from a Compose file in `infra`, like Keycloak will. The images are name
 | A key of a sender leaks | It can only report as that sender, and cannot say what the owner should do. A new key is a pull request and a new setting |
 | A sender says that all is well while it is not | Nothing in the hub. So each reports what it checked last, such as the test restore, and not that it started |
 | A mistake in the list | It stops changes on both servers. What runs goes on |
-| Someone else can write in `infra` | They can read no secret. They can take a project off the list, or give one a value of their own. With another key in `secrets/keys.json` they would read the next value that someone seals, so `platform secret` shows the keys before it asks |
+| Someone else can write in `infra` | They can read no secret. They can take a project off the list, or give one a value of their own or an older one. With another key in `secrets/keys.json` they would read the next value that someone seals, so `platform secret` shows the keys before it asks |
 | A project is taken over | Whoever did it has the secrets of that project, and of no other |
 | Someone has root on a server, or may use Docker there | They can read the secrets of every project on that server |
 | argus is broken into | The copies of backups stay closed, and so do the secrets and the passwords of `vyoh`. Whoever did it can read the logs of both servers and the repo `infra`, and silence every warning |

@@ -1,10 +1,12 @@
 import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'vitest';
 import { deploy, resume } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
+import { opener } from '../src/secrets.ts';
 import { killAt, liveProject, query, stateOf } from './halfway.ts';
-import { folders } from './projects.ts';
+import { folders, projectOf, publish, versionOf } from './projects.ts';
 
 const [GOOD, BREAKS] = ['none, with a secret', 'turns unhealthy, with a secret'] as const;
 const NAME = 'API_KEY';
@@ -42,12 +44,13 @@ async function filesWith(text: string, directory: string): Promise<string[]> {
   const files = (await readdir(directory, { withFileTypes: true })).filter((one) => one.isFile());
   const inside = files.map(async ({ name }) => ({
     name,
-    // In JSON some characters are written in another way.
-    hasIt: (await readFile(join(directory, name), 'utf8')).includes(
-      JSON.stringify(text).slice(1, -1),
-    ),
+    content: await readFile(join(directory, name), 'utf8'),
   }));
-  return (await Promise.all(inside)).filter((one) => one.hasIt).map((one) => one.name);
+  // In JSON some characters are written in another way.
+  const forms = [text, JSON.stringify(text).slice(1, -1)];
+  return (await Promise.all(inside))
+    .filter(({ content }) => forms.some((form) => content.includes(form)))
+    .map(({ name }) => name);
 }
 
 describe.concurrent('a version that names a secret', () => {
@@ -75,6 +78,16 @@ describe.concurrent('a version that names a secret', () => {
       JSON.parse(await readFile(join(directory, file), 'utf8')).services.app.environment;
     expect(await environmentIn('check.yaml')).toHaveProperty(NAME);
     expect(await environmentIn('migrate.yaml')).not.toHaveProperty(NAME);
+
+    // What it went live with is there when it has to come back.
+    await publish(project, 'turns unhealthy, with a database');
+    const broken = versionOf(project, 3, 'turns unhealthy, with a database');
+    expect(await deploy(project, broken, optionsWith('another value'))).toMatchObject({
+      result: 'failed',
+      running: 2,
+    });
+    expect(await valueIn(project.name)).toBe('a value');
+    expect(await filesWith('a value', directory)).toEqual(['secrets.json']);
   });
 
   test('gets a changed value, and the one before comes back with its own', async (context) => {
@@ -110,7 +123,8 @@ describe.concurrent('a version that names a secret', () => {
     const options = optionsWith('the third value', (message) => {
       if (message === 'watching 2') during = valueIn(project.name);
     });
-    expect(await deploy(project, broken, options)).toMatchObject({ running: 1 });
+    // What is left of it is done before the deploy itself.
+    expect(await deploy(project, broken, options)).toEqual({ result: 'failed before', running: 1 });
     expect(await during).toBe('the second value');
     expect(await valueIn(project.name)).toBe('the first value');
   });
@@ -125,8 +139,25 @@ describe.concurrent('a version that names a secret', () => {
     await writeFile(join(directory, 'secrets.json'), JSON.stringify({ 1: first }));
     const options = optionsWith('the third value');
     expect((await resume(project, options)).lost).toBeUndefined();
-    expect(options.said).toContain(`secrets.json does not have ${NAME} of 2 any more`);
+    expect(options.said).toContain('the secrets of 2 are lost');
     expect(await stateOf(project.name)).toBe('1:running');
     expect(await valueIn(project.name)).toBe('the first value');
+
+    // Of the last good one too: then the newest value is better than no site.
+    await writeFile(join(directory, 'secrets.json'), '{ damaged');
+    await docker(['compose', '--project-name', project.name, 'down', '--timeout', '0']);
+    expect((await resume(project, options)).lost).toBeUndefined();
+    expect(options.said).toContain('the secrets of 1 are lost, so it gets the newest ones');
+    expect(await valueIn(project.name)).toBe('the third value');
+  });
+
+  test('waits when the deployer has no key', async ({ expect }) => {
+    const project = projectOf('no-key', 2147);
+    const open = (key: string) => opener(async () => 'sealed', key)(project, [NAME]);
+    for (const key of ['/no-key', tmpdir()]) {
+      expect(await open(key)).toEqual({
+        missing: `this deployer has no key for secrets at ${key}`,
+      });
+    }
   });
 });
