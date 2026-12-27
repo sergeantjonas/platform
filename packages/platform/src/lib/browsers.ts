@@ -1,10 +1,10 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CheckFailed, run } from './run.ts';
 
-/** In seconds, for the download only. On GitHub the first takes 5 to 40. */
+/** In seconds, until apt-get starts to install. On GitHub the first takes 5 to 50. */
 const LIMITS = { first: 60, second: 240 };
 const TOO_SLOW = 124;
 
@@ -25,6 +25,7 @@ export function installBrowsers(names: string[]): void {
  */
 export function installLibraries(names: string[], limits = LIMITS): void {
   const codename = codenameOfUbuntu();
+  // Another kind of machine has other mirrors.
   if (codename === undefined) {
     run('playwright', ['install-deps', ...names]);
     return;
@@ -51,19 +52,22 @@ export function installLibraries(names: string[], limits = LIMITS): void {
 }
 
 function codenameOfUbuntu(): string | undefined {
-  if (process.platform !== 'linux') return undefined;
-  const about = readFileSync('/etc/os-release', 'utf8');
+  const file = '/etc/os-release';
+  if (process.platform !== 'linux' || process.arch !== 'x64' || !existsSync(file)) return undefined;
+  const about = readFileSync(file, 'utf8');
   return /^ID=ubuntu$/m.test(about) ? /^VERSION_CODENAME=(\w+)$/m.exec(about)?.[1] : undefined;
 }
 
 // Stops a command and all that it started when the file is not there in time. The file
-// says that the download is done: what comes after it must not be cut off.
-const WITHIN = `downloaded=$1 left=$2; shift 2
+// says that the download is done: what comes after it must not be cut off. The command
+// has a group of its own for that, so a stop from outside has to be passed on.
+const WITHIN = `downloaded=$1 left=$(($2 * 5)); shift 2
 setsid "$@" &
 command=$!
+trap 'kill -- "-$command"' INT TERM HUP
 while kill -0 "$command" 2>/dev/null && [ ! -e "$downloaded" ]; do
   if [ "$left" -le 0 ]; then kill -- "-$command"; wait "$command"; exit ${TOO_SLOW}; fi
-  sleep 1; left=$((left - 1))
+  sleep 0.2; left=$((left - 1))
 done
 wait "$command"`;
 
@@ -75,7 +79,7 @@ function asRoot(
 ): number | null {
   const [file, downloaded] = [join(folder, 'apt.conf'), join(folder, 'downloaded')];
   // apt-get runs this right before it starts to install.
-  writeFileSync(file, `DPkg::Pre-Invoke { "touch ${downloaded}"; };\n${settings}`);
+  writeFileSync(file, `DPkg::Pre-Invoke { "touch '${downloaded}'"; };\n${settings}`);
   const environment = ['env', `PATH=${process.env.PATH}`, `APT_CONFIG=${file}`];
   const within = ['sh', '-c', WITHIN, 'sh', downloaded, String(seconds), ...command];
   const [program = '', ...args] = [
@@ -88,7 +92,7 @@ function asRoot(
   return status;
 }
 
-/** Leaves out every other source of packages of this machine. */
+/** Leaves out every other source of packages of this machine, and keeps what it knows of those. */
 function ownMirror(folder: string, codename: string): string {
   const list = join(folder, 'sources.list');
   const key = '[signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg]';
@@ -97,5 +101,6 @@ function ownMirror(folder: string, codename: string): string {
       `deb ${key} http://archive.ubuntu.com/ubuntu ${codename}${part} main restricted universe multiverse\n`,
   );
   writeFileSync(list, lines.join(''));
-  return `Dir::Etc::sourcelist "${list}";\nDir::Etc::sourceparts "-";\n`;
+  const only = [`Dir::Etc::sourcelist "${list}"`, 'Dir::Etc::sourceparts "-"'];
+  return [...only, 'APT::Get::List-Cleanup "false"'].map((setting) => `${setting};\n`).join('');
 }

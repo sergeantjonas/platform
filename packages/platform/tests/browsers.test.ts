@@ -7,6 +7,8 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 
 const PACKAGE = join(import.meta.dirname, '..');
 const IMAGE = `node:${process.versions.node}-trixie-slim`;
+// As GitHub's machines are. Ubuntu's own mirror has nothing for another.
+const PLATFORM = 'linux/amd64';
 
 // In the place of Playwright, which only passes on to apt-get. It says from where that
 // would get the libraries, and then does what the test is about.
@@ -28,11 +30,13 @@ echo installed
 `;
 
 let folder: string;
-beforeAll(() => {
+beforeAll(async () => {
+  // Not on the clock of a test.
+  await promisify(execFile)('docker', ['pull', '--quiet', '--platform', PLATFORM, IMAGE]);
   folder = mkdtempSync(join(tmpdir(), 'browsers-'));
   writeFileSync(join(folder, 'playwright'), PLAYWRIGHT, { mode: 0o755 });
   writeFileSync(join(folder, 'os-release'), 'ID=ubuntu\nVERSION_CODENAME=noble\n');
-});
+}, 120_000);
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
 /** Installs them on a machine with Ubuntu, where each mirror gets two seconds. */
@@ -43,7 +47,7 @@ try { installLibraries(['webkit'], { first: 2, second: 2 }); } catch (error) { c
   const { stdout, stderr } = await promisify(execFile)(
     'docker',
     [
-      ...['run', '--rm', '--env', `DOES=${does}`],
+      ...['run', '--rm', '--init', '--platform', PLATFORM, '--env', `DOES=${does}`],
       ...['--volume', `${PACKAGE}:/platform:ro`],
       ...['--volume', `${folder}/playwright:/usr/local/bin/playwright:ro`],
       ...['--volume', `${folder}/os-release:/etc/os-release:ro`],
