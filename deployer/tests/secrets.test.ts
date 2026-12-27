@@ -2,7 +2,7 @@ import { readdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, test } from 'vitest';
-import { deploy, resume } from '../src/deploy.ts';
+import { deploy, type Project, resume } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
 import { opener } from '../src/secrets.ts';
 import { killAt, liveProject, query, stateOf } from './halfway.ts';
@@ -20,8 +20,10 @@ function optionsWith(value: string | undefined, listen: (message: string) => voi
     said.push(message);
     listen(message);
   };
-  const openSecrets = async () =>
-    value === undefined ? { missing: `${NAME} is not there` } : { secrets: { [NAME]: value } };
+  const openSecrets = async (_project: Project, names: string[]) => {
+    if (value === undefined) return { missing: `${NAME} is not there` };
+    return { secrets: Object.fromEntries(names.map((name) => [name, value])) };
+  };
   return { ...folders, openSecrets, log, said };
 }
 
@@ -149,6 +151,16 @@ describe.concurrent('a version that names a secret', () => {
     expect((await resume(project, options)).lost).toBeUndefined();
     expect(options.said).toContain('the secrets of 1 are lost, so it gets the newest ones');
     expect(await valueIn(project.name)).toBe('the third value');
+    // Nobody knows whether that one is right, so it is not kept.
+    expect(await filesWith('the third value', directory)).toEqual([]);
+
+    // The next deploy makes the damaged file good again.
+    let during: Promise<string[]> | undefined;
+    const last = optionsWith('the last value', (message) => {
+      if (message === 'watching 2') during = filesWith('the last value', directory);
+    });
+    expect(await deploy(project, broken, last)).toMatchObject({ result: 'failed', running: 1 });
+    expect(await during).toEqual(['secrets.json']);
   });
 
   test('waits when the deployer has no key', async ({ expect }) => {

@@ -93,11 +93,16 @@ type Kept = Record<string, Secrets>;
 
 async function readKept(directory: string): Promise<Kept> {
   try {
-    return JSON.parse(await readFile(join(directory, FILE), 'utf8'));
-  } catch {
-    // Not there, or damaged. Then none of it is kept, and the newest values count.
-    return {};
+    const kept = JSON.parse(await readFile(join(directory, FILE), 'utf8'));
+    if (typeof kept === 'object' && kept !== null) return kept;
+  } catch (error) {
+    const isDamaged = error instanceof SyntaxError;
+    const isThere = (error as NodeJS.ErrnoException).code !== 'ENOENT';
+    // Another reason can be over the next time, and what is in there still counts.
+    if (!isDamaged && isThere) throw new Error(`cannot read ${FILE}`);
   }
+  // Then none of it is kept, and the newest values count.
+  return {};
 }
 
 /** Remembers what a version gets, before anything of it starts. */

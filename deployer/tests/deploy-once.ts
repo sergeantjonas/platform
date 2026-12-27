@@ -6,7 +6,7 @@
 import { deploy, resume } from '../src/deploy.ts';
 import { restoreIfAsked } from '../src/restore.ts';
 
-const { project, version, folders, secrets } = JSON.parse(process.argv[2] ?? '');
+const { project, version, folders, secrets = {} } = JSON.parse(process.argv[2] ?? '');
 const options = { ...folders, openSecrets: async () => ({ secrets }), log: console.log };
 const outcome = version
   ? await deploy(project, version, options)

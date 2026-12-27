@@ -349,8 +349,9 @@ async function givenAgain(job: Job, { deployNumber }: Version, labels: Labels): 
     job.log(`the secrets of ${deployNumber} are lost, so it gets the newest ones`);
     const opened = await job.openSecrets(job.project, names);
     if (opened.missing !== undefined) throw new Error(opened.missing);
+    // Not kept: nobody knows yet whether it works with these, and a value that is
+    // put right has to count the next time.
     secrets = opened.secrets;
-    await keepSecrets(job.directory, deployNumber, secrets);
   }
   return { ...(await runsWith(job, labels)), secrets };
 }
