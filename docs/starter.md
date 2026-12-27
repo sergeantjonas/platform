@@ -300,7 +300,7 @@ Each step fits one session and is merged on its own. The deploy comes first, bec
 | What | When |
 |---|---|
 | Claude plugin, and the check that asks a reason for a library outside the default stack | any time, now that the packages are out |
-| Updates that arrive as pull requests, and the command that rewrites managed files and `contract.json` | before the second project |
+| Updates that arrive as pull requests, and the command that rewrites managed files and `contract.json` (see [`updates.md`](updates.md)) | before the second project |
 | A caller's copy of a contract with generated types, compared with the owner's current file so that a field marked `deprecated` is noticed, and announced facts in the contract | the first project that uses another's data |
 | The devhub keeps the record of what should be live, and replaces the `deploy` branches | once the devhub has a database and sign-in |
 | Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |

@@ -1,0 +1,186 @@
+# Updates
+
+**Status:** Plan, agreed on 2026-12-27. Nothing of it is built yet. The build steps are at the end.
+
+New versions of our own packages, of libraries, of Node and of pnpm reach every project as pull requests. Small ones merge by themselves when all checks are green, and are live a few minutes later. Large ones wait for us, and so does everything in `platform`.
+
+Renovate opens the pull requests. It runs in GitHub Actions in the `platform` repo, as a GitHub App of our own. GitHub does not let it merge, write to `deploy` or write a new workflow. A small program of our own, with a second App, does the merging.
+
+How a project is made, checked and deployed is in [`starter.md`](starter.md), and what a database adds in [`database.md`](database.md). The trials below ran on 2026-12-26 and 27, in the throwaway repo `rules-trial` and in copies on the laptop, with Renovate 45.55.0.
+
+## What is updated, and how
+
+| What | In `platform` | In a project |
+|---|---|---|
+| `@vyoh/platform`, `@vyoh/server` | version raised by hand, approved on npm | one pull request: `hello` at once, the others a day later |
+| `@vyoh/create` | the same | nothing: it runs once |
+| Drizzle | a pull request of its own | in the pull request of our own packages |
+| Other libraries | a pull request a week | a pull request a week |
+| Libraries that come with other libraries | a pull request a month that makes the lockfile from nothing | the same, and it waits for us |
+| Node and pnpm | a pull request a week, for the repo and the template together | a pull request a week |
+| The pinned GitHub Actions | a pull request a quarter from Dependabot | by hand, with `pipeline.yml` |
+| The Postgres image, within 18 | a pull request | nothing: it comes with a new deployer and our packages |
+| Docker's command in the deployer's image, and Renovate itself | a pull request | nothing |
+| The deployer's image | uploaded after every merge | by hand in `infra`, as now |
+
+- **Three days.** Renovate proposes a version three days after its release, because an author can withdraw it from npm in that time. Our own packages skip the wait: the owner has approved them. A pull request for a known security problem comes at once, from GitHub's alerts, but until the version is three days old it waits for us.
+- **One day is the floor.** pnpm refuses a younger version in `verify`, whoever put it in the lockfile. With the limit set to 30 days, it refused 95 entries of `hello` in 0.9 seconds. So a security fix can wait up to a day too. Libraries that come with other libraries only have this one day. For a security problem in one of those, someone starts the monthly pull request early.
+- **Once a week, together.** All small library updates of a project are one pull request. When one of them breaks a check, the rest waits until someone leaves that one out in the settings. Each large version is a pull request of its own.
+- **Drizzle follows its tag `rc`.** Without that, Renovate proposed `1.0.0-rc.5-ab785fc`, a test build, as an update of rc.6.
+- **Postgres stays within 18.** Another major version is a job of its own (see [`database.md`](database.md), "Later"). The pull request says that the deployer in `infra` has to be updated after the merge.
+
+**`infra` gets no bot.** It is a private repo, and GitHub's free plan has no branch rules there. A bot that can write in it could change the server's list, which the server follows by itself.
+
+## Who may do what
+
+Without new rules, every sign-in that can write to a project can also write to its `deploy` branch, and can merge anything green. `verify` is no protection against such a sign-in: it runs the script that `package.json` in the pull request names.
+
+Two new rulesets change that. They stand beside the two that `launch` makes now, which keep having no exceptions. So a red pull request stays blocked for everyone, the owner included.
+
+| Ruleset | Forbids | Except for |
+|---|---|---|
+| `main-writers` | every change of `main`, also by merging | the owner, and later the App that merges |
+| `deploy-writers` | making or changing `deploy` | the owner, and the project's deploy key |
+
+In the trial GitHub's own token stood in for the bot first, and on 2026-12-27 the App `vyoh-updates` itself did the same, with the rights below. Both ended the same way:
+
+| Attempt | Result |
+|---|---|
+| Push to the protected branch, move it or write a file on it through the API | refused |
+| Push to `main`, or write a file on it through the API | refused |
+| Merge a green pull request, with `gh` and through the API | refused |
+| Push a branch with a workflow that the repo does not have yet, or that only the history has | refused |
+| Push a branch with a changed workflow that another branch has already | allowed |
+| Push any other branch and open a pull request | allowed |
+| Merge a red pull request, as the App or as the owner, also with a green `verify` that was made by hand | refused |
+| Merge a green pull request as the owner | allowed |
+
+**A workflow is only refused when it is new.** GitHub's documentation says so too: the same file, with the same content, may be pushed again when another branch of the repo has it. So the bot can only bring back a version that some branch still has, and we remove a branch after its merge. Whether GitHub also counts a file from a fork's pull request is not tested. If it does, a stolen token could push a workflow that overwrites the tag of an image. It still could not write `main` or `deploy`, or read a key.
+
+The exception has to be of the kind `exempt`. With `always`, GitHub shows every pull request of the owner as blocked, and `gh pr merge` refuses it.
+
+**The pipeline gets a key of its own for `deploy`.** GitHub's own token cannot be an exception in a personal account ("must be part of the ruleset source or owner organization"). So `launch` makes a deploy key for each project and puts it in an environment that GitHub opens to `main` only, like the one for npm. In the trial the key could write the branch, but could not force it back or write to `main`. A workflow on another branch did not get the key. After this, no job in a project needs GitHub's token with the right to write files.
+
+This key stays valid until someone removes it, where GitHub's own token ends with its job. So nothing that the bot updates runs beside it, in the whole job, because every step of a job can get at its secrets. The job uses Node and npm as they are on GitHub's machine. It fetches our own package from npm, in the version that `main` names, and loads nothing else. A test guards that. The code loads `zod` and `jsonc-parser` until then.
+
+**The image that goes live is the one that was tested.** Now the `deploy` job looks up the image by its tag, and a tag can be overwritten by anyone who may upload images. The job that uploads the image will hand its digest to the `deploy` job, as a variable and never as part of a command. That job refuses anything that is not a digest. Going back by hand takes the digest from the history of `deploy`. Three deploys by hand still go by the tag, because nothing else knows the image: the first one of `launch`, `--release`, and going back to a commit that was never deployed. As long as nobody can start another workflow, only the pipeline on `main` uploads images, so that is accepted.
+
+A key that `gh` added disappears when the sign-in of `gh` is withdrawn. Deploys then fail, and the sites keep running. `launch` puts a new key in place when it runs again.
+
+**The bot's App, `vyoh-updates`,** has these rights, and is installed only on `platform` and the projects:
+
+| Right | For |
+|---|---|
+| Contents, write | its branches |
+| Pull requests, write | opening and closing them |
+| Commit statuses, write | the mark that a version is old enough |
+| Dependabot alerts, read | security fixes |
+
+It has no right to workflows, settings, secrets, packages or GitHub Actions. Its private key is in an environment of `platform` that is open to `main` only. The workflow makes a token from it that is valid for an hour, and Renovate gets only that token.
+
+**What a stolen token of the bot can still do:** push branches, also to an open pull request of ours, and open or close pull requests. It can also hide another library in a lockfile. In a trial, a lockfile with `left-pad` in the place of `fastify-plugin` passed pnpm's own check, and in a real one nobody would see it.
+
+So before a merge, the lockfile of every pull request of the bot is made again, from the one on `main` and the `package.json` of the pull request. For the monthly pull request it is made from nothing. Both have to be the same to the last byte. In the trial they were for the four small updates of Renovate, and they were not for the lockfile with `left-pad`. It is made with the pnpm that `main` names, and not the one that the pull request brings. A version that came out later does not count: pnpm is told to look only at what was old enough when the first `verify` of that commit began. GitHub sets that time. The time of a commit is set by whoever pushes it, and an old one would bring back old libraries.
+
+## The bot
+
+Everything is in a folder `updates/` of `platform`, with the workflow `updates.yml`. A project has no file for it. Which projects take part follows from where the App is installed, which is one click per project on GitHub's website. `launch` prints the link.
+
+It runs from Monday to Thursday, early in the morning. Nothing goes live by itself just before or in a weekend. In the trial a first run with five pull requests took three minutes.
+
+**After a new version of our packages,** Renovate runs one small script of ours. It reads from npm which Drizzle the new `@vyoh/server` asks for, writes that in `package.json`, and updates the lockfile. In the trial, with a stand-in for that script, one pull request held the new versions of both packages, `drizzle-orm`, `drizzle-kit` and the lockfile. Renovate runs no other command of ours.
+
+**No library of a project runs beside the token.** Renovate only works out the lockfile, with the pnpm that the project names. That is why the bot does not write `contract.json`: that starts the project's app, with everything it loads.
+
+Renovate itself is about a thousand packages of others, so its version is pinned by digest, and a new one waits for us. That pin is in a file outside `.github/workflows`, or the bot could not propose it.
+
+**The two GitHub Actions** come from Dependabot, in `platform` only, once a quarter. It is part of GitHub, so there is no key of ours to steal. For everything else it falls short: it does not raise the Node version of `devEngines`, pnpm or the Postgres image, and cannot run our script.
+
+## `pnpm platform update`
+
+This command makes a project fit the version of `@vyoh/platform` that is installed. It is for the laptop, and writes:
+
+1. `.github/workflows/pipeline.yml`, from the installed package. The template stays the source, and the build of `@vyoh/platform` copies it.
+2. The versions of `drizzle-orm` and `drizzle-kit`, in a project with a database, and the lockfile.
+3. `contract.json`.
+
+It never touches a migration or `schema.ts`. A renamed field in `platform.jsonc` will be its work too, once there is one.
+
+`verify` checks the first two in every project, and already checks the third. When one does not fit, it says so and names the command. So nobody can edit the pipeline of one project without noticing.
+
+**By hand, in every project,** is therefore a release that changes `pipeline.yml` or what `/health` answers. The bot's pull request is then red. Someone runs the command on its branch and pushes. For the Actions that is about four times a year.
+
+## What merges by itself
+
+`updates.yml` has three jobs, one after the other:
+
+1. **Compare,** without any key. It makes the lockfile of each open pull request of the bot again, and says for each commit whether it is the same.
+2. **Merge,** with the key of `vyoh-merge`, in an environment of its own. That App may write files and pull requests, and read the results of checks. The job runs only Node and our own files. It checks all other rules itself, and takes nothing else from the first job. It merges exactly the commit that it looked at.
+3. **Renovate.** It also runs when a merge failed, so the other projects still get their updates.
+
+So a pull request is open for at least a night. It merges by itself when all of this is true:
+
+1. `vyoh-updates` opened it, to `main`, and made every commit in it.
+2. `verify` is green for its newest commit, and the branch has the newest `main`.
+3. Only `package.json` and `pnpm-lock.yaml` changed.
+4. In `package.json` only these changed: versions of libraries that were there already, `packageManager`, and the version in `devEngines.runtime`. Each is one exact version.
+5. Each new version is higher, within the same large version, and at least three days old. Below 1.0, a new middle number counts as large.
+6. The lockfile is the same when it is made again. Otherwise the pull request waits for us.
+7. The newest run on `main` is green, and `deploy.json` has no hold.
+
+Our own packages may go to any higher version, at once. Drizzle may only change together with them, to the version that they ask for. In every project except `hello`, the new version must also be live in `hello`.
+
+One pull request per project merges in a run, and the job then waits for the run on `main`. When that fails, `updates.yml` fails too, and GitHub mails the owner. Without this nobody would hear of it: GitHub mails whoever started a run, and here that is an App. Nothing else merges in that project until `main` is green again.
+
+**Nothing merges by itself in `platform`.** What is merged there builds the next release, and that reaches every project without a wait. The monthly pull request of a project waits too: it can change hundreds of libraries that are only a day old.
+
+Until this program exists, the owner or Claude merges. The rules and the comparison of the lockfile are a command from step 6 on, so a merge by hand has the same check. Before that, whoever merges makes the lockfile again by hand.
+
+## A project with a database
+
+**A new Drizzle never comes with a migration.** The check on migrations reads the previous version's `schema.ts` only when a pull request has a new migration. The pull request of our packages has none, so it passes even when the new Drizzle cannot read the old file.
+
+- When the project's own `schema.ts` has to change for the new Drizzle, `verify` is red. Someone changes it on the bot's branch, still without a migration.
+- A pull request with a migration waits until the version with the new Drizzle is live. Before that, the check may not be able to read the live version.
+- Going back by hand to a commit from before the new Drizzle can be refused for the same reason. `--anyway` then goes back without asking.
+- `verify` always starts with an empty database. So the first time that a new Drizzle finds migrations of an old one is on the server, in `hello`. The dump from before that deploy is the way back.
+
+**A new Postgres 18** reaches a project at its first deploy after the deployer on the server was updated.
+
+## What can go wrong
+
+| What | What stops it |
+|---|---|
+| The bot's token is stolen | It cannot merge, write to `deploy` or write a new workflow. A library that it hides in a lockfile shows when that is made again |
+| A bad version of a library | Three days of waiting, `verify`, the check of the new container on the server, and the previous version that comes back. A version that behaves well in all of these goes live |
+| A bad release of our own | `hello` gets it first, and the others only once it is live there |
+| Two updates that only fail together | A branch must have the newest `main` before it is merged, and one is merged at a time |
+| A merged update fails on the server | The previous version comes back, a mail goes out, and no other update follows. `main` still has the update, so someone reverts it before the next merge |
+| A project's deploy key is stolen | It can bring any image live, and start a workflow that uploads one. So no code of others runs beside it, and only `main` can read it. Removing the key on GitHub ends it |
+| The private key of `vyoh-merge` is stolen | Nothing in GitHub's rules: whoever has it can bring a version live. So no code of others runs beside it, and only `main` of `platform` can read it |
+| The bot stops running | Nobody is told. GitHub switches off a schedule after 60 days without activity in the repo. The hub will warn when an expected run stays away |
+
+## Build steps
+
+Each step fits one session. Changing settings on GitHub waits for a yes from the owner, who also makes the second App.
+
+1. **`platform deploy` with a key of its own.** It signs in with the key and loads nothing of others. The digest comes from the job that uploaded the image or from the history of `deploy`, and from the tag only in the three cases above. The template's pipeline uses the environment. Done when the tests cover a deploy with a key, a digest that is none, a tag that was overwritten, and a library that slips in beside the key.
+2. **`launch` makes the guards.** The key, the environment that is open to `main` only, also when GitHub made it already, and the two rulesets. It sets the rule on `deploy` only when the pipeline on GitHub uses the key, because every deploy would fail otherwise. Then the packages are released. Done when a second run changes nothing and puts back a key that was removed.
+3. **`hello` and `platform` get the guards.** `hello` takes the release and the new `pipeline.yml` by hand. There `launch` runs from the branch with the new release, so the key is there before the merge, and once more after it for the rule on `deploy`. `platform` gets the rule on `main` with `gh`, because `launch` does not run there. Before that, the merged branches that are still on GitHub have to go, about 35 in `platform` on 2026-12-27: the bot could bring back the workflow of each of them (see Who may do what). Done when a merge in `hello` goes live with the key, and `platform deploy <commit>` and `--release` still work from the laptop. A throwaway project goes through both runs of `launch`. There, GitHub's own token is refused on both branches, and a workflow on another branch does not get the key.
+4. **`pnpm platform update`** and its check in `verify`, with a release that `hello` takes over through the command. Done when a changed line in `pipeline.yml` and a Drizzle that does not fit each make `verify` red, and the command makes it green again. A test has a pull request with a Drizzle that cannot read the old `schema.ts`: it passes without a migration and is refused with one.
+5. **The bot.** The App, its environment, `updates.yml` with the settings and the script, and Dependabot for the Actions. The App exists since 2026-12-27, and its private key waits on the laptop. The owner installs it on `platform` and `hello`, and the key moves to the environment. Done when `hello` gets a pull request for a release of our packages, for libraries and for Node, each with only the changes above, and `verify` runs on them without a click. An older Postgres and Drizzle in a branch of `platform` are found, and a test build of Drizzle is not. The case of a fork needs a second account, so it is only tried if the owner has one.
+6. **The command that judges a pull request,** with all rules above. Done when the tests refuse one pull request for each rule, the lockfile with `left-pad` and one with an old date, and the command agrees with a pull request of the bot in `hello`.
+7. **Merging by itself,** after some weeks of merging by hand. The second App, the two other jobs, and `launch` that adds the App to rulesets that exist already. Done when a small update of `hello` goes live without anyone, and a branch that changes between the check and the merge is not merged. A deploy that is made to fail sends a mail and stops the next merge.
+
+**An App can be the exception that step 7 needs.** That was tried on 2026-12-27, with `vyoh-updates` as an exception in `main-writers` for a moment. It could merge a green pull request, and only with the commit that was its newest. A red one and a push to `main` were still refused. `verify` ran on its pull request without a click, and the merge started the run on `main`.
+
+`starter.md` and `database.md` change with the steps: "The pipeline" and "The deploy" where they say that GitHub's token is enough, the first run of `launch`, "Later", and the last paragraph of "Build steps" in `database.md`.
+
+## Later
+
+| What | When |
+|---|---|
+| New versions of Keycloak, of the tool that brings in its settings, and of oauth2-proxy: a pull request in `platform` that waits for us, and then the new digests in `infra` by hand | with the steps for sign-in that add each image |
+| A job without any key prepares `contract.json` and the bot adds it | when running the command in every project becomes a chore |
+| Updates in `infra`: the deployer's image, Docker and Ansible | when it can have branch rules, or the devhub keeps the list |
+| A page that shows which project runs which version | with the devhub |
