@@ -3,6 +3,7 @@
 
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { findMisfits, type Misfit } from './drizzle.ts';
 import type { Project } from './project.ts';
 import { CheckFailed } from './run.ts';
 
@@ -34,31 +35,14 @@ export const readPipeline = () => readFileSync(join(PACKAGE, 'pipeline.yml'), 'u
 export const hasPipeline = () =>
   existsSync(PIPELINE) && readFileSync(PIPELINE, 'utf8') === readPipeline();
 
-export type Misfit = {
-  library: string;
-  /** Where package.json names it. */
-  group: 'dependencies' | 'devDependencies';
-  version: string;
-  wanted: string;
-};
-
 /**
  * Where package.json names another Drizzle than the one that the installed
- * `@vyoh/server` works with. A project that brings another tool names none.
+ * `@vyoh/server` works with.
  */
 export function findOtherDrizzle({ database }: Project): Misfit[] {
   const server = readServer();
   if (database === undefined || server === undefined) return [];
-  // Both are released together, with the same number.
-  const wanted: string = server.peerDependencies['drizzle-orm'];
-  const manifest = readJson(MANIFEST);
-  return (['dependencies', 'devDependencies'] as const).flatMap((group) =>
-    ['drizzle-orm', 'drizzle-kit'].flatMap((library) => {
-      const version: string | undefined = manifest[group]?.[library];
-      if (version === undefined || version === wanted) return [];
-      return [{ library, group, version, wanted }];
-    }),
-  );
+  return findMisfits(readJson(MANIFEST), server);
 }
 
 /** The package.json of the installed `@vyoh/server`. A project can have a server of its own. */

@@ -154,7 +154,7 @@ ssh vyoh 'docker exec --interactive platform_deployer-deployer-1 sh -c "umask 07
 
 A run does only what is not there yet, so it can be stopped at any point and started again. What cannot work, such as a name that is in use on the server or still has a database there, is refused before anything is made. On a project that is live, a run only puts back what is missing from the first one, and names a guard that someone switched off. When another branch than `main` could use the environment, it also makes the key again. When its `pipeline.yml` on `main` is from before 0.3.0 and does not use the key, the rule for the `deploy` branch waits, and `launch` says so.
 
-It adds nothing to the status page: the second run ends with the lines for that.
+It adds nothing to the status page, and cannot choose the repo for the App that opens the updates. The second run ends with the lines for the one, and the link for the other.
 
 ## The contract
 

@@ -1,0 +1,15 @@
+# Only the pinned GitHub Actions, of this repo and of the pipeline that every project
+# gets. All other updates come from updates/, whose App may not change a workflow.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /packages/create/template/.github/workflows
+    schedule:
+      interval: quarterly
+    commit-message:
+      prefix: chore
+    groups:
+      actions:
+        patterns: ["*"]
