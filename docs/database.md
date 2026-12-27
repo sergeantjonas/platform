@@ -246,7 +246,7 @@ Each step fits one session and is merged on its own. The parts that touch data c
 
 `hello` does not need a database. It has one because it is the first project to receive every change of the platform. Without it, nothing on the server would use the database steps or the backups until the next real project.
 
-In this slice `hello` is updated by hand: the version of `@vyoh/platform` and of `@vyoh/server`, at every release. Updates that arrive as pull requests come after it, and before the second real project. They need a design of their own first, because a bot that may open them may also write to the `deploy` branch, which decides what is live.
+In this slice `hello` is updated by hand: the version of `@vyoh/platform` and of `@vyoh/server`, at every release. Updates that arrive as pull requests come after it, and before the second real project. The plan for them is in [`updates.md`](updates.md).
 
 ## Later
 
