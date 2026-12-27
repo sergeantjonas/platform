@@ -33,6 +33,29 @@ test('Drizzle has to fit only in a project that has a database and uses it', () 
   expect(check()).toMatchObject({ status: 0 });
 });
 
+test('both packages have to have the same version', () => {
+  const file = '.github/workflows/pipeline.yml';
+  const pipeline = readFileSync(join(project.folder, file), 'utf8');
+  project.write(file, 'another one');
+  project.write('package.json', manifest);
+  // Only a link, so the package itself stays.
+  project.remove('node_modules/@vyoh/server');
+  project.write('node_modules/@vyoh/server/package.json', '{ "version": "0.0.1" }');
+  for (const command of [['verify', 'setup'], ['update']]) {
+    expect(project.run('platform', ...command)).toEqual({
+      status: 1,
+      output: expect.stringMatching(/@vyoh\/server is 0\.0\.1, .* Give both the same version/),
+    });
+  }
+  // Refused before anything is written.
+  expect(readFileSync(join(project.folder, file), 'utf8')).toBe('another one');
+
+  // A project with a server of its own.
+  project.write(file, pipeline);
+  project.remove('node_modules/@vyoh/server');
+  expect(check()).toMatchObject({ status: 0 });
+});
+
 test('a project without the pipeline does not fit', () => {
   project.remove('.github');
   expect(check()).toEqual({ status: 1, output: expect.stringContaining('pipeline.yml is not') });
