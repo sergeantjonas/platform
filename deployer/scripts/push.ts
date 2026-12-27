@@ -1,6 +1,7 @@
-// Uploads the image that `pnpm verify` built and tested for the checked-out
-// commit, and prints its digest, which the server's Compose file names. Signing
-// in to the registry is done by whoever calls this.
+// Uploads the image that was built and tested for the checked-out commit, by
+// `pnpm verify` or by another job of the pipeline, and prints its digest, which
+// the server's Compose file names. Signing in to the registry is done by whoever
+// calls this.
 //
 //   pnpm run push
 
