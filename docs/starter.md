@@ -4,7 +4,7 @@
 
 The starter turns an idea into a running project, and a merge into a live site. The first slice is done when an empty project, created and launched with the starter, is live at its own address. The throwaway project of step 10 was, on 2026-12-25. The first project, `hello.vyoh.gg`, starts by hand and becomes the template. A version that fails its check must leave the site running, and one that breaks in its first minute must be replaced by the previous version.
 
-The first slice has no database, sign-in or second server. Three later parts of the platform are mentioned below. The hub passes on events and sends notifications. The devhub is a page that shows the state of every project. Keycloak handles sign-in (see [`sign-in.md`](sign-in.md)).
+The first slice has no database, sign-in or second server. Three later parts of the platform are mentioned below. The hub hears from every deploy and backup, and tells the owner when something fails or stays away. The devhub is a page that shows the state of every project. Both are in [`hub.md`](hub.md). Keycloak handles sign-in (see [`sign-in.md`](sign-in.md)).
 
 ## The project file
 
@@ -313,7 +313,8 @@ Each step fits one session and is merged on its own. The deploy comes first, bec
 | A caller's copy of a contract with generated types, compared with the owner's current file so that a field marked `deprecated` is noticed, and announced facts in the contract | the first project that uses another's data |
 | The devhub keeps the record of what should be live, and replaces the `deploy` branches | once the devhub has a database and sign-in |
 | Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |
-| Sign-in (see [`sign-in.md`](sign-in.md)), secrets, a warning when something expected does not happen | with Keycloak and the hub |
+| Secrets, a second server, and a warning when something expected does not happen (see [`hub.md`](hub.md)) | being built |
+| Sign-in (see [`sign-in.md`](sign-in.md)) | after the hub |
 | Component skeleton and design brief (see [`design-system.md`](design-system.md)) | the first real screens |
 | Limit on page size | once a few projects show what is normal |
 | Private repos. The server then needs read access per project and a registry sign-in, and GitHub's free plan cannot block a merge on failed checks there | the first project that has to be private |

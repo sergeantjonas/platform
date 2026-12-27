@@ -4,7 +4,7 @@
 
 Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
 
-How a project is made is in [`starter.md`](starter.md), and how new versions reach it in [`updates.md`](updates.md). The plan for sign-in is in [`sign-in.md`](sign-in.md), and the one for the hub is not in this repo yet. All trials ran on 2026-12-27, in the engines of Chrome, Safari and Firefox, and are not in this repo either.
+How a project is made is in [`starter.md`](starter.md), and how new versions reach it in [`updates.md`](updates.md). The plan for sign-in is in [`sign-in.md`](sign-in.md), and the one for the hub in [`hub.md`](hub.md). All trials ran on 2026-12-27, in the engines of Chrome, Safari and Firefox, and are not in this repo.
 
 ## What is shared
 

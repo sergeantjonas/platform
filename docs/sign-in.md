@@ -1,10 +1,8 @@
 # Sign-in
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 and 2 of the build steps at the end are done: the image with the sign-in page is in [`keycloak/`](../keycloak), and the pipeline builds, tests and uploads it. The other steps come after the hub, and nothing runs on the server before that.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 and 2 of the build steps at the end are done: the image with the sign-in page is in [`keycloak/`](../keycloak), and the pipeline builds, tests and uploads it. The other steps come after the hub ([`hub.md`](hub.md)), and nothing runs on the server before that.
 
-**Not in here yet:** the plan for the hub, agreed on the same day, puts a gate on the second server too. That changes steps 3, 4, 5 and 7, and what is said below about the second server, the status page and the order. Those changes are worked in at the start of step 3.
-
-One account works in every project, and each project decides what a person may do there. Keycloak handles the accounts at `id.vyoh.gg`. A project only for the owner gets sign-in without any code. A project that has to know who someone is says `signIn: true` and uses `@vyoh/server/sign-in`.
+One account works in every project, on both servers, and each project decides what a person may do there. Keycloak handles the accounts at `id.vyoh.gg`. A project only for the owner gets sign-in without any code. A project that has to know who someone is says `signIn: true` and uses `@vyoh/server/sign-in`.
 
 How a project is made and deployed is in [`starter.md`](starter.md), and how its database is backed up in [`database.md`](database.md). The trials below ran on 2026-12-27 in containers on the laptop, with Keycloak 26.8.4 and Postgres 18.7. The scripts and the raw numbers are not in this repo.
 
@@ -26,17 +24,22 @@ A project stores the id as text, and never a name or a mail address as the key. 
 ```mermaid
 flowchart LR
   browser[browser] --> nginx
-  subgraph first["First server"]
+  subgraph first["vyoh"]
     nginx -->|id.vyoh.gg| keycloak[Keycloak] --> db[(its Postgres)]
     nginx -->|"projects for me: is this the owner?"| gate[the gate]
     nginx --> project[a project]
     settings["settings, runs once"] --> keycloak
-    deployer -->|registers projects| keycloak
+    deployer -->|registers projects and both gates| keycloak
   end
-  project -->|"every hour: still signed in?"| nginx
+  subgraph second["vyoh-argus"]
+    nginx2[nginx] -->|"is this the owner?"| gate2[its own gate]
+    nginx2 --> private["the devhub, Grafana"]
+  end
+  browser --> nginx2
+  project & gate2 -->|"every hour: still signed in?"| nginx
 ```
 
-Keycloak, its Postgres and the gate run from a Compose file in `infra`, called `platform_keycloak`. Their images are built and tested in `platform` and pinned by digest in `infra`, like the deployer. The other option was the standard image with our files in `infra`. Then nothing would test an update, and nobody would hear that there is one.
+Keycloak, its Postgres and the gate of `vyoh` run from a Compose file in `infra`, called `platform_keycloak`. The second server, `vyoh-argus`, gets a gate of its own through a role in `servers/` there. Their images are built and tested in `platform` and pinned by digest in `infra`, like the deployer. The other option was the standard image with our files in `infra`. Then nothing would test an update, and nobody would hear that there is one.
 
 **Keycloak's image** holds the program, our sign-in page, the settings file and keycloak-config-cli, the tool that brings those settings in. The settings file is public, so it holds no secrets and no mail addresses.
 
@@ -50,6 +53,8 @@ Keycloak, its Postgres and the gate run from a Compose file in `infra`, called `
 - The Postgres image makes the data at its first start. When that is cut off, the data can be wrong (see [`database.md`](database.md)). It happens once, by hand and before there is an account, so then the volume is removed and it starts again.
 
 **Only what sign-in needs is public.** Nginx lets through `/resources/` and, under `/realms/vyoh/`, the sign-in and the address where programs read Keycloak's details. Everything else is a 404: `/admin`, the realm `master`, the pages where people manage their account, and the one where programs can register themselves. `/health` and `/metrics` are on a port that is not published. In the trial everything under `/realms/vyoh/` was open and the rest was closed, so the narrower list still has to be tried.
+
+The gate on argus asks Keycloak over the internet. So its details, its public keys, and the address for tokens and the hourly check stay open, and the list is tried from argus too.
 
 **The admin page** goes over ssh:
 
@@ -75,7 +80,7 @@ It is then at `http://localhost:2200/admin/vyoh/console`, and the owner signs in
 
 **Accounts are not settings.** Nobody can register. The owner makes an account with a command on the server: a first password that has to be changed, and the request to add a passkey. In the trial the first sign-in asked for both, in our own look, and then went on to the project.
 
-**The secrets** are made on the server by one script and stay there: the password of the database, and the keys of the settings tool, the deployer and the gate. The images are public and hold none of them.
+**The secrets** are made on the server by one script and stay there: the password of the database, and the keys of the settings tool, the deployer and the two gates. The secret of the gate on argus is the only one that leaves `vyoh`: one command puts it there. The images are public and hold none of them.
 
 ## A new project
 
@@ -155,7 +160,7 @@ The styles come from `packages/ui` in `platform`, and the build of the image joi
 
 ## Projects only for the owner
 
-Nginx asks a small program, the gate, for each request whether it comes from the owner. The project needs no code and no `signIn`. This replaces the password that nginx asks for now.
+Nginx asks a small program, the gate, for each request whether it comes from the owner. The project needs no code and no `signIn`. This replaces the password that nginx asks for now, on both servers.
 
 The gate is oauth2-proxy, a ready-made program that is maintained. It used 14 MB, and added 0.2 ms to a request. The other option was a gate of our own on `@vyoh/server/sign-in`. That would keep the owner signed in while Keycloak is down, but our own code would be the only lock on everything private.
 
@@ -164,8 +169,10 @@ The gate is oauth2-proxy, a ready-made program that is maintained. It used 14 MB
 - Every request that changes something has to come from the project's own page, as above. Here nginx checks it.
 - A script on the page that asks for data gets a 401, not a sign-in page.
 - `/health` stays open.
+- **Each server has its own gate,** with its own cookie key and its own emergency password, so nothing of one opens the other. One sign-in covers both: who is signed in already opens the devhub on argus without a page in between.
+- **Grafana,** at `logs.vyoh.gg` on argus, is behind the gate too. The rules around the gate, such as taking its cookies out, are in one file that both nginx entries use. `logs.vyoh.gg/write/`, where the collectors send logs and numbers with a key, stays outside.
 - The server's list still decides which projects are behind the gate, and everything that does not say `users` is. The one nginx entry for all projects stays. In a copy of it, 19 kinds of request did what they should, also those that tried to go around the gate or came from another site. The copy had a stand-in for the gate. The real gate was tried behind an entry for one kind of project.
-- The deployer makes the gate's registration, with the address of every project for `me`. It writes it from the whole list, once a round and in one place, because each project has a loop of its own there and two of them could overwrite each other. In the settings file it would be put back to an old list at every start.
+- The deployer on `vyoh` registers both gates, `gate-vyoh` and `gate-argus`, each with the address of every project for `me` on that server, and of Grafana, which is in a setting. It writes them from the whole list, once a round and in one place, because each project has a loop of its own there and two of them could overwrite each other. In the settings file they would be put back to an old list at every start. The deployer on argus registers nothing.
 - Its hourly check gives the browser a new cookie, and nginx has to pass that on. Nginx can pass on one. A cookie of more than 4 kB is cut in two, which happened until "Full scope allowed" was off. It was 3.2 to 3.4 kB after that, so a test watches the size.
 - Its image is built in `platform` too, so the update bot sees it. It holds our own look for its two pages. The emergency password and the secrets are files on the server.
 
@@ -182,7 +189,7 @@ A project for `me` that also says `signIn` is behind the gate and signs in by it
 
 That page is always there, also when Keycloak works. So the emergency password is long and random, like the nginx password now. In the trial it worked while Keycloak was down, also after a restart of the gate.
 
-**The devhub** has to work while the first server is down, so the second server gets a gate of its own with the same emergency password. That comes with the devhub.
+**The devhub** has to work while `vyoh` is down, and Keycloak is away then too. The gate on argus has an emergency password of its own for that. Until that gate is there, in step 5, nginx on argus asks for a password.
 
 ## Updates, backup and restore
 
@@ -207,13 +214,14 @@ That page is always there, also when Keycloak works. So the emergency password i
 | All passkeys are lost | The password. When that is lost too, a command on the server makes a new one |
 | A project's secret for Keycloak leaks | It is only good together with that project's address, and makes no sessions. The deployer replaces it |
 | Another site sends someone here with one project in the address and another in a form | A page with a form shows the name and the look of a project only when both are the same. An error has no form, and asks for nothing |
-| A device is lost | Ending the session at Keycloak reaches every project within an hour. A new secret for the gate closes all projects for `me` at once, also for a session that came in with the emergency password |
+| A device is lost | Ending the session at Keycloak reaches every project within an hour. A new secret for both gates closes all projects for `me` at once, also for a session that came in with the emergency password |
 | A project is taken over | It has its own sessions only, and nothing in them opens another project or the admin page |
 | The deployer's key leaks | Whoever has it can read the projects' secrets for Keycloak and point a sign-in to another address. It is on the server only, where the deployer has root rights already. It can also change the registrations that are Keycloak's own, such as letting `admin-cli` take a password again, and make a project's tokens name all of someone's rights. Bringing in the settings puts back the first. It cannot put a role in a token that the person does not have: Keycloak refused each rule for that, for a project and for the scope `roles` (tried with 26.8.4) |
 | Keycloak's settings are changed by hand | The next start puts back what is in the file, because the tool never skips it. What the file does not name stays changed |
 | An update breaks our page | The pipeline signs in on it before the update can reach the server |
-| Keycloak runs out of memory | Docker stops it and starts it again. Sessions are in Postgres. The status page watches it |
-| The gate stops | Every project for `me` is closed, not open. Docker starts it again |
+| Keycloak runs out of memory | Docker stops it and starts it again. Sessions are in Postgres. The hub watches it |
+| The gate stops | Every project for `me` on that server is closed, not open. Docker starts it again |
+| argus is broken into | Whoever did it has the secret and the password of its gate, which are only good for the addresses on argus |
 
 ## Build steps
 
@@ -236,15 +244,15 @@ Each step fits one session. What goes to the server or to `infra` waits for a ye
    - A first visit is 47.8 kB in 10 files. The owner looked at every page, and signed in with a passkey on the laptop.
    - The rule for the browser holds for Keycloak's admin page too. That one has another address and asks for its tokens at the public one, so `id.vyoh.gg` is in the rule by name. Without that the admin page did not open.
    - The page where people manage their own account does not work with these settings, with or without that rule. It comes with the first users from outside.
-3. **Keycloak on the server.** The Compose file, the script for the secrets, the nginx entry and the README, in `infra`. Compose runs the settings only when someone calls it, so something else has to do that when Docker starts Keycloak again by itself, or the server starts. Done when the owner signs in at `id.vyoh.gg` with a passkey, in Safari too, and opens the admin page over ssh. A setting that was changed by hand is put back after a restart of the server. A list of addresses that have to be closed is closed. The nightly backup names `keycloak`, and its dump is restored in a copy with other secrets. Memory and start time are measured there, because the numbers above are from a laptop with another kind of processor. The status page watches it. The page of nginx for when Keycloak is down has the colours in itself, and a font of the system.
-4. **The gate, in `platform`.** Its image with our look, and the deployer that makes its registration. Done when the tests cover Keycloak that is away, a restored Keycloak without the registration, a list that changes, two projects that are added at once, a Keycloak that hangs, and a deployer that is stopped in between. Its pages use the look of the platform's own pages. Whether the gate can send a font file is not tried. If it cannot, they use a font of the system.
-5. **The gate on the server.** The new deployer with its key, the gate and the nginx entry, in `infra`. All of it runs in a copy on the laptop first: the real entry with the real gate, starting from the entry of the trials. Done when a throwaway project for `me` opens with a passkey and somebody else gets a 403. The 19 requests of the trial do there what they should, and so does a session of more than an hour. The emergency password works while Keycloak is stopped. Then the nginx password goes. Done when also a choice for light or dark in the devhub holds on the sign-in page, tried in Safari itself.
+3. **Keycloak on the server.** The Compose file, the script for the secrets, the nginx entry and the README, in `infra`. Compose runs the settings only when someone calls it, so something else has to do that when Docker starts Keycloak again by itself, or the server starts. Done when the owner signs in at `id.vyoh.gg` with a passkey, in Safari too, and opens the admin page over ssh. A setting that was changed by hand is put back after a restart of the server. A list of addresses that have to be closed is closed, and what the gate on argus needs is open, both tried from argus too. The nightly backup names `keycloak`, and its dump is restored in a copy with other secrets. Memory and start time are measured there, because the numbers above are from a laptop with another kind of processor. The hub watches `id.vyoh.gg`, as one more address in its code, and the status page does not. The backup shows in the devhub by itself. The page of nginx for when Keycloak is down has the colours in itself, and a font of the system.
+4. **The gate, in `platform`.** Its image with our look, and the deployer that registers both gates. Done when the tests cover Keycloak that is away, a restored Keycloak without the registration, a list that changes, a project that moves to the other server, a deployer for argus that registers nothing, two projects that are added at once, a Keycloak that hangs, and a deployer that is stopped in between. Its pages use the look of the platform's own pages. Whether the gate can send a font file is not tried. If it cannot, they use a font of the system.
+5. **The gate on both servers.** The new deployer with its key, the gates, the file with their rules and the nginx entries, in `infra`. All of it runs in a copy on the laptop first: the real entry with the real gate, starting from the entry of the trials. Done when a throwaway project for `me` opens with a passkey and somebody else gets a 403. The 19 requests of the trial do there what they should, against `logs.vyoh.gg` too, and so does a session of more than an hour. The emergency password works while Keycloak is stopped. With `vyoh` unreachable, the one of argus opens the devhub, also after a restart of its gate. Then the nginx password goes, on both servers. Done when also a choice for light or dark in the devhub holds on the sign-in page, tried in Safari itself.
 6. **`@vyoh/server/sign-in`,** with the part for the page. Done when its tests cover, against a real Keycloak: a session that ended, a role that was taken away, and an outage of ten seconds, for a session that was just confirmed and for one of two days old. They also cover a session made without the second secret, a request from another site and one from a program, a demo that writes, a route without a rule, and the eight addresses to return to.
-7. **The deployer registers projects.** The label, the two secrets and the comparing every round. Done when the tests cover a first deploy while Keycloak is away, a lost secret, a changed address, a restored Keycloak without the registration, and a deployer that is stopped in between. The new deployer goes to the server.
+7. **The deployer registers projects.** The label, the two secrets and the comparing every round. The deployer on argus refuses a version with `signIn` and says why, until a project there needs it. Done when the tests cover a first deploy while Keycloak is away, a lost secret, a changed address, a restored Keycloak without the registration, and a deployer that is stopped in between. The new deployer goes to the server.
 8. **`@vyoh/platform`, the template and `create`.** The field, the label, the page for the laptop, also in Safari's engine without https, sessions for tests, and the image test. Then the packages are released. Done when this repo's pipeline makes and checks a project with sign-in, and one without it installs nothing new. A command fetches the look of a project, puts the checked copy in `keycloak/looks/` and opens the change. Done when also a trial project shows its own look at sign-in.
 9. **The proof.** Two throwaway projects with `signIn` on the server. Done when signing out in one reaches the other within the hour, and Keycloak and its database are stopped and killed while someone is signed in. Keycloak goes from the previous version to the newest, and back with a dump.
 
-The updates that arrive as pull requests are built first. They change the same packages and template as step 8, and their bot has to propose new versions of the gate, as it does for Keycloak and the tool. The version of Keycloak's Postgres is in `infra` and follows the one in the deployer by hand.
+Steps 3 to 9 come after the hub, which comes after the updates that arrive as pull requests. Those change the same packages and template as step 8, and their bot has to propose new versions of the gate, as it does for Keycloak and the tool. The version of Keycloak's Postgres is in `infra` and follows the one in the deployer by hand.
 
 `starter.md` changes with the steps: "The project file", "The packages", "The deploy" with Nginx, `launch`, and "Later". `database.md` says that the backups find Keycloak by its label, which stays right. The plan for updates gets a row for the gate.
 
@@ -255,7 +263,6 @@ The updates that arrive as pull requests are built first. They change the same p
 | Registering, a forgotten password, removing an account, and the mail server that they need | the first project with users from outside |
 | A second factor for the password, and the pages where people manage their own account | the same |
 | Signing in with GitHub | when someone asks for it: it is one more outside service |
-| A gate on the second server | with the devhub |
 | A realm of its own for a product | the first product that needs its own accounts |
 | Projects that sign in to each other | the first project that uses another's data |
 | The sign-ins of vyoh.gg and Engram, each with its look file | after the proof in step 9. Both first move onto the platform with the sign-in that they have, and then change in a step of their own: steps 23 and 24 of the plan for that move, which is not in this repo yet (`draft-folding-in.md` in the notes) |
