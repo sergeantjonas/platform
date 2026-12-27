@@ -50,7 +50,7 @@ describe('one project, one version after the other', () => {
       name: project.name,
       services: {
         app: {
-          ...service(version),
+          ...service(version, { memory: 256, cpus: 1 }),
           labels: { 'gg.vyoh.deploy-number': '1' },
           ports: [`127.0.0.1:${project.port}:3000`],
           restart: 'unless-stopped',

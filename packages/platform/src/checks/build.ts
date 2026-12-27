@@ -1,6 +1,7 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { NEEDS_LABEL, writeNeeds } from '../lib/needs.ts';
 import { builtNow, readProject } from '../lib/project.ts';
 import { CheckFailed, kB, MB, needDocker, read, run } from '../lib/run.ts';
 import { uploadName } from '../lib/upload.ts';
@@ -21,6 +22,7 @@ export function build(): void {
     ...['--build-arg', `COMMIT=${project.commit}`],
     ...['--build-arg', `REPO=${project.repo}`],
     ...['--build-arg', `DATABASE=${project.database ?? ''}`],
+    ...['--label', `${NEEDS_LABEL}=${writeNeeds(project.needs)}`],
     ...['--tag', project.image],
     '.',
   ]);

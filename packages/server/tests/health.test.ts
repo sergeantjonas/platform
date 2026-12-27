@@ -55,6 +55,18 @@ test.each([
   expect(app.deployment.isCheck).toBe(isCheck);
 });
 
+test('the app knows whether its secrets are the examples', async () => {
+  for (const [given, hasExampleSecrets] of [
+    ['true', true],
+    [undefined, false],
+  ] as const) {
+    vi.stubEnv('EXAMPLE_SECRETS', given);
+    const app = build();
+    await app.ready();
+    expect(app.deployment.hasExampleSecrets).toBe(hasExampleSecrets);
+  }
+});
+
 test.each(['0', '-1', '1.5', '012', 'twelve'])(
   'a deploy number of %s stops the start',
   async (raw) => {

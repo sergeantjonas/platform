@@ -72,7 +72,7 @@ The hub needs the addresses of its Discord channels, and a project cannot get an
 ```
 
 1. `pnpm platform secret DISCORD_MUST_ACT` asks for the value, encrypts it with `age` for the project's server and for the owner, whose public keys are in `infra`, and opens a pull request in `infra` with the file `secrets/<project>/DISCORD_MUST_ACT.age`.
-2. The build writes the names in a label of the image, `gg.vyoh.run`, which says for each container how it has to run: its start command, its memory and cores, whether it gets the database, and which secrets. Step 1 writes its form down in the [README of the deployer](../deployer/README.md). A project with one container has `app` there, and gets all of its secrets. The migration gets none.
+2. The build writes the names in a label of the image, `gg.vyoh.run`, which says for each container how it has to run: its start command, its memory and cores, whether it gets the database, and which secrets. Its form is in the [README of the deployer](../deployer/README.md). A project with one container has `app` there, and gets all of its secrets. The migration gets none.
 3. The deployer opens the files with a key that was made on that server and never leaves it. It gives the project its secrets as environment variables.
 
 - One file per secret, and not one per project, because changing one value then opens none of the others and needs no private key on the laptop.

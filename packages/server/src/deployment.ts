@@ -10,6 +10,11 @@ export type Deployment = {
    * beside it, on the same data, so work that starts by itself has to wait.
    */
   isCheck: boolean;
+  /**
+   * True when its secrets are the examples of `platform.jsonc`, as in the tests
+   * and on a laptop. Work that calls others with them can only fail.
+   */
+  hasExampleSecrets: boolean;
   startedAt: Date;
 };
 
@@ -27,6 +32,7 @@ export function readDeployment(name: string, env: NodeJS.ProcessEnv = process.en
     commit: env.COMMIT || 'unknown',
     deployNumber: readDeployNumber(env.DEPLOY_NUMBER),
     isCheck: env.DEPLOY_CHECK === 'true',
+    hasExampleSecrets: env.EXAMPLE_SECRETS === 'true',
     startedAt: new Date(),
   };
 }

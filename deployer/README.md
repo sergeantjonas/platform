@@ -11,7 +11,7 @@ pnpm run push  # uploads the image that verify built; the pipeline does this
 
 Run these in this folder. The formatting, and the versions of Node and the tools, belong to the whole repo: see its [`README.md`](../README.md).
 
-The tests need Docker and git and take about five minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2149 to 2199. Everything they make is called `deployer-test-…` and is removed afterwards.
+The tests need Docker and git and take about five minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2140 to 2199. Everything they make is called `deployer-test-…` and is removed afterwards.
 
 A test that uses the deployer's own image is in a file that ends in `.image.test.ts`. The pipeline runs those in the job that builds the image, and the others at the same time in a second job, where there is no image. That second job takes the Docker command and Compose from the image that the [`Dockerfile`](Dockerfile) names, so an update of them is tested too. On a laptop those tests use the laptop's own. After a merge a third job uploads the image that the first one tested, and stops when it has another id.
 
@@ -49,14 +49,33 @@ A project's `deploy.json` is on the `deploy` branch of its own repo:
 
 `hold` is `null`, or `{ "since": "<time>" }`. The deployer brings the version live either way. The image is always `ghcr.io/<owner of the repo>/<name>`.
 
-Two labels of the image count:
+Three labels of the image count:
 
 | Label                               | Holds                                                                         |
 | ----------------------------------- | ----------------------------------------------------------------------------- |
 | `org.opencontainers.image.revision` | the commit it was built from, which has to be the one in `deploy.json`        |
 | `gg.vyoh.database`                  | `postgres-18` for a project with a database, and otherwise empty or not there |
+| `gg.vyoh.run`                       | how it has to run, as JSON                                                    |
 
-A version with another value in the second one is refused.
+A version with another value in the second one is refused. The third one looks like this:
+
+```json
+{
+  "format": 1,
+  "containers": {
+    "app": { "memory": 512, "cpus": 1, "database": true, "secrets": ["API_KEY"] }
+  },
+  "databaseMemory": 256
+}
+```
+
+- **Memory** is in MB. A container gets at most 2048 MB and 4 cores. The migration has the limits of the container with the database.
+- **`secrets`** are only names. **`databaseMemory`** is only there with a database.
+- **Several containers** each have a name of their own, and in `start` the command that they run. This deployer cannot start them yet, nor open secrets.
+- **What this deployer cannot do yet** waits for a newer one: several containers, a `start`, secrets, and another `databaseMemory` than 256. The log says so, and the version that runs goes on.
+- **Without this label** an image runs as `app`, with 256 MB, one core and no secrets, as before there was one.
+- **Another format,** a larger limit, a field that it does not know and anything that cannot be read are refused.
+- **A deployer from before 2026-12-27** does not look at this label. It runs every image with 256 MB and one core, and gives no secrets.
 
 ## What it tells a project
 

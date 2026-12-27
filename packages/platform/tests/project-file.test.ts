@@ -53,7 +53,7 @@ test('a wrong file fails with everything there is to fix', () => {
       '  "name" is "My project". It has to be made of a-z, 0-9 and single dashes, such as "hello".',
       '  "address" is missing. It has to be one name directly under vyoh.gg, in lower case and without https:// or a path, such as "hello.vyoh.gg".',
       '  "audience" is "everyone". It has to be "users", or "me" for a personal tool.',
-      '  "adress" is not a field. The fields are $schema, name, address, audience, database.',
+      '  "adress" is not a field. The fields are $schema, name, address, audience, database, memory, cpus, secrets.',
     ].join('\n'),
   );
 });
@@ -71,9 +71,35 @@ test.each([
   { address: 'hello.example.com' },
   { database: true },
   { database: 'postgres-19' },
+  { memory: '512m' },
+  { memory: 63 },
+  { memory: 2049 },
+  { memory: 512.5 },
+  { cpus: 0 },
+  { cpus: 5 },
 ])('%o is refused', (change) => {
   const [field] = Object.keys(change);
   expect(failureOf({ ...good, ...change })).toContain(`\n  "${field}" is `);
+});
+
+test('a project can ask for more, and names its secrets', () => {
+  const more = { memory: 512, cpus: 1.5, secrets: { API_KEY: 'example', KEY_2: '{"a":1}' } };
+  expect(parseProjectFile(JSON.stringify({ ...good, ...more }))).toEqual({ ...good, ...more });
+});
+
+// The value can be a real one, and the page of a run on GitHub shows this.
+test.each([
+  [{ secrets: { api_key: 'real-value' } }, 'has a mistake at "api_key"'],
+  [{ secrets: { PORT: 'real-value' } }, 'has a mistake at "PORT"'],
+  [{ secrets: { DATABASE_URL: 'real-value' } }, 'has a mistake at "DATABASE_URL"'],
+  [{ secrets: { API_KEY: ['real-value'] } }, 'has a mistake at "API_KEY"'],
+  [{ secrets: { API_KEY: '' } }, 'has a mistake at "API_KEY"'],
+  [{ secrets: ['real-value'] }, 'has to be names in capitals, each with an example'],
+  [{ secrets: { 'real-value': 'API_KEY' } }, 'has to be names in capitals, each with an example'],
+])('%o is refused without a word on what is there', (change, reason) => {
+  const failure = failureOf({ ...good, ...change });
+  expect(failure).toContain(`\n  "secrets" ${reason}`);
+  expect(failure).not.toContain('real-value');
 });
 
 test('a file that cannot be read says on which line', () => {
@@ -93,6 +119,8 @@ test('the editor gets the same rules', () => {
       name: { patternErrorMessage: expect.stringContaining('single dashes') },
       audience: { enum: ['users', 'me'] },
       database: { enum: ['postgres-18'] },
+      memory: { type: 'integer', minimum: 64, maximum: 2048 },
+      secrets: { propertyNames: { pattern: expect.stringContaining('DATABASE_URL') } },
     },
   });
 });
