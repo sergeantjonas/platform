@@ -91,15 +91,15 @@ export async function stateOfDatabase({ name }: Project): Promise<string> {
 /**
  * Starts a deploy, or without a version what a round does before one. Waits
  * until it says it is at `step` and Docker is in the state that `halfway`
- * describes, and kills it with all it started. Fails when the kill came too late
- * to leave that state behind.
+ * describes, and kills it with all it started. Fails when that state is not what
+ * the kill left behind.
  */
 export async function killAt(
   step: string,
   halfway: RegExp,
   project: Project,
   version: Version | undefined,
-  look = () => stateOf(step.startsWith('checking') ? `${project.name}_check` : project.name),
+  lookElsewhere?: () => Promise<string>,
   secrets: Secrets = {},
 ) {
   const script = join(import.meta.dirname, 'deploy-once.ts');
@@ -113,13 +113,36 @@ export async function killAt(
   child.stdout.on('data', (data) => {
     output += data;
   });
-  while (!output.includes(step) || !halfway.test(await look())) {
-    if (child.exitCode !== null) throw new Error(`It ended before "${step}":\n${output}`);
-    await sleep(10);
-  }
   // The minus reaches the whole group: a container that stops takes the
   // commands it was running along.
-  process.kill(-(child.pid as number), 'SIGKILL');
+  const signal = (name: NodeJS.Signals) => {
+    try {
+      process.kill(-(child.pid as number), name);
+    } catch (error) {
+      // It has ended by itself. macOS says EPERM until Node has noticed that.
+      const { code = '' } = error as NodeJS.ErrnoException;
+      if (!['ESRCH', 'EPERM'].includes(code)) throw error;
+    }
+  };
+  const composeProject = step.startsWith('checking') ? `${project.name}_check` : project.name;
+  const look = lookElsewhere ?? (() => stateOf(composeProject));
+  // What the project's own containers do can be over before Docker's answer is here. So
+  // the deployer is held still while Docker is asked. Elsewhere, such as in a database, the
+  // states last, and holding it would use up the deployer's own time limits.
+  const isHeld = lookElsewhere === undefined;
+  try {
+    for (;;) {
+      if (child.exitCode !== null) throw new Error(`It ended before "${step}":\n${output}`);
+      if (output.includes(step)) {
+        if (isHeld) signal('SIGSTOP');
+        if (halfway.test(await look())) break;
+        if (isHeld) signal('SIGCONT');
+      }
+      await sleep(10);
+    }
+  } finally {
+    signal('SIGKILL');
+  }
   await closed;
   expect(await look(), `state after a kill at "${step}"`).toMatch(halfway);
 }
