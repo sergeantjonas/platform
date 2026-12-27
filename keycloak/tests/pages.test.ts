@@ -177,7 +177,7 @@ describe.concurrent('every page', () => {
     for (const size of ['desktop', 'phone'] as const) {
       for (const colorScheme of ['light', 'dark'] as const) {
         for (const project of ['hello', 'market', 'cinema'] as const) {
-          // A look with one mode is the same in both, and here for that mode only.
+          // Here for its one mode, which is the same in both and at each size.
           if (project === 'cinema' && (colorScheme === 'dark' || size === 'desktop')) continue;
           test(`holds in ${engine}, ${size}, ${colorScheme}, from ${project}`, async ({ open }) => {
             const { page } = await open(engine, { ...SIZES[size], colorScheme });
