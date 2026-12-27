@@ -95,10 +95,8 @@ function describe(issue: z.core.$ZodIssue): string | string[] {
   // Without what is there: that can be a real secret, and this ends up in a public
   // log. Also when someone wrote it in the place of the name.
   if (field === 'secrets') {
-    const where = /^\w{1,40}$/.test(String(name ?? ''))
-      ? ` has a mistake at "${String(name)}". It`
-      : '';
-    return `"secrets"${where} has to be ${SECRETS}.`;
+    const isName = typeof name === 'string' && /^[A-Z][A-Z0-9_]*$/.test(name);
+    return `"secrets"${isName ? ` has a mistake at "${name}". It` : ''} has to be ${SECRETS}.`;
   }
   if (issue.input === undefined)
     return `"${String(field)}" is missing. It has to be ${issue.message}.`;

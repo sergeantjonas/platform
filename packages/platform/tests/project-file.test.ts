@@ -89,17 +89,16 @@ test('a project can ask for more, and names its secrets', () => {
 
 // The value can be a real one, and the page of a run on GitHub shows this.
 test.each([
-  [{ secrets: { api_key: 'real-value' } }, 'has a mistake at "api_key"'],
   [{ secrets: { PORT: 'real-value' } }, 'has a mistake at "PORT"'],
   [{ secrets: { DATABASE_URL: 'real-value' } }, 'has a mistake at "DATABASE_URL"'],
   [{ secrets: { API_KEY: ['real-value'] } }, 'has a mistake at "API_KEY"'],
   [{ secrets: { API_KEY: '' } }, 'has a mistake at "API_KEY"'],
   [{ secrets: ['real-value'] }, 'has to be names in capitals, each with an example'],
-  [{ secrets: { 'real-value': 'API_KEY' } }, 'has to be names in capitals, each with an example'],
+  [{ secrets: { real4value: 'API_KEY' } }, 'has to be names in capitals, each with an example'],
 ])('%o is refused without a word on what is there', (change, reason) => {
   const failure = failureOf({ ...good, ...change });
   expect(failure).toContain(`\n  "secrets" ${reason}`);
-  expect(failure).not.toContain('real-value');
+  expect(failure).not.toMatch(/real.value/);
 });
 
 test('a file that cannot be read says on which line', () => {
