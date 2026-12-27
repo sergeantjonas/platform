@@ -115,18 +115,31 @@ export async function killAt(
   });
   // The minus reaches the whole group: a container that stops takes the
   // commands it was running along.
-  const signal = (name: NodeJS.Signals) => process.kill(-(child.pid as number), name);
-  for (;;) {
-    if (child.exitCode !== null) throw new Error(`It ended before "${step}":\n${output}`);
-    if (output.includes(step)) {
-      // Held still first: some states are over before Docker has told of them.
-      signal('SIGSTOP');
-      if (halfway.test(await look())) break;
-      signal('SIGCONT');
+  const signal = (name: NodeJS.Signals) => {
+    try {
+      process.kill(-(child.pid as number), name);
+    } catch (error) {
+      // It has ended by itself.
+      if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
     }
-    await sleep(10);
+  };
+  // A container is `created` only until the deployer has it started, which can be sooner
+  // than Docker's answer is here. So the deployer is held still while Docker is asked. Not
+  // for a state that lasts, because the deployer's own time limits go on meanwhile.
+  const isBrief = halfway.source.includes('created');
+  try {
+    for (;;) {
+      if (child.exitCode !== null) throw new Error(`It ended before "${step}":\n${output}`);
+      if (output.includes(step)) {
+        if (isBrief) signal('SIGSTOP');
+        if (halfway.test(await look())) break;
+        if (isBrief) signal('SIGCONT');
+      }
+      await sleep(10);
+    }
+  } finally {
+    signal('SIGKILL');
   }
-  signal('SIGKILL');
   await closed;
   expect(await look(), `state after a kill at "${step}"`).toMatch(halfway);
 }
