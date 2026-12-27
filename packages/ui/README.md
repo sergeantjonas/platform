@@ -9,6 +9,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `mode.js`            | sets a choice for light or dark before anything is drawn                             |
 | `looks/neutral.css`  | the look that a project starts with, and the list of the 15 values                   |
 | `looks/platform.css` | the look of sign-in, the gate and the devhub, for the reasons in `looks/platform.md` |
+| `src/check-look.ts`  | the check of a look, and the list of what has to be readable                         |
 
 A page needs no React, and no reset of the browser's own styles:
 
@@ -39,6 +40,27 @@ The script stands in the head, without `defer`. A page that is only dark has `da
 - **Who asked for less movement gets none.** A look cannot change that.
 
 A project that wants a part to look different writes a rule on its class. The classes here are in a layer (`@layer components`), so any rule outside a layer wins, and a class of Tailwind too.
+
+## The check of a look
+
+A test opens a page that has the look, and asks what is wrong with it:
+
+```ts
+import { checkLook } from '../src/check-look.ts';
+
+test('has a look that everyone can read', async ({ page }) => {
+  await page.goto('/');
+  expect(await checkLook(page)).toEqual([]);
+});
+```
+
+The check sets the page to light and to dark for a moment, and puts it back. Each problem is a sentence that names the token, such as ``In dark, `--input` on `--card` is 2.41 to 1. The edge of a field needs 3.`` A token that the look does not write itself, such as `--primary-hover`, follows from others in `tokens.css`. The look can give it a value of its own.
+
+- **What it measures:** all text, the edge of a field, the focus ring, and a line or a mark in `--brand`, on the background, a card and a popover, in light and dark. The text of a button is measured on the button, also under the pointer and while it is pressed. The list is at the top of the file. A colour that is see-through is first laid over what is under it. A colour that only some screens can show is measured as the other screens show it.
+- **What it leaves out:** `--border`, because it is only decoration, and the names for components copied from shadcn that no part here uses, such as `--card-foreground`.
+- **A look with a `--ground`:** the check takes a picture of the ground, as large as the window of the test, and measures at its worst spot. Run it at the size of a phone too, because gradients can overlap there. The picture takes about 0.1 seconds for each mode, and 0.6 for one with as many colours as a photo.
+- **A look with one mode** writes `--only-mode: dark` and the reason in `--only-mode-because`. Only that mode is measured, so the page has to have `data-mode="dark"` on `<html>`.
+- **The value for dark comes from `light-dark()`,** and not from a media query or a selector. Vite 8 rewrites `light-dark()` for old browsers by default, and the check fails on that too.
 
 ## Working on it
 

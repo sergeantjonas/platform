@@ -121,7 +121,7 @@
         color: var(--foreground);
       }
       &.ui-button-danger:hover {
-        background-color: color-mix(in oklab, var(--destructive) 8%, transparent);
+        background-color: var(--destructive-hover);
       }
     }
     &.ui-button-primary:active {

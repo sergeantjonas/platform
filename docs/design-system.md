@@ -1,6 +1,6 @@
 # Design system
 
-**Status:** Agreed on 2026-12-27, and being built. Step 1 of the build steps at the end is done: the tokens, two looks, the button and the field as CSS, and the script for light and dark are in [`packages/ui`](../packages/ui). Nothing uses them yet, and the package is not on npm.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 and 2 of the build steps at the end are done: the tokens, two looks, the button and the field as CSS, the script for light and dark, and the check of a look are in [`packages/ui`](../packages/ui). Nothing uses them yet, and the package is not on npm.
 
 Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
 
@@ -40,7 +40,7 @@ A token is a CSS variable with a name for its job. There are two layers.
 
 **Tailwind** gets the names from one shared file, so `bg-card` works in every project, and `dark:` follows the system, a choice by hand, and a part of a page with its own mode.
 
-**Vite needs one setting.** Without it, Vite 8 rewrites `light-dark()` for old browsers, and a part of a page can no longer have its own mode. A small plugin in `@vyoh/ui` sets it.
+**Vite needs one setting.** Without it, Vite 8 rewrites `light-dark()` for old browsers, and a part of a page can no longer have its own mode. A small plugin in `@vyoh/ui` sets it. The check of a look fails on a page that was built without it.
 
 ## A look
 
@@ -48,13 +48,15 @@ A project has one look, in `src/web/look.css`. The file is the project's own. A 
 
 **The floor,** which no look goes below:
 
-- Text has a contrast of 4.5 to 1. The edge of a field and the focus ring have 3 to 1. This also holds under the pointer and while a button is pressed. A button that is busy may be paler.
+- Text has a contrast of 4.5 to 1. The edge of a field, the focus ring, and a line or a mark in `brand` have 3 to 1. This also holds under the pointer and while a button is pressed. A button that is busy may be paler.
 - Quiet text is a colour of its own, never made see-through. In vyoh.gg, text at 60% drops to 3.36 to 1.
 - On a phone, what can be touched is 44 px high. The text in a field is at least 16 px there, because an iPhone zooms in on smaller text.
 - A state is also a word or a shape.
 - Who asked for less movement gets none.
 
-**Which pairs are measured** is one list in `@vyoh/ui`. It has 21 pairs of a colour and its ground, such as `muted-foreground` on `popover`, `primary-foreground` on the button under the pointer, and `input` on `card`.
+**Which pairs are measured** is one list in `@vyoh/ui`. It has 33 pairs of a colour and its ground, such as `muted-foreground` on `popover`, `primary-foreground` on the button under the pointer, and `input` on `card`. All text, the edge of a field, the focus ring and `brand` are measured on the background, a card and a popover. The text of a button counts once for each state, and is measured on all three when the button is see-through. The list leaves out `border`, which is only decoration, and the names that no shared part uses.
+
+**A look with a picture behind the page** has to hold at the worst spot of that picture, for everything that stands right on the page or on a see-through card. The check takes the picture as large as the window of the test.
 
 **Every look has light and dark.** A look with only one says so in its file, with the reason:
 
@@ -63,7 +65,7 @@ A project has one look, in `src/web/look.css`. The file is the project's own. A 
 --only-mode-because: "The posters are the only bright thing.";
 ```
 
-The build of the project and the sign-in page both read it there. Engram will be such a look.
+The build of the project, the sign-in page and the check of a look all read it there. The check measures only that mode, and fails when the page is not held in it. A look whose background is the same in light and dark has one mode too, and fails until it says so. Engram will be such a look.
 
 **A new project starts neutral,** with the colours that the template has now, and with a brief in `docs/look.md` that is filled in before the first screen. It asks:
 
@@ -156,7 +158,7 @@ The first version has only the look of the platform's own pages. A project adds 
 
 | Check | Where | What it stops |
 |---|---|---|
-| The look file | the page tests of each project, in `verify`, like axe. `verify` fails when a project has a look file and its tests do not call this check | a missing value, a pair of colours below the floor in light or dark, and one mode without a reason. It measures in the browser, because some values are mixed there |
+| The look file | the page tests of each project, in `verify`, like axe. `verify` fails when a project has a look file and its tests do not call this check | a missing value, a pair of colours below the floor in light or dark, also on the picture behind the page, a value for dark that does not come from `light-dark()`, and one mode without a reason. It measures in the browser, because some values are mixed there |
 | axe on every page, in light and dark | the page tests of each project, as it is now | errors in accessibility that axe can find |
 | Height on a phone, the keyboard, and no movement for who asked for none | the tests of `@vyoh/ui` | a shared part that breaks one of those |
 | Pictures of every part, in each look, light and dark, in the engines of Chrome and Safari | the pipeline of `platform` | a part that looks different, until someone approves the new picture |
@@ -179,7 +181,7 @@ A limit on the size of a whole page waits until a few projects show what is norm
 | What | What stops it |
 |---|---|
 | A new version breaks a CSS rule that a project wrote on a shared class | No check. The classes are part of what the package promises: one that is renamed or removed is named in the text of the release |
-| Text over a picture is hard to read, such as text right on a page with a ground | axe cannot measure it, and the look check does not see it. Whoever makes the screen has to look |
+| Text over a picture is hard to read | axe leaves out text on any picture or gradient. The look check measures the picture behind the page. For another one, such as a photo in a screen, whoever makes the screen has to look |
 | A project writes a colour of its own, outside the tokens | axe finds it when it is text on a plain ground. Nothing else does |
 | Another site under `vyoh.gg` writes nonsense in the cookie | The script accepts two words, and otherwise follows the system |
 | The address of the sign-in page names a project that does not exist | It gets the look of the platform's own pages. The script never uses the name from the address in a path or on the page |
@@ -192,7 +194,7 @@ A limit on the size of a whole page waits until a few projects show what is norm
 Each step fits one session and is merged on its own. A release and every setting on npm wait for the owner.
 
 1. **The tokens and the first classes,** in `platform`. Done on 2026-12-27. The folder `packages/ui`, with `private` in its `package.json` so that a release leaves it out. In it are `tokens.css`, the neutral look, the look of the platform's own pages with its brief, and the script for light and dark. The CSS covers the button, the field and the text of an error. A test page shows them in both looks. Done when that page has no errors that axe can find, in light and dark, at phone and desktop size. The tests cover the height of both parts on a phone, and less movement.
-2. **The check of a look,** in the same folder. Done when a missing value, a pair below the floor in one mode, a pair that fails only under the pointer, and one mode without a reason each make it fail, and both looks pass.
+2. **The check of a look,** in the same folder. Done on 2026-12-27. `checkLook(page)` measures the page that a test has open, and gives back a list of sentences, which is empty when the look is fine. A project calls it in its page tests as it calls axe: `expect(await checkLook(page)).toEqual([])`. Done when a missing value, a pair below the floor in one mode, a pair that fails only under the pointer, and one mode without a reason each make it fail, and both looks pass.
 
    **Then step 2 of sign-in, the sign-in page,** which uses these files.
 

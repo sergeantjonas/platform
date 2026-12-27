@@ -1,0 +1,191 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { expect, type Page, test } from '@playwright/test';
+import { checkLook } from '../src/check-look.ts';
+import { openPage, serveFiles } from './open.ts';
+
+test.beforeEach(({ context }) => serveFiles(context));
+
+/** Opens the neutral look with something else in it. */
+async function change(page: Page, declarations: string): Promise<void> {
+  await openPage(page, 'neutral');
+  await page.addStyleTag({ content: `:root { ${declarations} }` });
+}
+
+for (const look of ['neutral', 'platform']) {
+  test(`finds nothing wrong with the look ${look}`, async ({ page }) => {
+    await openPage(page, look);
+    expect(await checkLook(page)).toEqual([]);
+  });
+}
+
+test('names each of the 15 values that is missing', async ({ page }) => {
+  const neutral = readFileSync(join(import.meta.dirname, '../looks/neutral.css'), 'utf8');
+  const names = [...neutral.matchAll(/^ {2}--([\w-]+):/gm)].map(([, name]) => name);
+  expect(names).toHaveLength(15);
+
+  await change(page, names.map((name) => `--${name}: initial;`).join(' '));
+
+  expect(await checkLook(page)).toEqual(
+    names.map((name) => `\`--${name}\` has no value, or refers to a token that has none.`),
+  );
+});
+
+test('names a value that the browser does not understand', async ({ page }) => {
+  await change(page, '--card: light-dark(#fff); --primary-hover: 12%;');
+  expect(await checkLook(page)).toEqual(['`--card` is `light-dark(#fff)`, which is not a colour.']);
+
+  await change(page, '--primary-hover: 12%; --hover: currentColor;');
+  expect(await checkLook(page)).toEqual([
+    '`--primary-hover` is `12%`, which is not a colour.',
+    expect.stringMatching(
+      /^`--hover` is `currentcolor`, which is another colour in each place\.$/i,
+    ),
+  ]);
+});
+
+test('names a pair below the floor in one mode', async ({ page }) => {
+  // #777 on white is the known case that just fails, and #767676 the one that just passes.
+  await change(
+    page,
+    '--muted-foreground: light-dark(#777, #aaa); --background: light-dark(#fff, #111);',
+  );
+  const text = (ground: string) =>
+    `In light, \`--muted-foreground\` on \`--${ground}\` is 4.47 to 1. Text needs 4.5.`;
+  expect(await checkLook(page)).toEqual(['background', 'card', 'popover'].map(text));
+
+  await change(
+    page,
+    '--muted-foreground: light-dark(#767676, #aaa); --background: light-dark(#fff, #111);',
+  );
+  expect(await checkLook(page)).toEqual([]);
+});
+
+test('names a pair that fails only under the pointer', async ({ page }) => {
+  await change(
+    page,
+    '--primary: #000; --primary-foreground: #fff; --primary-hover: #777; --brand: #777;',
+  );
+  expect(await checkLook(page)).toEqual(
+    ['light', 'dark'].map(
+      (mode) =>
+        `In ${mode}, \`--primary-foreground\` on \`--primary-hover\` is 4.47 to 1. Text needs 4.5.`,
+    ),
+  );
+});
+
+test('names an edge or a mark below its own floor', async ({ page }) => {
+  // On white #959595 just fails 3 to 1, and #949494 just passes.
+  const edges = (colour: string) =>
+    ['input', 'ring', 'brand'].map((name) => `--${name}: light-dark(${colour}, #aaa);`).join(' ');
+  await change(page, `--background: light-dark(#fff, #111); ${edges('#959595')}`);
+  const problems = await checkLook(page);
+  expect(problems).toHaveLength(9);
+  expect(problems[0]).toBe(
+    'In light, `--input` on `--background` is 2.99 to 1. The edge of a field needs 3.',
+  );
+
+  await change(page, `--background: light-dark(#fff, #111); ${edges('#949494')}`);
+  expect(await checkLook(page)).toEqual([]);
+});
+
+/** On a page that is only dark and has black under it, with something else in the look. */
+async function changeDark(page: Page, declarations: string): Promise<void> {
+  await change(
+    page,
+    `--only-mode: dark; --only-mode-because: "It is a cinema."; --background: #000; --foreground: #fff; ${declarations}`,
+  );
+  await page.locator('html').evaluate((root) => {
+    root.dataset.mode = 'dark';
+  });
+}
+// White over black at this share is #777.
+const HALF = 'rgb(255 255 255 / calc(7 / 15))';
+
+test('lays a see-through colour over what is under it', async ({ page }) => {
+  await changeDark(
+    page,
+    `--card: ${HALF}; --destructive: #fff; --destructive-hover: ${HALF}; --primary: ${HALF}; --primary-foreground: #fff;`,
+  );
+  const problems = await checkLook(page);
+  for (const pair of [
+    '`--foreground` on `--card`',
+    '`--destructive` on `--background` with `--destructive-hover`',
+    '`--primary-foreground` on `--background` with `--primary`',
+  ]) {
+    expect(problems).toContain(`In dark, ${pair} is 4.47 to 1. Text needs 4.5.`);
+  }
+  expect(problems.join()).toContain('`--primary-foreground` on `--card` with `--primary` is');
+});
+
+test('measures the page at the worst spot of its ground', async ({ page }) => {
+  // One thin line in #777, and the rest is black.
+  const ground = 'linear-gradient(90deg, transparent 100px, #777 100px 102px, transparent 102px)';
+  await changeDark(page, `--ground: ${ground}, none; --card: rgb(0 0 0 / 0); --popover: #000;`);
+  await page.addStyleTag({ content: '[popover] { max-width: 20rem; opacity: 0.5; }' });
+  // Not in the picture, although it lies above everything.
+  await page.evaluate(() => {
+    const dialog = document.createElement('dialog');
+    dialog.style.cssText = 'width: 100vw; height: 100vh; background: #fff';
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+
+  const problems = await checkLook(page);
+  for (const ground of ['background', 'card']) {
+    expect(problems).toContain(
+      `In dark, \`--foreground\` on \`--${ground}\` is 4.47 to 1 at the worst spot of \`--ground\`. Text needs 4.5.`,
+    );
+  }
+  expect(problems.join()).not.toContain('--popover');
+});
+
+test('takes a look with one mode only with a reason, on a page that is held in it', async ({
+  page,
+}) => {
+  // Nobody sees the light one, in which nothing can be read.
+  await change(page, '--foreground: light-dark(#fff, #eee); --only-mode: dark;');
+  expect(await checkLook(page)).toEqual([
+    'The look has only dark and does not say why. Write the reason in `--only-mode-because`.',
+    'The look has only dark, and the page still follows the system. Put `data-mode="dark"` on `<html>`.',
+  ]);
+
+  await page.addStyleTag({ content: ':root { --only-mode-because: "It is a cinema."; }' });
+  await page.locator('html').evaluate((root) => {
+    root.dataset.mode = 'dark';
+  });
+  expect(await checkLook(page)).toEqual([]);
+});
+
+test('asks for a name when the look has one mode without saying so', async ({ page }) => {
+  await change(page, '--background: #fff;');
+  expect(await checkLook(page)).toContain(
+    '`--background` is the same in light and dark, so the look has one mode. Give each mode a value with `light-dark()`, or name the mode in `--only-mode` and the reason in `--only-mode-because`.',
+  );
+
+  await change(page, '--only-mode: night;');
+  expect(await checkLook(page)).toEqual(['`--only-mode` is `night`. It can be `light` or `dark`.']);
+});
+
+test('names a value for dark that a part with its own mode does not get', async ({ page }) => {
+  await change(page, '--input: #808080;');
+  await page.addStyleTag({
+    content: `
+      @media (prefers-color-scheme: dark) { :root { --input: #1c1c1c; } }
+      :root[data-mode="dark"] { --ring: #1c1c1c; }
+    `,
+  });
+  const before = await page.evaluate(() => [
+    matchMedia('(prefers-color-scheme: dark)').matches,
+    document.documentElement.outerHTML,
+  ]);
+
+  expect(await checkLook(page)).toEqual([
+    expect.stringMatching(/^`--input`, `--ring`: the value for dark does not come from/),
+  ]);
+  const after = await page.evaluate(() => [
+    matchMedia('(prefers-color-scheme: dark)').matches,
+    document.documentElement.outerHTML,
+  ]);
+  expect(after).toEqual(before);
+});
