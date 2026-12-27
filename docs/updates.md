@@ -28,6 +28,7 @@ How a project is made, checked and deployed is in [`starter.md`](starter.md), an
 - **One day is the floor.** pnpm refuses a younger version in `verify`, whoever put it in the lockfile. With the limit set to 30 days, it refused 95 entries of `hello` in 0.9 seconds. So a security fix can wait up to a day too. Libraries that come with other libraries only have this one day. For a security problem in one of those, someone starts the monthly pull request early.
 - **Once a week, together.** All small library updates of a project are one pull request. When one of them breaks a check, the rest waits until someone leaves that one out in the settings. Each large version is a pull request of its own, and so is a new middle number below 1.0. Libraries that belong together, such as `react` and `react-dom`, share one.
 - **Ranges are raised in `package.json` too.** `@vyoh/server` and `@vyoh/platform` name their libraries as `^1.2.0`. Renovate would by default change only the lockfile there, and such a change cannot be made again from `package.json` (see "Who may do what").
+- **`overrides` stay as they are.** In `pnpm-workspace.yaml` a project can force a library of another library to a safe version. The bot leaves those alone, because someone wrote each with a reason, and a pull request that changes that file is always judged with a no. A project has one only for a library that runs live and has no other fix, and the comment beside it says when it can go. Every other repair comes from the bot and the monthly lockfile.
 - **Drizzle follows its tag `rc`.** Without that, Renovate proposed `1.0.0-rc.5-ab785fc`, a test build, as an update of rc.6.
 - **Postgres stays within 18.** Another major version is a job of its own (see [`database.md`](database.md), "Later"). The pull request says that the deployer in `infra` has to be updated after the merge.
 
@@ -150,7 +151,7 @@ One pull request per project merges in a run, and the job then waits for the run
 
 Until this program exists, the owner or Claude merges. All of these rules are one command, `pnpm judge hello 20`, which is in the [README of `updates/`](../updates/README.md). It judges one commit, names it, and says for each rule what is wrong. What it cannot find out counts as wrong. So a merge by hand has the same check, also in `platform`.
 
-**Engram takes part before it moves to the platform.** It has our versions and settings, and until its move it is deployed by hand. Its own pipeline is called `pipeline.yml` and has a job `verify`, so the command judges it by the same rules. Only a hold on deploys cannot be found out, because Engram has no `deploy` branch. So the answer there is always no, and when that is the only thing it says is wrong, whoever merges can take it as a yes. The bot does not touch its Drizzle.
+**Engram and vyoh.gg take part before they move to the platform.** Until then they are deployed by hand. Each has a pipeline of its own that is called `pipeline.yml` and has a job `verify`, so the command judges them by the same rules. Only a hold on deploys cannot be found out, because they have no `deploy` branch. So the answer there is always no, and when that is the only thing it says is wrong, whoever merges can take it as a yes. The bot does not touch Engram's Drizzle.
 
 **What the command cannot catch:**
 

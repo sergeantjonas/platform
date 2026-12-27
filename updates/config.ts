@@ -95,6 +95,10 @@ export default {
     { matchDepTypes: ['peerDependencies'], rangeStrategy: 'widen' },
     // The oldest Node that `pnpm create @vyoh` works on.
     { matchDepTypes: ['engines'], enabled: false },
+    // Someone writes these by hand, with the reason beside it. They are in
+    // pnpm-workspace.yaml, and in a project the bot changes only package.json and the
+    // lockfile. An `enabled: true` in `vulnerabilityAlerts` would undo this.
+    { matchDepTypes: ['pnpm-workspace.overrides'], enabled: false },
 
     // Only in this repo. The newest version by number can be a test build, and the tag
     // `rc` never is. Once 1.0 is out, this has to follow `latest`.
