@@ -1,6 +1,6 @@
-# Calls the repo's own scripts and decides nothing itself: what is checked is in
-# the `verify` script of each package.json, and what is uploaded in
-# deployer/scripts/ and packages/create/scripts/release.ts. Actions are pinned
+# Calls the repo's own scripts, and decides only what runs at the same time: what
+# is checked is in the `verify` scripts of each package.json, and what is uploaded
+# in deployer/scripts/ and packages/create/scripts/release.ts. Actions are pinned
 # by commit, with the version they had beside it.
 name: pipeline
 
@@ -25,23 +25,85 @@ env:
   FORCE_COLOR: 1
 
 jobs:
-  # The merge rule on main asks for this job by name.
-  verify:
-    if: github.event_name == 'pull_request'
+  # What `pnpm verify` checks one after the other on a laptop, in jobs that run
+  # at the same time: these, and `image`. Each starts from a fresh clone. A step
+  # that is added to the root's `verify`, or to the deployer's, needs a place here
+  # as well.
+  parts:
+    name: ${{ matrix.part }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      # One run then shows everything that is wrong.
+      fail-fast: false
+      matrix:
+        include:
+          # Leaves out what has a line of its own here, so that a new package
+          # is checked too.
+          - part: formatting, server
+            run: >-
+              pnpm exec biome check &&
+              pnpm --workspace-concurrency=1 --filter './packages/*'
+              --filter '!@vyoh/platform' --filter '!@vyoh/create' run verify
+          - part: platform
+            run: pnpm --filter @vyoh/platform run verify
+          - part: create
+            run: pnpm --filter @vyoh/create run verify
+          - part: deployer
+            run: pnpm --filter deployer run verify:source
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - run: pnpm verify
+      - run: ${{ matrix.run }}
 
-  # The deployer's image that is uploaded is the one this job just tested.
-  main:
+  # The deployer's tests that use its image. After a merge, `upload` gets that
+  # same image from here.
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      id: ${{ steps.save.outputs.id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm --filter deployer run verify:image
+      - id: save
+        if: github.event_name == 'push'
+        run: pnpm --filter deployer run save "$RUNNER_TEMP/deployer-image.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: deployer-image
+          path: ${{ runner.temp }}/deployer-image.tar
+          if-no-files-found: error
+          overwrite: true # when the job is repeated
+          retention-days: 7 # an upload that failed can be repeated for so long
+
+  # The merge rule on main asks for this job by name. It always runs, because
+  # GitHub skips a job when one that it needs has failed, and lets a merge
+  # through when the job it asks for was skipped.
+  verify:
+    needs: [parts, image]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # Anything else than a success stops it: also cancelled, and skipped.
+      - run: jq --exit-status 'map_values(.result) | ., all(. == "success")' <<< "$NEEDS"
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+
+  # The only job that may write to the registry. It builds nothing: it uploads
+  # the image that `image` tested, and stops when it got another one.
+  upload:
+    needs: [verify, image]
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
       packages: write
@@ -50,7 +112,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - run: pnpm verify
+      # Not in the checkout, where a new file would make the commit `-dirty`.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deployer-image
+          path: ${{ runner.temp }}
+      - run: pnpm --filter deployer run load "$RUNNER_TEMP/deployer-image.tar" "$TESTED"
+        env:
+          TESTED: ${{ needs.image.outputs.id }}
       - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         env:
           TOKEN: ${{ github.token }}
@@ -61,7 +130,7 @@ jobs:
   # name of this file and the environment, so no key is stored. Its settings take
   # a version from here only as an offer, which the owner approves there.
   release:
-    needs: main
+    needs: upload
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # GitHub gives it to main only. npm does not look at the branch, so without

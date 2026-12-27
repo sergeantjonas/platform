@@ -30,6 +30,13 @@ export function readImage(): Image {
   return { tag: `${NAME}:${commit}`, commit, nodeVersion, repo };
 }
 
+/** Which image has this tag. It stays the same when the image goes to another machine. */
+export function idOf(tag: string): string {
+  const id = read('docker', ['image', 'inspect', '--format', '{{.Id}}', tag]);
+  if (!id) throw new Stopped(`There is no image ${tag}. Run \`pnpm verify\` first.`);
+  return id;
+}
+
 /**
  * The name to upload the image under. Stops when the image is not fit to be
  * uploaded, and changes nothing.

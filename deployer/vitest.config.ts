@@ -2,9 +2,11 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
+    // Those that use the deployer's own image end in `.image.test.ts`. The pipeline
+    // runs them in the job that builds it, and the others in a second one.
     include: ['tests/**/*.test.ts'],
     globalSetup: 'tests/versions.ts',
-    // One for each of the slow files. They mostly wait, and GitHub's machine
+    // Room for all the slow files of one job. They mostly wait, and GitHub's machine
     // would otherwise run three at a time and the others after them.
     maxWorkers: 5,
     // In every file. A project takes up to three networks, and Docker has room for
