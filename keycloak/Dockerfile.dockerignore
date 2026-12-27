@@ -1,0 +1,4 @@
+# Nothing goes to Docker unless it is named here.
+*
+!keycloak/bring-in
+!keycloak/settings.yaml

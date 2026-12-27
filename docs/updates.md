@@ -21,6 +21,7 @@ How a project is made, checked and deployed is in [`starter.md`](starter.md), an
 | The pinned GitHub Actions | a pull request a quarter from Dependabot | by hand, with `pipeline.yml` |
 | The Postgres image, within 18 | a pull request | nothing: it comes with a new deployer and our packages |
 | Docker's command in the deployer's image, and Renovate itself | a pull request | nothing |
+| Keycloak, and the tool that brings in its settings | a pull request for each | nothing |
 | The deployer's image | uploaded after every merge | by hand in `infra`, as now |
 
 - **Three days.** Renovate proposes a version three days after its release, because an author can withdraw it from npm in that time. The same goes for Docker images, and for Renovate itself. Our own packages skip the wait: the owner has approved them. A pull request for a known security problem comes at once, from GitHub's alerts, but until the version is three days old it waits for us.
@@ -195,7 +196,7 @@ Each step fits one session. Changing settings on GitHub waits for a yes from the
 
 | What | When |
 |---|---|
-| New versions of Keycloak, of the tool that brings in its settings, and of oauth2-proxy: a pull request in `platform` that waits for us, and then the new digests in `infra` by hand | with the steps for sign-in that add each image (see [`sign-in.md`](sign-in.md)) |
+| New versions of oauth2-proxy: a pull request in `platform` that waits for us, as for Keycloak and the tool that brings in its settings. Then the new digests in `infra` by hand | with the steps for sign-in that add its image and put them on the server (see [`sign-in.md`](sign-in.md)) |
 | A job without any key prepares `contract.json` and the bot adds it | when running the command in every project becomes a chore |
 | Updates in `infra`: the deployer's image, Docker and Ansible | when it can have branch rules, or the devhub keeps the list |
 | A page that shows which project runs which version | with the devhub |

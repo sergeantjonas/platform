@@ -1,0 +1,79 @@
+# The settings of `id.vyoh.gg`. `bring-in` puts these into Keycloak after every
+# start. What is not named here stays as it is, also when it was changed by hand,
+# so a setting that signing in relies on is named, also with Keycloak's own value.
+# This file is public.
+realm: vyoh
+enabled: true
+displayName: vyoh.gg
+
+# Only the owner makes accounts.
+registrationAllowed: false
+resetPasswordAllowed: false
+
+# In seconds: 30 days without a visit, and 90 days at most.
+rememberMe: true
+ssoSessionIdleTimeout: 2592000
+ssoSessionMaxLifespan: 7776000
+# 0: the same for who ticked "Remember me".
+ssoSessionIdleTimeoutRememberMe: 0
+ssoSessionMaxLifespanRememberMe: 0
+# Two pages of a project may ask with the same key at the same moment.
+revokeRefreshToken: false
+
+# Two wrong passwords within a second lock the password for a minute, and so does
+# every 30th one, a minute longer each time, up to 15. Never for good, because a
+# stranger could then lock out the owner. A passkey works during a lock.
+bruteForceProtected: true
+quickLoginCheckMilliSeconds: 1000
+minimumQuickLoginWaitSeconds: 60
+failureFactor: 30
+waitIncrementSeconds: 60
+maxFailureWaitSeconds: 900
+permanentLockout: false
+
+# A passkey is made for one address. With another one here, every passkey is lost.
+webAuthnPolicyPasswordlessPasskeysEnabled: true
+webAuthnPolicyPasswordlessRpId: id.vyoh.gg
+webAuthnPolicyPasswordlessRpEntityName: vyoh.gg
+# The device asks who is there, because nothing comes after the passkey, and it
+# knows the name, so there is nothing to type.
+webAuthnPolicyPasswordlessUserVerificationRequirement: required
+webAuthnPolicyPasswordlessResidentKey: required
+browserFlow: browser
+
+# The only role that Keycloak knows. The others are in each project's database.
+roles:
+  realm:
+    - name: owner
+      description: Whose projects these are
+# So a token never says more than `owner`, also for someone who may use the admin page.
+scopeMappings:
+  - clientScope: roles
+    roles: [owner]
+
+clients:
+  # Part of Keycloak. Anyone could offer it a password without the sign-in page.
+  - clientId: admin-cli
+    directAccessGrantsEnabled: false
+
+  # Registers the projects. Its key can change every registration, those above and
+  # its own too, but no account and no role, and it cannot put a role in a token that
+  # the person does not have.
+  - clientId: deployer
+    description: Registers the projects
+    publicClient: false
+    secret: $(env:DEPLOYER_SECRET)
+    standardFlowEnabled: false
+    directAccessGrantsEnabled: false
+    serviceAccountsEnabled: true
+    fullScopeAllowed: false
+    defaultClientScopes: [basic, service_account, kc-admin-api]
+clientScopeMappings:
+  realm-management:
+    - client: deployer
+      roles: [manage-clients]
+users:
+  - username: service-account-deployer
+    serviceAccountClientId: deployer
+    clientRoles:
+      realm-management: [manage-clients]

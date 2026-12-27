@@ -1,0 +1,15 @@
+{
+  "name": "keycloak",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.ts",
+    "test": "pnpm run build && vitest run",
+    "verify": "tsc && pnpm run test",
+    "save": "node scripts/save.ts",
+    "load": "node scripts/load.ts",
+    "push": "node scripts/push.ts"
+  }
+}

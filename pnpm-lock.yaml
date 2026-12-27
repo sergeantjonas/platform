@@ -26,6 +26,8 @@ importers:
 
   deployer: {}
 
+  keycloak: {}
+
   packages/create:
     dependencies:
       jsonc-parser:
