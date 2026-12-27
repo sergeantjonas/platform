@@ -1,16 +1,34 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { deployCommit } from './deploy.ts';
 import { short } from './lib/deploy-branch.ts';
-import { type Api, api, keepSecret, needRights, readSignIn, type SignIn } from './lib/github.ts';
+import {
+  type Api,
+  api,
+  keepSecret,
+  mustHave,
+  needRights,
+  readSignIn,
+  type SignIn,
+} from './lib/github.ts';
 import { makeKeyPair } from './lib/key-pair.ts';
 import { type Project, readProject } from './lib/project.ts';
 import { PROJECT_FILE } from './lib/project-file.ts';
 import { findDigest, imageName, NotPublic } from './lib/registry.ts';
 import { CheckFailed, read, run, WrongUse } from './lib/run.ts';
 import { askServer, deployerLog, type InUse, inDeployer } from './lib/server.ts';
-import { type Entry, freePort, LIST, readList, withEntry } from './lib/server-list.ts';
+import {
+  type Entry,
+  findEntry,
+  freePort,
+  LIST,
+  type Pull,
+  readList,
+  withEntry,
+} from './lib/server-list.ts';
+import { portsOf, SERVERS, serverOf, USUAL_SERVER } from './lib/servers.ts';
 import { PIPELINE } from './lib/setup.ts';
 import { type Answer, visit } from './lib/visit.ts';
+import { secretsToDo } from './secret.ts';
 
 // More than one command, and the first makes a last dump.
 const REMOVE_DATABASE =
@@ -77,7 +95,7 @@ export type World = {
   signIn: SignIn;
   api: Api;
   keepSecret: typeof keepSecret;
-  askServer: () => InUse;
+  askServer: (server: string) => InUse;
   visit: (address: string) => Promise<Answer>;
   findDigest: (image: string, commit: string) => Promise<string | undefined>;
   deployCommit: (commit: string) => Promise<void>;
@@ -91,10 +109,16 @@ export type World = {
  * there and does the rest, so it can be stopped at any point.
  */
 export async function launch(args: string[]): Promise<void> {
-  if (args.length > 0) {
-    throw new WrongUse('launch takes nothing: it puts the project in this folder online.');
+  const [option, server, ...more] = args;
+  if (option !== undefined && (option !== '--server' || !server || more.length > 0)) {
+    throw new WrongUse(
+      'launch puts the project in this folder online. Give it nothing, or --server and the name of a server.',
+    );
   }
-  await putOnline(readProject(), {
+  if (server !== undefined && !SERVERS.includes(server)) {
+    throw new WrongUse(`There is no server "${server}". There are: ${SERVERS.join(', ')}.`);
+  }
+  const world = {
     signIn: readSignIn(),
     api,
     keepSecret,
@@ -104,17 +128,20 @@ export async function launch(args: string[]): Promise<void> {
     deployCommit,
     // The deployer reads the list every minute, and nginx follows right after it.
     times: { untilKnown: 3 * 60_000, betweenLooks: 5_000 },
-  });
+  };
+  await putOnline(readProject(), world, server);
 }
 
-export async function putOnline(project: Project, world: World): Promise<void> {
+/** Without a server, the project goes where the list has it, and a new one to the usual one. */
+export async function putOnline(project: Project, world: World, asked?: string): Promise<void> {
   const { signIn } = world;
   const repo = project.repo.replace('https://github.com/', '') || `${signIn.login}/${project.name}`;
   const listRepo = `${signIn.login}/infra`;
 
   // Everything that can be refused is refused here, before anything is made.
   const onGitHub = lookAtRepo(project, repo, world);
-  const place = await findPlace(project, repo, listRepo, world);
+  const place = await findPlace(project, repo, listRepo, world, asked);
+  const server = serverOf(place.entry);
 
   step(`the public repo https://github.com/${repo}`, onGitHub !== 'nothing', () =>
     makeRepo(project, repo, world.api),
@@ -127,7 +154,8 @@ export async function putOnline(project: Project, world: World): Promise<void> {
   giveKey(repo, world);
   protect(repo, world.api);
   let pull = place.pull;
-  step(`an entry for the server's list, with port ${place.entry.port}`, place.isKnown, () => {
+  const where = `${server === USUAL_SERVER ? '' : `on ${server} `}with port ${portsOf(place.entry).join(' and ')}`;
+  step(`an entry for the server's list, ${where}`, place.isKnown, () => {
     pull = proposeEntry(place.entry, listRepo, world.api);
   });
 
@@ -150,18 +178,22 @@ export async function putOnline(project: Project, world: World): Promise<void> {
     world.api,
     `repos/${repo}/branches/main`,
   ).commit;
+  // Until the entry is on the list, only this says where the project goes.
+  const again = `pnpm platform launch${server === USUAL_SERVER ? '' : ` --server ${server}`}`;
   const toDo = [
-    ...(pull ? [pullToDo(pull, listRepo, world.api)] : []),
+    ...(pull ? [pullToDo(pull, listRepo, again, world.api)] : []),
+    ...secretsToDo(project, listRepo, world.api),
     ...(await imageToDo(project, repo, sha, world)),
   ];
   if (toDo.length > 0) {
-    const last = 'Run `pnpm platform launch` again, for the first deploy.';
+    if (now !== 'not running') toDo.unshift(...addressToDo(project.address, server));
+    const last = `Run \`${again}\` again, for the first deploy.`;
     const lines = [...toDo, last].map((line, index) => `${index + 1}. ${line}`);
     console.log(`\n${project.name} is not live yet. What is left:\n\n${lines.join('\n')}`);
     return;
   }
 
-  await untilKnown(project.address, now, world);
+  await untilKnown(project.address, server, now, world);
   turnOnDeploys(repo, world.api);
   await world.deployCommit(sha);
   console.log('Every merge goes live by itself from now on.');
@@ -228,8 +260,6 @@ function lookAtRepo(project: Project, repo: string, world: World): 'nothing' | '
   return found ? 'repo' : 'nothing';
 }
 
-type Pull = { number: number; html_url: string; head: { sha: string } };
-
 type Place = {
   entry: Entry;
   /** On the list, or in a pull request that waits for its merge. */
@@ -243,22 +273,18 @@ async function findPlace(
   repo: string,
   listRepo: string,
   { api, askServer, visit }: World,
+  asked: string | undefined,
 ): Promise<Place> {
   const wanted = { name, address, repo, audience };
-  const { entries } = readList(api, listRepo, 'main');
-  const listed = entries.find((entry) => entry.name === name);
-  if (listed) return { entry: same(listed, wanted, `the list in ${listRepo}`), isKnown: true };
-
-  const pulls = mustHave<Pull[]>(api, `repos/${listRepo}/pulls?state=open&per_page=100`);
-  const taken = [...entries];
-  for (const pull of pulls) {
-    const where = `in the open pull request ${pull.html_url}`;
-    const proposed = readList(api, listRepo, pull.head.sha, where).entries;
-    const entry = proposed.find((entry) => entry.name === name);
-    if (entry) {
-      return { entry: same(entry, wanted, `the list ${where}`), isKnown: true, pull };
+  const { known, others: taken } = findEntry(api, listRepo, name);
+  if (known) {
+    const { entry, where, pull } = known;
+    if (asked !== undefined && asked !== serverOf(entry)) {
+      throw new CheckFailed(
+        `${where} has ${name} on ${serverOf(entry)}, and not on ${asked}. A project moves to another server by hand, because its database does not go along.`,
+      );
     }
-    taken.push(...proposed);
+    return { entry: same(entry, wanted, where), isKnown: true, pull };
   }
 
   const other = taken.find((entry) => entry.address === address || isSame(entry.repo, repo));
@@ -267,22 +293,23 @@ async function findPlace(
       `"${other.name}" on the server's list, or in an open pull request for it, already has ${other.address === address ? `the address ${address}` : `the repo ${repo}`}.`,
     );
   }
-  const inUse = askServer();
+  const server = asked ?? USUAL_SERVER;
+  const inUse = askServer(server);
   // Compose would replace a container of the other project.
   if (inUse.names.includes(name)) {
     throw new CheckFailed(
-      `something else on the server is called "${name}" already. Choose another name, in ${PROJECT_FILE} and package.json.`,
+      `something else on ${server} is called "${name}" already. Choose another name, in ${PROJECT_FILE} and package.json.`,
     );
   }
   // Before the folder, because removing that leaves the database.
   if (inUse.databases.includes(name)) {
     throw new CheckFailed(
-      `the server still has the database of an earlier project called "${name}". Choose another name, in ${PROJECT_FILE} and package.json, or remove that database first. ${REMOVE_DATABASE}`,
+      `${server} still has the database of an earlier project called "${name}". Choose another name, in ${PROJECT_FILE} and package.json, or remove that database first. ${REMOVE_DATABASE}`,
     );
   }
   if (inUse.folders.includes(name)) {
     throw new CheckFailed(
-      `the server remembers an earlier project called "${name}", and would refuse the first deploys of this one. Choose another name, or make it forget that one:\n  ${inDeployer(`rm -r /state/${name}`)}`,
+      `${server} remembers an earlier project called "${name}", and would refuse the first deploys of this one. Choose another name, or make it forget that one:\n  ${inDeployer(server, `rm -r /state/${name}`)}`,
     );
   }
   const answer = await visit(address);
@@ -293,12 +320,18 @@ async function findPlace(
         : `https://${address} is in use by another site. Choose another address, in ${PROJECT_FILE}.`,
     );
   }
-  const port = freePort([...taken.map((entry) => entry.port), ...inUse.ports]);
-  return { entry: { name, address, repo, port, audience }, isKnown: false };
+  // No port is on the list twice, also not for two servers.
+  const port = freePort([...taken.flatMap(portsOf), ...inUse.ports]);
+  const entry = { name, address, repo, port, audience };
+  return { entry: server === USUAL_SERVER ? entry : { ...entry, server }, isKnown: false };
 }
 
 /** An entry that says something else than the project file is not followed: it decides on the password. */
-function same(entry: Entry, wanted: Omit<Entry, 'port'>, where: string): Entry {
+function same(
+  entry: Entry,
+  wanted: Pick<Entry, 'name' | 'address' | 'repo' | 'audience'>,
+  where: string,
+): Entry {
   if (!isSame(entry.repo, wanted.repo)) {
     throw new CheckFailed(
       `${where} has another project called "${entry.name}", from ${entry.repo}. Choose another name, in ${PROJECT_FILE} and package.json.`,
@@ -490,14 +523,25 @@ function proposeEntry(entry: Entry, repo: string, api: Api): Pull {
   });
 }
 
-function pullToDo({ number, html_url }: Pull, repo: string, api: Api): string {
+function pullToDo({ number, html_url }: Pull, repo: string, again: string, api: Api): string {
   type Details = { mergeable: boolean | null };
   // Every entry goes below the last one, so two of them cannot both be merged.
   // It is null while GitHub is still working it out.
   if (mustHave<Details>(api, `repos/${repo}/pulls/${number}`).mergeable === false) {
-    return `Close ${html_url}, because the list has changed under it. The next run opens a new one.`;
+    return `Close ${html_url}, because the list has changed under it. The next \`${again}\` opens a new one.`;
   }
   return `Merge ${html_url}. The server knows the address a minute later.`;
+}
+
+/**
+ * `*.vyoh.gg` leads to the usual server, and its certificate covers every name under
+ * that. Another server has neither.
+ */
+function addressToDo(address: string, server: string): string[] {
+  if (server === USUAL_SERVER) return [];
+  return [
+    `Point ${address} to ${server}, with a DNS record at Namecheap, and give ${server} a certificate for it, with servers/inventory.yaml in infra.`,
+  ];
 }
 
 /** What someone has to do before the server can pull the image of the newest commit. */
@@ -537,26 +581,30 @@ async function imageToDo(
 /** Waits until nginx knows the address, which takes a minute after the merge. */
 async function untilKnown(
   address: string,
+  server: string,
   first: Answer | undefined,
   { visit, times }: World,
 ): Promise<void> {
   const started = performance.now();
   let answer = first ?? (await visit(address));
   if (answer === 'nothing here') {
-    console.log(`\nWaiting until the server knows ${address}, about a minute after the merge.`);
+    console.log(`\nWaiting until ${server} knows ${address}, about a minute after the merge.`);
   }
   while (answer === 'nothing here' && performance.now() - started < times.untilKnown) {
     await sleep(times.betweenLooks);
     answer = await visit(address);
   }
+  // An address that leads to another server gives the same answers.
+  const [hint] = addressToDo(address, server);
+  const orElse = hint === undefined ? '' : `\nIf that is not done yet: ${hint}`;
   if (answer === 'nothing here') {
     throw new CheckFailed(
-      `the server still does not know ${address}. It may have refused its list, and then says why:\n  ${deployerLog}`,
+      `${server} still does not know ${address}. It may have refused its list, and then says why:\n  ${deployerLog(server)}${orElse}`,
     );
   }
   if (answer !== 'not running') {
     throw new CheckFailed(
-      `https://${address}/health gives ${answer === 'no answer' ? 'no answer' : 'an answer that is not from this project'}, where the server should say that the site is not running.`,
+      `https://${address}/health gives ${answer === 'no answer' ? 'no answer' : 'an answer that is not from this project'}, where ${server} should say that the site is not running.${orElse}`,
     );
   }
 }
@@ -578,11 +626,4 @@ function turnOnDeploys(repo: string, api: Api): void {
 function step(what: string, isThere: boolean, make: () => void): void {
   if (!isThere) make();
   console.log(isThere ? `· ${what}: already there` : `✓ ${what}`);
-}
-
-/** For what GitHub always has at that moment. */
-function mustHave<T>(api: Api, ...asked: Parameters<Api>): T {
-  const answer = api<T>(...asked);
-  if (answer === undefined) throw new CheckFailed(`GitHub has no ${asked[0]}.`);
-  return answer;
 }

@@ -1,6 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CheckFailed } from './run.ts';
 import { deployerLog, inDeployer } from './server.ts';
+import { USUAL_SERVER } from './servers.ts';
 
 // The server looks for a change every minute, tries again every minute while it
 // cannot pull, and gives a new version 30 seconds for its check. After the swap
@@ -19,6 +20,8 @@ type Site = {
   name: string;
   /** Where the site is, such as `https://hello.vyoh.gg`. */
   url: string;
+  /** Asked only after a failure. The pipeline cannot read the list, so there nobody knows. */
+  findServer?: (() => string | undefined) | undefined;
 };
 
 type Version = { deployNumber: number; commit: string };
@@ -118,12 +121,17 @@ async function askVersion(url: string): Promise<Version | undefined> {
   }
 }
 
-function reason({ name }: Site, deployNumber: number): string {
+function reason({ name, findServer }: Site, deployNumber: number): string {
+  const known = findServer?.();
+  const server = known ?? USUAL_SERVER;
   return [
+    ...(known
+      ? []
+      : [`These ask ${server}. Change that when the list has ${name} on another one.`]),
     'What the server did:',
-    `  ${deployerLog}`,
+    `  ${deployerLog(server)}`,
     'Why the version failed, when it got that far:',
-    `  ${inDeployer(`cat /state/${name}/failed-${deployNumber}.txt`)}`,
+    `  ${inDeployer(server, `cat /state/${name}/failed-${deployNumber}.txt`)}`,
   ].join('\n');
 }
 

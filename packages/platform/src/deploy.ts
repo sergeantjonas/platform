@@ -3,6 +3,7 @@ import { readClone } from './lib/clone.ts';
 import { short, type Wanted, writeDeploy } from './lib/deploy-branch.ts';
 import { findDigest, imageName } from './lib/registry.ts';
 import { CheckFailed, WrongUse } from './lib/run.ts';
+import { findServerIfPossible } from './lib/server.ts';
 import { waitUntilLive } from './lib/wait.ts';
 
 /**
@@ -77,7 +78,8 @@ async function bringLive(
   const url = `https://${project.address}`;
   console.log(`Waiting for ${url}. The server looks for a new deploy every minute.`);
   console.log('Stopping this command does not stop the deploy.');
-  const live = await waitUntilLive({ name: project.name, url }, written);
+  const site = { name: project.name, url, findServer: () => findServerIfPossible(project.name) };
+  const live = await waitUntilLive(site, written);
   return live === deployNumber
     ? `Deploy ${deployNumber} is live at ${url}, with commit ${short(commit)}.`
     : `Deploy ${deployNumber} was live at ${url}, and deploy ${live} has already followed it.`;

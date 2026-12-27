@@ -44,7 +44,7 @@ async function damagedProject(
 async function withSsh(container: string): Promise<NodeJS.ProcessEnv> {
   const bin = await mkdtemp(join(folders.stateDirectory, 'bin-'));
   const script = `#!/bin/sh
-while [ "$1" != vyoh ]; do shift; done
+while [ "$1" != vyoh ]; do shift || exit 255; done
 shift
 exec sh -c "$(echo "$*" | sed 's/platform_deployer-deployer-1/${container}/')"
 `;
@@ -191,12 +191,11 @@ describe('a restore', () => {
     const env = await withSsh(`${PREFIX}asked`);
     const restore = (file?: string, input = '') =>
       platform(['backup', 'restore', project.name, ...(file ? [file] : [])], { env, input });
+    const refused = (reason: string) => ({ status: 1, output: expect.stringContaining(reason) });
     writeList(deployer.repos, []);
     await deployer.start();
-    expect(await restore()).toEqual({
-      status: 1,
-      output: expect.stringContaining(`there is no dump of ${project.name} on the server`),
-    });
+    await deployer.says('the list has no projects for vyoh');
+    expect(await restore()).toEqual(refused(`${project.name} is not on the list of projects`));
 
     // A copy from Backblaze comes there before the project does.
     const copy = join(folders.backupsDirectory, 'asked');
@@ -204,6 +203,8 @@ describe('a restore', () => {
     const container = `${PREFIX}asked`;
     const entry = { ...project, address: 'asked.example.com', audience: 'users' as const };
     writeList(deployer.repos, [entry]);
+    await deployer.says(`the list has ${project.name} for vyoh`);
+    expect(await restore()).toEqual(refused(`there is no dump of ${project.name} on vyoh`));
     writeDeploy(deployer.repos, entry, 1, GOOD);
     await deployer.says(`${project.name}: 1 is live`);
     await query(project, 'set role app; create table kept as select 42 as value');

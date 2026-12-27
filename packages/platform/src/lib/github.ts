@@ -32,6 +32,13 @@ export const api: Api = <T>(path: string, change?: Change): T | undefined => {
   throw new CheckFailed(`GitHub did not ${what} ${path}: ${stderr.trim() || 'gh gave no reason'}`);
 };
 
+/** For what GitHub always has at that moment. */
+export function mustHave<T>(api: Api, ...asked: Parameters<Api>): T {
+  const answer = api<T>(...asked);
+  if (answer === undefined) throw new CheckFailed(`GitHub has no ${asked[0]}.`);
+  return answer;
+}
+
 /** Puts a secret in an environment of a repo. gh encrypts it, and nothing prints it. */
 export function keepSecret(repo: string, environment: string, name: string, value: string): void {
   const to = ['--env', environment, '--repo', `github.com/${repo}`];

@@ -17,6 +17,7 @@ const commands: Record<string, () => Promise<(args: string[]) => void | Promise<
 };
 
 const USAGE = `pnpm platform launch                    puts the project online, in two runs
+pnpm platform launch --server <name>    the same, on another server than vyoh
 pnpm platform update                    makes the project fit the installed version
 pnpm platform contract                  writes contract.json from the routes
 pnpm platform secret <NAME>             asks for a secret, and seals it for the server

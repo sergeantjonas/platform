@@ -33,9 +33,10 @@ export const projectFileSchema = z.strictObject({
     /^[a-z0-9]+(-[a-z0-9]+)*$/,
   ).describe('What the folder, the image and the container are called.'),
   address: text(
-    // The server's certificate and its nginx entry cover no other.
-    'one name directly under vyoh.gg, in lower case and without https:// or a path, such as "hello.vyoh.gg"',
-    /^[a-z0-9]+(-[a-z0-9]+)*\.vyoh\.gg$/,
+    // The certificate and the nginx entry of all projects cover no other. vyoh.gg
+    // itself has its own.
+    'one name directly under vyoh.gg, or vyoh.gg itself, in lower case and without https:// or a path, such as "hello.vyoh.gg"',
+    /^([a-z0-9]+(-[a-z0-9]+)*\.)?vyoh\.gg$/,
   ).describe('Where the project is online.'),
   audience: z
     .enum(['users', 'me'], '"users", or "me" for a personal tool')

@@ -6,8 +6,8 @@ import { type Project, readProject } from './lib/project.ts';
 import { PROJECT_FILE } from './lib/project-file.ts';
 import { CheckFailed, WrongUse } from './lib/run.ts';
 import { faultInValue, SECRETS_FOLDER, sealedFile, toSeal } from './lib/secrets.ts';
-import { SERVER } from './lib/server.ts';
-import { readList } from './lib/server-list.ts';
+import { findEntry } from './lib/server-list.ts';
+import { serverOf, USUAL_SERVER } from './lib/servers.ts';
 
 /** For whom a secret is sealed. Public keys of age, in the repo with the server's list. */
 const KEYS = `${SECRETS_FOLDER}/keys.json`;
@@ -61,20 +61,25 @@ export async function giveSecret(project: Project, name: string, world: World): 
   needRights(signIn, ['repo']);
   const listRepo = `${signIn.login}/infra`;
   const repo = project.repo.replace('https://github.com/', '') || `${signIn.login}/${project.name}`;
-  // The deployer opens it only for the repo that the list has.
-  const listed = readList(api, listRepo, 'main').entries.find((one) => one.name === project.name);
-  if (listed && listed.repo.toLowerCase() !== repo.toLowerCase()) {
+  // The deployer opens it only for the repo that the list has, and only on that server.
+  const { known } = findEntry(api, listRepo, project.name);
+  if (!known) {
     throw new CheckFailed(
-      `the server's list has ${project.name} from ${listed.repo}, and this folder is ${repo}. Make them the same first.`,
+      `${project.name} is not on the list of projects, which says for which server a secret is sealed. Run \`pnpm platform launch\` first, with \`--server <name>\` for another server than ${USUAL_SERVER}: that opens a pull request for it, and this works from then on.`,
     );
   }
-  const keys = readKeys(listRepo, api);
+  if (known.entry.repo.toLowerCase() !== repo.toLowerCase()) {
+    throw new CheckFailed(
+      `${known.where} has ${project.name} from ${known.entry.repo}, and this folder is ${repo}. Make them the same first.`,
+    );
+  }
+  const server = serverOf(known.entry);
+  const keys = readKeys(listRepo, server, api);
   const file = sealedFile(project.name, name);
   const isNew = readFile(listRepo, file, 'main', api) === undefined;
 
   // Whoever puts another key there reads what is sealed after that.
   for (const [who, key] of Object.entries(keys)) console.error(`· seals it for ${who}: ${key}`);
-  if (!listed) console.error(`· the project is not on the server's list yet: seals it for ${repo}`);
   const value = await askValue(`The value of ${name} for ${project.name} (stays hidden)`);
   const fault = faultInValue(value);
   if (fault !== undefined) throw new CheckFailed(`that cannot be the value: ${fault}.`);
@@ -85,9 +90,9 @@ export async function giveSecret(project: Project, name: string, world: World): 
   const sealed = seal(toSeal({ project: project.name, repo, name }, value), Object.values(keys));
   const url = propose(
     {
-      ...{ file, content: sealed, branch: `secret/${project.name}/${name}` },
+      ...{ file, content: sealed, branch: branchOf(project.name, name) },
       title: `feat: ${isNew ? 'give' : 'change'} the secret ${name} of ${project.name}`,
-      body: `Sealed for ${SERVER} and the owner. ${project.name} gets it with its next deploy.`,
+      body: `Sealed for ${server} and the owner. ${project.name} gets it with its next deploy.`,
     },
     listRepo,
     api,
@@ -98,12 +103,31 @@ export async function giveSecret(project: Project, name: string, world: World): 
   );
 }
 
+const branchOf = (project: string, name: string) => `secret/${project}/${name}`;
+
+/** What someone still has to do for the secrets of a project, before its first deploy can use them. */
+export function secretsToDo({ name, needs }: Project, listRepo: string, api: Api): string[] {
+  return needs.secrets.flatMap((secret) => {
+    if (readFile(listRepo, sealedFile(name, secret), 'main', api)) return [];
+    const waiting = pullFrom(branchOf(name, secret), listRepo, api);
+    if (waiting) return [`Merge ${waiting.html_url}, which gives the server the secret ${secret}.`];
+    return [`Give the server the secret ${secret}: \`pnpm platform secret ${secret}\``];
+  });
+}
+
+/** The open pull request of a branch, if there is one. */
+function pullFrom(branch: string, repo: string, api: Api): { html_url: string } | undefined {
+  const [owner] = repo.split('/');
+  const query = `state=open&base=main&head=${owner}:${branch}`;
+  return api<{ html_url: string }[]>(`repos/${repo}/pulls?${query}`)?.[0];
+}
+
 /** The public keys of the project's server and of the owner. */
-function readKeys(repo: string, api: Api): Record<string, string> {
+function readKeys(repo: string, server: string, api: Api): Record<string, string> {
   const file = readFile(repo, KEYS, 'main', api);
   if (file === undefined) {
     throw new CheckFailed(
-      `${repo} has no ${KEYS}. It has to hold the public keys: { "owner": "age1…", "servers": { "${SERVER}": "age1…" } }`,
+      `${repo} has no ${KEYS}. It has to hold the public keys: { "owner": "age1…", "servers": { "${server}": "age1…" } }`,
     );
   }
   let content: z.infer<typeof keysSchema>;
@@ -113,9 +137,9 @@ function readKeys(repo: string, api: Api): Record<string, string> {
     const reason = error instanceof z.ZodError ? z.prettifyError(error) : (error as Error).message;
     throw new CheckFailed(`${KEYS} in ${repo} is wrong:\n${reason}`);
   }
-  const server = content.servers[SERVER];
-  if (server === undefined) throw new CheckFailed(`${KEYS} in ${repo} has no key of ${SERVER}.`);
-  return { [SERVER]: server, 'the owner': content.owner };
+  const key = content.servers[server];
+  if (key === undefined) throw new CheckFailed(`${KEYS} in ${repo} has no key of ${server}.`);
+  return { [server]: key, 'the owner': content.owner };
 }
 
 function readFile(repo: string, path: string, ref: string, api: Api) {
@@ -127,11 +151,7 @@ type Proposal = { file: string; content: string; branch: string; title: string; 
 
 /** Puts a file in a pull request, or in the one that waits with it already. Returns its address. */
 function propose({ file, content, branch, title, body }: Proposal, repo: string, api: Api): string {
-  const [owner] = repo.split('/');
-  const pulls = `repos/${repo}/pulls`;
-  const waiting = api<{ html_url: string }[]>(
-    `${pulls}?state=open&base=main&head=${owner}:${branch}`,
-  )?.[0];
+  const waiting = pullFrom(branch, repo, api);
   if (!waiting) {
     const main = api<{ object: { sha: string } }>(`repos/${repo}/git/ref/heads/main`);
     if (!main) throw new CheckFailed(`${repo} has no branch main.`);
@@ -152,7 +172,7 @@ function propose({ file, content, branch, title, body }: Proposal, repo: string,
   });
   if (waiting) return waiting.html_url;
   const pull = { title, head: branch, base: 'main', body };
-  const opened = api<{ html_url: string }>(pulls, { method: 'POST', body: pull });
+  const opened = api<{ html_url: string }>(`repos/${repo}/pulls`, { method: 'POST', body: pull });
   if (!opened) throw new CheckFailed(`GitHub opened no pull request in ${repo}.`);
   return opened.html_url;
 }
