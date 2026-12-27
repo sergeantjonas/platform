@@ -1,19 +1,22 @@
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { serverOf } from '../../packages/platform/src/lib/servers.ts';
 import { deploy, resume, type Version } from './deploy.ts';
-import { replaceFile } from './files.ts';
+import { keepCopy } from './files.ts';
 import { fileIn, findIn } from './git.ts';
-import { type Entry, parseDeploy, parseList } from './list.ts';
+import { type Entry, listFor, parseDeploy, parseList } from './list.ts';
 import { restoreIfAsked } from './restore.ts';
 import { opener } from './secrets.ts';
 
 export type Settings = {
+  /** What the list calls this server. The projects of the others are left alone. */
+  server: string;
   stateDirectory: string;
   /** The folder on the server with the dumps, which outlives the deployer's container. */
   backupsDirectory: string;
   /**
-   * The repo with the server's list, as `projects.json` on `main`. The sealed
+   * The repo with the list of projects, as `projects.json` on `main`. The sealed
    * secrets of the projects are in it too.
    */
   listRepo: string;
@@ -27,17 +30,21 @@ export type Settings = {
   log: (message: string) => void;
 };
 
-/** Keeps every project on the server's list at the version it wants. Never ends. */
+/** Keeps every project that the list has for this server at the version it wants. Never ends. */
 export async function run(settings: Settings): Promise<void> {
-  const { stateDirectory, backupsDirectory, registry, intervalMs, log } = settings;
+  const { server, stateDirectory, backupsDirectory, registry, intervalMs, log } = settings;
   await mkdir(stateDirectory, { recursive: true });
   const listCopy = join(stateDirectory, 'list.git');
   const readList = fileIn(listCopy, 'main', 'projects.json');
   const openSecrets = opener((path) => findIn(listCopy, 'main', path), settings.secretsKey);
-  const copy = join(stateDirectory, 'projects.json');
+  // For a start without a network, and only the own projects for the script of nginx.
+  const wholeCopy = join(stateDirectory, 'list.json');
+  const ownCopy = join(stateDirectory, 'projects.json');
   const firstLook = Promise.withResolvers<void>();
   let entries = new Map<string, Entry>();
   const followed = new Set<string>();
+
+  const ownIn = (text: string) => parseList(text).filter((entry) => serverOf(entry) === server);
 
   function use(list: Entry[]): void {
     entries = new Map(list.map((entry) => [entry.name, entry]));
@@ -66,7 +73,7 @@ export async function run(settings: Settings): Promise<void> {
         const entry = entries.get(name);
         if (!resumed || !entry) {
           followed.delete(name);
-          say('it is not on the list any more, and is left as it is');
+          say(`it is not on the list for ${server} any more, and is left as it is`);
           return 'stop';
         }
         let wanted: Version;
@@ -85,10 +92,10 @@ export async function run(settings: Settings): Promise<void> {
 
   // Without waiting for the network: after a reboot it can take a while, and a
   // project whose swap was cut off is down until then.
-  let last: string | undefined;
   try {
-    last = await readFile(copy, 'utf8');
-    use(parseList(last));
+    // A deployer that knew one server left only the second.
+    const last = readFile(wholeCopy, 'utf8').catch(() => readFile(ownCopy, 'utf8'));
+    use(ownIn(await last));
   } catch (error) {
     // There is none on a new server, and the list itself comes next.
     log(`starting without a copy of the list: ${messageOf(error)}`);
@@ -97,11 +104,15 @@ export async function run(settings: Settings): Promise<void> {
   await repeat(intervalMs, log, async (say) => {
     try {
       const text = await readList(settings.listRepo);
-      const list = parseList(text);
-      if (text !== last) {
-        await replaceFile(copy, text);
-        last = text;
-        say(`the list has ${list.map((entry) => entry.name).join(', ') || 'no projects'}`);
+      const list = ownIn(text);
+      // Each by itself: a stop can come between the two.
+      const changed = [
+        await keepCopy(wholeCopy, text),
+        await keepCopy(ownCopy, listFor(server, text)),
+      ];
+      if (changed.includes(true)) {
+        const names = list.map((entry) => entry.name).join(', ');
+        say(`the list has ${names || 'no projects'} for ${server}`);
       }
       use(list);
     } catch (error) {

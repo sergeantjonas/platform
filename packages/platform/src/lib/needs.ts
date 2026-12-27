@@ -13,6 +13,7 @@ const FORMAT = 1;
 
 /** The one container of a project that does not name its containers. */
 export const APP = 'app';
+export const CONTAINER_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** Memory is in MB. */
 export type Limits = { memory: number; cpus: number };
@@ -86,7 +87,7 @@ export function readNeeds(
 }
 
 function mistakesIn(name: string, container: unknown): string[] {
-  if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(name)) return [`the container ${JSON.stringify(name)}`];
+  if (!CONTAINER_NAME.test(name)) return [`the container ${JSON.stringify(name)}`];
   if (!isObject(container)) return [`nothing for ${name}`];
   const { memory, cpus, database, secrets, start, ...unknown } = container;
   const isStart = start === undefined || (typeof start === 'string' && start.trim() !== '');

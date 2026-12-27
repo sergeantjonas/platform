@@ -1,19 +1,27 @@
+import { CONTAINER_NAME } from '../../packages/platform/src/lib/needs.ts';
+import { portsOf, SERVERS, serverOf, WEB } from '../../packages/platform/src/lib/servers.ts';
 import { mistakesIn, type Project, type Version } from './deploy.ts';
 
-/** A project as the server's list describes it. */
+/** A project as the list describes it. */
 export type Entry = Project & {
   address: string;
   /** Not used here: nginx asks for a password when it is "me". */
   audience: 'users' | 'me';
+  /** Left out: the usual one. */
+  server?: string;
+  /** In the place of `port` in the list. `port` is then the one that the address leads to. */
+  ports?: Record<string, number>;
 };
 
+const FIELDS = ['name', 'address', 'repo', 'server', 'port', 'ports', 'audience'];
 const FORMAT = 1;
-// Kept free on the server for these projects.
+// Kept free on every server for these projects.
 const PORTS = { first: 2100, last: 2199 };
 
 /**
- * Reads the server's list. One mistake refuses all of it: of two entries with
- * the same name, nobody can tell here which one is meant.
+ * Reads the list, with the projects of every server. One mistake refuses all of it:
+ * of two entries with the same name, nobody can tell here which one is meant. That
+ * also holds when they are on two servers, so a project can move to another one.
  */
 export function parseList(text: string): Entry[] {
   const entries: Entry[] = JSON.parse(text)?.projects;
@@ -21,24 +29,68 @@ export function parseList(text: string): Entry[] {
   const mistakes = entries.flatMap((entry, index) =>
     mistakesInEntry(entry ?? {}).map((mistake) => `${mistake} in entry ${index + 1}`),
   );
-  for (const key of ['name', 'address', 'repo', 'port'] as const) {
-    const values = entries.map((entry) => String(entry?.[key]).toLowerCase());
+  const mistakeIfTwice = (what: string, all: unknown[]) => {
+    const values = all.map((value) => String(value).toLowerCase());
     const twice = values.find((value, index) => values.indexOf(value) !== index);
-    if (twice !== undefined) mistakes.push(`the ${key} ${twice} twice`);
+    if (twice !== undefined) mistakes.push(`the ${what} ${twice} twice`);
+  };
+  for (const key of ['name', 'address', 'repo'] as const) {
+    mistakeIfTwice(
+      key,
+      entries.map((entry) => entry?.[key]),
+    );
   }
+  mistakeIfTwice(
+    'port',
+    entries.flatMap((entry) => portsOf(entry ?? {})),
+  );
   if (mistakes.length > 0) throw new Error(`it has ${mistakes.join(' and ')}`);
-  return entries;
+  return entries.map((entry) => ({ ...entry, port: entry.port ?? (entry.ports?.[WEB] as number) }));
+}
+
+/**
+ * The same list with only the projects of one server, and their entries as they were
+ * written. The script that tells nginx about them reads it.
+ */
+export function listFor(server: string, text: string): string {
+  const { projects } = JSON.parse(text) as { projects: Entry[] };
+  const own = projects.filter((entry) => serverOf(entry) === server);
+  return `${JSON.stringify({ projects: own }, null, 2)}\n`;
 }
 
 function mistakesInEntry(entry: Entry): string[] {
-  const mistakes = mistakesIn(entry);
-  const { address, repo, port, audience } = entry;
-  if (port < PORTS.first || port > PORTS.last) mistakes.push(`the port ${port}`);
+  const { address, repo, audience } = entry;
+  const server = serverOf(entry);
+  const mistakes = mistakesInPorts(entry);
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(address)) mistakes.push(`the address "${address}"`);
   if (!/^[\w-]+\/[\w.-]+$/.test(repo)) mistakes.push(`the repo "${repo}"`);
   if (audience !== 'users' && audience !== 'me') mistakes.push(`the audience "${audience}"`);
+  // No deployer would take it, and nothing would say so.
+  if (!SERVERS.includes(server)) mistakes.push(`the server "${server}"`);
+  // Passing over a "servers" would start the project here. The same goes for a field
+  // that only a newer deployer knows.
+  for (const field of Object.keys(entry)) {
+    if (!FIELDS.includes(field)) mistakes.push(`the unknown field "${field}"`);
+  }
   return mistakes;
 }
+
+/** The names of containers and the ports end up in a file of nginx. */
+function mistakesInPorts({ name, port, ports, repo }: Entry): string[] {
+  if (ports === undefined) return mistakesIn({ name, port, repo }).concat(outside(port));
+  const named = typeof ports === 'object' && ports !== null ? Object.entries(ports) : [];
+  const mistakes = mistakesIn({ name, port: PORTS.first, repo });
+  if (port !== undefined) mistakes.push('both "port" and "ports"');
+  if (!named.some(([container]) => container === WEB)) mistakes.push(`no port for "${WEB}"`);
+  for (const [container, one] of named) {
+    if (!CONTAINER_NAME.test(container)) mistakes.push(`the container "${container}"`);
+    mistakes.push(...(Number.isInteger(one) ? outside(one) : [`the port ${one}`]));
+  }
+  return mistakes;
+}
+
+const outside = (port: number) =>
+  port < PORTS.first || port > PORTS.last ? [`the port ${port}`] : [];
 
 /**
  * Reads the version a project wants from its `deploy.json`. That file names

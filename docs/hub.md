@@ -45,7 +45,7 @@ flowchart LR
 
 The list in `infra` stays one file. An entry can say `"server": "vyoh-argus"`, and without that the project is on `vyoh`. Each deployer reads the whole list and takes only its own projects. Names, addresses and ports may be there once, over both servers. A project with several containers has `ports`, with a port for each, in the place of `port`. Its address may be `vyoh.gg` itself. Both are for vyoh.gg, which comes with the move. The other option was a list per server, where nothing would notice the same name in both.
 
-- **The deployer ignores a field that it does not know,** and the version that runs now would start a project of argus on `vyoh`. So `vyoh` gets the new deployer before the list gets its first `server`, and the new script for nginx before the first `ports`.
+- **An older deployer ignores a field that it does not know,** and the one from step 1 would start a project of argus on `vyoh`. So `vyoh` gets the new deployer before the list gets its first `server`, and the new script for nginx before the first `ports`. The new one refuses a list with a field that it does not know, so it changes nothing instead.
 - **The script that tells nginx about the projects** writes everything in the deployer's copy of the list. So the deployer keeps two: `projects.json` with only its own projects, for that script, and the whole list under a new name. The script writes a name for every port, such as `platform_engram_app` for an entry with `port` and `platform_vyoh-gg_api` for one in `ports`, so an nginx file of a project itself can use it.
 - `pnpm platform launch --server vyoh-argus` puts a project there. The other commands find the server in the list.
 - A project moves to another server by hand: its database does not go along.

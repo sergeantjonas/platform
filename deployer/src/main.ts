@@ -1,8 +1,10 @@
 // The deployer. Runs until it is stopped, which it can be at any point.
 
+import { SERVERS } from '../../packages/platform/src/lib/servers.ts';
 import { run } from './run.ts';
 
 const {
+  SERVER = '',
   LIST_REPO,
   STATE_DIRECTORY = '/state',
   BACKUPS_DIRECTORY = '/backups',
@@ -12,10 +14,16 @@ const {
   INTERVAL_SECONDS = '60',
 } = process.env;
 const intervalMs = Number(INTERVAL_SECONDS) * 1000;
+// Without a usual one: a deployer that forgot which server it is on would start the
+// projects of another one.
+if (!SERVERS.includes(SERVER)) {
+  throw new Error(`SERVER is "${SERVER}". Set it to ${SERVERS.join(' or ')}.`);
+}
 if (!LIST_REPO) throw new Error('Set LIST_REPO to the repo with the list of projects.');
 if (!(intervalMs > 0)) throw new Error(`INTERVAL_SECONDS is "${INTERVAL_SECONDS}".`);
 
 await run({
+  server: SERVER,
   stateDirectory: STATE_DIRECTORY,
   backupsDirectory: BACKUPS_DIRECTORY,
   listRepo: LIST_REPO,

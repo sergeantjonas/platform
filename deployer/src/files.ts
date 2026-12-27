@@ -72,6 +72,14 @@ export async function replaceFile(path: string, content: string, mode?: number):
   await moveInPlace(temporary, path);
 }
 
+/** Replaces a file only when that changes it, and returns whether it did. */
+export async function keepCopy(path: string, content: string): Promise<boolean> {
+  const before = await readFile(path, 'utf8').catch(() => undefined);
+  if (before === content) return false;
+  await replaceFile(path, content);
+  return true;
+}
+
 /** Gives a complete file its real name, and waits until the disk has that too. */
 export async function moveInPlace(temporary: string, path: string): Promise<void> {
   await rename(temporary, path);

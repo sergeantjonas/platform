@@ -64,7 +64,7 @@ describe.concurrent("the deployer's own image", () => {
     expect([await isHere('none'), await isHere('none, and newer')]).toEqual([true, true]);
 
     writeList(repos, [two]);
-    await deployer.says(`${one.name}: it is not on the list any more`);
+    await deployer.says(`${one.name}: it is not on the list for vyoh any more`);
     expect([await ask(one.port), await ask(two.port)]).toEqual([3, 2]);
 
     const history = await deployer.history();
@@ -110,15 +110,17 @@ describe.concurrent("the deployer's own image", () => {
 
     await deployer.start();
     await deployer.says('watching 1');
+    // Neither the list nor the project's repo can be read when it starts again, and it
+    // has the one copy of the list that a deployer from before the second server kept.
+    await rename(join(repos, 'list.git'), join(repos, 'list.away'));
+    await deployer.says('cannot use the list, so nothing changes');
+    await deployer.run('rm', '/state/list.json');
     await deployer.stop();
     await expect.poll(() => ask(project.port), { timeout: 5_000 }).toBe(1);
-
-    // Neither the list nor the project's repo can be read when it starts again.
-    await rename(join(repos, 'list.git'), join(repos, 'list.away'));
     await rename(join(repos, OWNER), join(repos, 'away'));
     await deployer.start();
     await deployer.says('1 is live');
-    await deployer.says('cannot use the list, so nothing changes');
+    await deployer.says('cannot use the list, so nothing changes', 2);
     await deployer.says('cannot use its deploy.json');
 
     await rename(join(repos, 'list.away'), join(repos, 'list.git'));
@@ -130,5 +132,80 @@ describe.concurrent("the deployer's own image", () => {
     await deployer.says('1 is back');
     expect(await ask(project.port)).toBe(1);
     expect(await deployer.history()).toEqual(['stopped 1 live', 'stopped 2 failed']);
+  });
+
+  test('does not start without the name of its server', async ({ onTestFinished }) => {
+    for (const [name, server] of Object.entries({ nameless: '', unknown: 'argus' })) {
+      const deployer = await deployerContainer(name, 'none', onTestFinished, { server });
+      await deployer.start();
+      await deployer.says(`SERVER is "${server}". Set it to vyoh or vyoh-argus.`);
+    }
+  });
+
+  test('takes only the projects of its own server from the list', async ({
+    expect,
+    onTestFinished,
+  }) => {
+    const here = entryOf('here', 2136);
+    const there = { ...entryOf('there', 2137), server: 'vyoh-argus' };
+    const several = entryOf('several', 2138);
+    const { port, ...rest } = several;
+    const withPorts = { ...rest, ports: { api: 2139, web: port } };
+    for (const entry of [here, there, several]) removeAfterwards(entry, onTestFinished);
+    await publish(here, 'none');
+    await publish(there, 'none');
+    await publish(several, 'none, with two containers', 'none');
+    const registry = inject('registry');
+    const first = await deployerContainer('first-server', registry, onTestFinished);
+    const { repos } = first;
+    const settings = { server: 'vyoh-argus', repos };
+    const second = await deployerContainer('second-server', registry, onTestFinished, settings);
+    writeList(repos, [here, there, withPorts]);
+    writeDeploy(repos, here, 1, 'none');
+    writeDeploy(repos, there, 1, 'none');
+    writeDeploy(repos, several, 1, 'none, with two containers');
+    await Promise.all([first.start(), second.start()]);
+    await first.says(`the list has ${here.name}, ${several.name} for vyoh`);
+    await second.says(`the list has ${there.name} for vyoh-argus`);
+
+    // What nginx reads on each server, and what both know.
+    const read = async (deployer: typeof first, file: string) =>
+      JSON.parse(await deployer.run('cat', `/state/${file}`)).projects;
+    expect(await read(first, 'projects.json')).toEqual([here, withPorts]);
+    expect(await read(second, 'projects.json')).toEqual([there]);
+    expect(await read(second, 'list.json')).toEqual([here, there, withPorts]);
+
+    // Only the project with two containers waits for a newer deployer. One of its
+    // versions with a single container gets the port that the address leads to.
+    await first.says(`${several.name}: cannot run 1 yet: its image has web and api`);
+    writeDeploy(repos, several, 2, 'none');
+    await first.says(`${several.name}: watching 2`);
+    await first.says(`${here.name}: 1 is live`);
+    await second.says(`${there.name}: 1 is live`);
+    await expect.poll(() => ask(port), { timeout: 5_000 }).toBe(2);
+    expect([await ask(here.port), await ask(there.port)]).toEqual([1, 1]);
+
+    // As when it was stopped between the two.
+    await second.run('rm', '/state/projects.json');
+    await second.says(`the list has ${there.name} for vyoh-argus`, 2);
+    expect(await read(second, 'projects.json')).toEqual([there]);
+
+    // The same name on both servers is a mistake for both.
+    writeList(repos, [here, { ...there, name: here.name }]);
+    for (const deployer of [first, second]) await deployer.says(`the name ${here.name} twice`);
+
+    // Also from its own copy, when it starts without a network.
+    await second.stop();
+    await rename(join(repos, 'list.git'), join(repos, 'list.away'));
+    await second.start();
+    await second.says('does not appear to be a git repository');
+    const log = await second.log();
+    // Only at its very first start.
+    expect(log.filter((line) => line.startsWith('starting without a copy'))).toHaveLength(1);
+    const others = log.filter((line) => /^\S+: /.test(line));
+    expect(others.filter((line) => !line.startsWith(`${there.name}: `))).toEqual([]);
+    expect(await second.run('ls', '/state')).not.toMatch(
+      new RegExp(`${here.name}|${several.name}`),
+    );
   });
 });
