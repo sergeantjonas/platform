@@ -14,6 +14,7 @@
   },
   "scripts": {
     "format": "biome check --write",
+    "judge": "node updates/judge.ts",
     "verify": "biome check && pnpm --workspace-concurrency=1 --filter './packages/*' --filter deployer --filter keycloak --filter updates run verify"
   },
   "devDependencies": {

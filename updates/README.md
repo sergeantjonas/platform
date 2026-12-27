@@ -1,6 +1,6 @@
 # The updates
 
-Opens the pull requests with new versions, in this repo and in every project where the GitHub App `vyoh-updates` is installed. What is updated, and what the App may do, is in [`docs/updates.md`](../docs/updates.md).
+Opens the pull requests with new versions, in this repo and in every project where the GitHub App `vyoh-updates` is installed, and judges whether one may be merged. What is updated, and what the App may do, is in [`docs/updates.md`](../docs/updates.md).
 
 | File                                              | Holds                                                                     |
 | ------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -8,9 +8,10 @@ Opens the pull requests with new versions, in this repo and in every project whe
 | `fit-drizzle.ts`                                  | gives a project the Drizzle that belongs to a new version of our packages |
 | `Dockerfile`                                      | the version of Renovate, with both files                                  |
 | [`updates.yml`](../.github/workflows/updates.yml) | runs it, from Monday to Thursday early in the morning                     |
+| `judge.ts`, `lib/`                                | the command that judges a pull request                                    |
 
 ```sh
-pnpm verify  # the types, the script, and whether Renovate accepts the settings; needs Docker
+pnpm verify  # the types, both programs, and whether Renovate accepts the settings; needs Docker
 ```
 
 ## A run by hand
@@ -24,6 +25,20 @@ gh workflow run updates.yml --field early=monthly # also the lockfile, made from
 - **A security problem in a library that comes with another one:** use `early=monthly`. Renovate only raises what a `package.json` names.
 - **To try something,** push a branch to a project, for example with older versions, and add `--field early=weekly --field branch=<name>`. The pull requests then go to that branch, from branches that start with `updates-try/`. Every other repo is left alone. The settings always come from `main`. Close those pull requests and remove both kinds of branches afterwards.
 - **To see more of what Renovate does,** repeat the run on GitHub with "Enable debug logging".
+
+## Judging a pull request
+
+```sh
+pnpm judge hello 20  # in the root of this repo, before every merge
+```
+
+It checks every rule of [What merges by itself](../docs/updates.md#what-merges-by-itself), and changes nothing. It uses the sign-in of `gh`. The answer is about the one commit that it names, and with a yes it prints the line that merges exactly that commit. Run it again after a push.
+
+- **A no is not a red light.** It says what a person has to look at: a large version, for example, or a Dockerfile in `platform`, where the answer is always no.
+- **"It is not what pnpm makes from main and the new versions":** the lockfile has something in it that does not follow from the new versions. Do not merge it. When the libraries look right, a version may have become a day old in the minute between the bot and `verify`. Close it then, and let the bot make a new one.
+- **A pull request to another branch than `main`,** from a try as above, needs `--against <branch>`. The settings of that branch are used, so name only one of your own.
+
+`lib/lockfile.ts` starts npm and pnpm, but no code of a library, and needs no key. All other files start only git, and `gh` to ask GitHub, because step 7 runs them beside the key that merges.
 
 ## Pull requests
 
