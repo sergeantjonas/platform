@@ -1,0 +1,115 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from '@playwright/test';
+import { openPage, serveFiles } from './open.ts';
+
+test.beforeEach(({ context }) => serveFiles(context));
+
+for (const look of ['neutral', 'platform']) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`has no accessibility errors in the look ${look}, ${colorScheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme });
+      await openPage(page, look);
+
+      const { violations } = await new AxeBuilder({ page }).analyze();
+      expect(violations).toEqual([]);
+    });
+  }
+
+  test(`is large enough to touch on a phone in the look ${look}`, async ({ page, isMobile }) => {
+    await openPage(page, look);
+
+    const heights = await page
+      .locator('.ui-button, input.ui-input')
+      .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().height));
+    const withMouse = { neutral: 36, platform: 34 }[look];
+    expect([...new Set(heights)]).toEqual([isMobile ? 44 : withMouse]);
+    // An iPhone zooms in on a field with smaller text.
+    await expect(page.getByLabel('Address')).toHaveCSS('font-size', isMobile ? '16px' : '14px');
+  });
+
+  test(`does not scroll sideways in the look ${look}`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await openPage(page, look);
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}
+
+test('is gone with `hidden`, also without a reset', async ({ page }) => {
+  await openPage(page);
+  const button = page.getByRole('button', { name: 'Cancel' });
+  await expect(button).toBeVisible();
+
+  await page.evaluate(() => {
+    for (const part of document.querySelectorAll('.ui-button, .ui-field')) {
+      part.toggleAttribute('hidden', true);
+    }
+  });
+
+  await expect(page.locator('.ui-button:visible, .ui-field:visible')).toHaveCount(0);
+});
+
+// A look of its own, because ours hardly move.
+const moving = ':root { --duration: 200ms; --press: translateY(4px); --enter: translateY(9px); }';
+
+test('moves when pressed, and not for who asked for less movement', async ({ page }) => {
+  const button = page.getByRole('button', { name: 'Check again' }).first();
+  const press = async () => {
+    await openPage(page);
+    await page.addStyleTag({ content: moving });
+    await button.hover();
+    await page.mouse.down();
+  };
+
+  await press();
+  await expect(button).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 4)');
+
+  await page.mouse.up();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await press();
+  await expect(button).toHaveCSS('transform', 'none');
+  const still = await page.evaluate(() => {
+    const parts = [...document.querySelectorAll('.ui-button, .ui-input')];
+    const times = parts.flatMap((part) => getComputedStyle(part).transitionDuration.split(', '));
+    return {
+      times: [...new Set(times)],
+      enter: getComputedStyle(document.documentElement).getPropertyValue('--enter'),
+    };
+  });
+  expect(still).toEqual({ times: ['0s'], enter: 'none' });
+});
+
+test('has another colour under the pointer and while pressed, except when busy', async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'A phone has no pointer.');
+  // Without movement a colour changes at once, so one that comes late is not missed.
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await openPage(page);
+
+  const button = page.getByRole('button', { name: 'Save' }).first();
+  await button.hover();
+  await expect(button).toHaveCSS('background-color', 'rgb(117, 38, 214)');
+  await page.mouse.down();
+  await expect(button).toHaveCSS('background-color', 'rgb(102, 32, 191)');
+  await page.mouse.up();
+
+  const busy = page.getByRole('button', { name: 'Saving…' });
+  await busy.hover({ force: true });
+  await expect(busy).toHaveCSS('background-color', 'rgb(135, 55, 237)');
+});
+
+test('shows where the keyboard is', async ({ page }) => {
+  await openPage(page);
+
+  for (const part of [page.getByLabel('Address'), page.getByRole('button', { name: 'Cancel' })]) {
+    await part.focus();
+    await page.keyboard.press('Shift');
+    await expect(part).toHaveCSS('outline-style', 'solid');
+    await expect(part).toHaveCSS('outline-width', '2px');
+  }
+});

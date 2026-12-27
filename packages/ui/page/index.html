@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Parts of the platform</title>
+    <link rel="icon" href="data:," />
+    <script src="../mode.js"></script>
+    <link rel="stylesheet" href="../tokens.css" />
+    <link rel="stylesheet" href="../ui.css" />
+    <script>
+      // Written while the page loads, so the browser waits for this file as for the others.
+      const look = location.search === '?look=neutral' ? 'neutral' : 'platform';
+      document.write(`<link rel="stylesheet" href="../looks/${look}.css" />`);
+    </script>
+    <link rel="stylesheet" href="page.css" />
+  </head>
+  <body>
+    <header>
+      <h1>Parts of the platform</h1>
+      <form class="switches">
+        <fieldset>
+          <legend>Look</legend>
+          <label><input type="radio" name="look" value="platform" /> Platform</label>
+          <label><input type="radio" name="look" value="neutral" /> Neutral</label>
+        </fieldset>
+        <fieldset>
+          <legend>Mode</legend>
+          <label><input type="radio" name="mode" value="system" /> System</label>
+          <label><input type="radio" name="mode" value="light" /> Light</label>
+          <label><input type="radio" name="mode" value="dark" /> Dark</label>
+        </fieldset>
+      </form>
+    </header>
+
+    <main>
+      <section class="card" aria-labelledby="sign-in">
+        <p class="label">hello</p>
+        <h2 id="sign-in">Sign in to your account</h2>
+        <form class="stack" onsubmit="return false">
+          <div class="ui-field">
+            <label class="ui-field-label" for="name">Name</label>
+            <input class="ui-input" id="name" autocomplete="off" value="jonas" />
+          </div>
+          <div class="ui-field">
+            <label class="ui-field-label" for="password">Password</label>
+            <input
+              class="ui-input"
+              id="password"
+              type="password"
+              autocomplete="off"
+              aria-invalid="true"
+              aria-describedby="password-error"
+            />
+            <p class="ui-error" id="password-error">This name and password do not belong together.</p>
+          </div>
+          <button class="ui-button ui-button-primary" type="button">Sign in</button>
+          <input
+            class="ui-button ui-button-outline"
+            type="submit"
+            value="Sign in with a passkey"
+          />
+        </form>
+      </section>
+
+      <section class="card" aria-labelledby="fields">
+        <h2 id="fields">Field</h2>
+        <div class="stack">
+          <div class="ui-field">
+            <label class="ui-field-label" for="address">Address</label>
+            <input
+              class="ui-input"
+              id="address"
+              autocomplete="off"
+              placeholder="notes.vyoh.gg"
+              aria-describedby="address-hint"
+            />
+            <p class="ui-hint" id="address-hint">Only small letters, figures and dashes.</p>
+          </div>
+          <div class="ui-field">
+            <label class="ui-field-label" for="sentence">One sentence about it</label>
+            <textarea class="ui-input" id="sentence" rows="3">Keeps what I want to remember.</textarea>
+          </div>
+          <div class="ui-field">
+            <label class="ui-field-label" for="fixed">Made on (cannot change)</label>
+            <input class="ui-input" id="fixed" value="2026-12-27" disabled />
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="buttons">
+        <h2 id="buttons">Button</h2>
+        <div class="buttons">
+          <button class="ui-button ui-button-primary" type="button">Save</button>
+          <button class="ui-button ui-button-primary" type="button" aria-disabled="true">Saving…</button>
+          <button class="ui-button ui-button-outline" type="button">Check again</button>
+          <button class="ui-button ui-button-outline" type="button" aria-disabled="true">Checking…</button>
+          <button class="ui-button ui-button-quiet" type="button">Cancel</button>
+          <button class="ui-button ui-button-quiet" type="button" disabled>Not now</button>
+          <button class="ui-button ui-button-danger" type="button">Delete</button>
+          <button class="ui-button ui-button-danger" type="button" aria-disabled="true">Deleting…</button>
+          <a class="ui-button ui-button-outline" href="#states">Open hello</a>
+          <button class="ui-button ui-button-outline ui-button-icon" type="button" aria-label="Close">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.5" />
+            </svg>
+          </button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="states">
+        <h2 id="states">Colours and figures</h2>
+        <dl class="states">
+          <div>
+            <dt>hello</dt>
+            <dd class="figures">2 min</dd>
+            <dd class="fine"><span aria-hidden="true">●</span> fine</dd>
+          </div>
+          <div>
+            <dt>Engram</dt>
+            <dd class="figures">26 h</dd>
+            <dd class="late"><span aria-hidden="true">▲</span> late</dd>
+          </div>
+          <div>
+            <dt>notes</dt>
+            <dd class="figures">09:41</dd>
+            <dd class="broken"><span aria-hidden="true">✕</span> broken</dd>
+          </div>
+        </dl>
+        <p class="quiet">Quiet text, on a card.</p>
+      </section>
+
+      <section class="both" aria-labelledby="both">
+        <h2 id="both">Both modes on one page</h2>
+        <div class="card" data-mode="light">
+          <p>Always light</p>
+          <div class="ui-field">
+            <label class="ui-field-label" for="light">Name</label>
+            <input class="ui-input" id="light" autocomplete="off" placeholder="Someone" />
+          </div>
+          <div class="buttons">
+            <button class="ui-button ui-button-primary" type="button">Save</button>
+            <button class="ui-button ui-button-outline" type="button">Check again</button>
+            <button class="ui-button ui-button-danger" type="button">Delete</button>
+          </div>
+        </div>
+        <div class="card" data-mode="dark">
+          <p>Always dark</p>
+          <div class="ui-field">
+            <label class="ui-field-label" for="dark">Name</label>
+            <input class="ui-input" id="dark" autocomplete="off" placeholder="Someone" />
+          </div>
+          <div class="buttons">
+            <button class="ui-button ui-button-primary" type="button">Save</button>
+            <button class="ui-button ui-button-outline" type="button">Check again</button>
+            <button class="ui-button ui-button-danger" type="button">Delete</button>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const root = document.documentElement;
+      const { elements } = document.querySelector('.switches');
+
+      elements.look.value = look;
+      for (const choice of elements.look) {
+        choice.onchange = () => location.assign(`?look=${choice.value}`);
+      }
+
+      elements.mode.value = root.dataset.mode ?? 'system';
+      // The same cookie as in mode.js, because another domain would make a second one.
+      const everySite = location.hostname.endsWith('.vyoh.gg') ? '; domain=vyoh.gg' : '';
+      for (const choice of elements.mode) {
+        choice.onchange = () => {
+          const { value } = choice;
+          if (value === 'system') delete root.dataset.mode;
+          else root.dataset.mode = value;
+          // biome-ignore lint/suspicious/noDocumentCookie: mode.js reads it in the same way.
+          document.cookie = `vyoh-mode=${value}; path=/; max-age=${value === 'system' ? 0 : 31536000}${everySite}`;
+        };
+      }
+    </script>
+  </body>
+</html>

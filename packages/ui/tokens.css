@@ -1,0 +1,91 @@
+/* biome-ignore-all lint/complexity/noImportantStyles: a look stands in no layer, so nothing else wins from it. */
+
+/*
+ * The names that every look and every part share. A look gives the 15 values in
+ * looks/neutral.css. What is here follows from those, so a look only names it when
+ * it wants something else.
+ */
+
+/* The order of Tailwind, so it is the same whichever file a page loads first. */
+@layer theme, base, components, utilities;
+
+@layer theme {
+  :root {
+    color-scheme: light dark;
+
+    --card-foreground: var(--foreground);
+    --popover-foreground: var(--foreground);
+    --secondary: color-mix(in oklab, var(--foreground) 8%, var(--card));
+    /* The accent, for a look whose buttons have another colour. */
+    --brand: var(--primary);
+    --primary-hover: color-mix(in oklab, var(--primary) 86%, var(--background));
+    --primary-press: color-mix(in oklab, var(--primary) 76%, var(--background));
+    /* Laid over what is under the pointer, when that has no colour of its own. */
+    --hover: color-mix(in oklab, var(--foreground) 6%, transparent);
+
+    /* A picture behind the page, on top of the background. */
+    --ground: none;
+    --glass: none;
+    --scrim: rgb(0 0 0 / 0.5);
+    --shadow-overlay: 0 1px 2px rgb(0 0 0 / 0.08), 0 12px 32px -8px rgb(0 0 0 / 0.28);
+
+    --font-heading: var(--font-sans);
+    --weight-heading: 600;
+    --font-figures: var(--font-sans);
+    /* The small heading above a value or a list, and not the name of a field. */
+    --font-label: var(--font-sans);
+    --label-size: 0.8125rem;
+    --label-weight: 500;
+    --label-case: none;
+    --label-tracking: 0;
+
+    --control: 2.25rem;
+    --radius-control: var(--radius);
+    --text-control: 0.875rem;
+    --weight-control: 500;
+
+    --duration: 120ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+    --enter: none;
+    --press: none;
+  }
+
+  /* On the page, or on a part of it that has its own mode. */
+  [data-mode="light"] {
+    color-scheme: light;
+  }
+  [data-mode="dark"] {
+    color-scheme: dark;
+  }
+
+  /* A look cannot set these again. */
+  @media (prefers-reduced-motion: reduce) {
+    :root {
+      --duration: 0ms !important;
+      --enter: none !important;
+      --press: none !important;
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    :root {
+      --glass: none !important;
+    }
+  }
+}
+
+@layer base {
+  :root {
+    font-family: var(--font-sans);
+  }
+  /* Set again on a part with its own mode. It would otherwise inherit the colour
+     as the page worked it out, for the other mode. */
+  :root,
+  [data-mode] {
+    color: var(--foreground);
+  }
+  body {
+    /* Apart, because axe skips the text on a background of more than one layer. */
+    background-color: var(--background);
+    background-image: var(--ground);
+  }
+}
