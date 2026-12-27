@@ -76,7 +76,12 @@ export async function takeDown(composeProject: string): Promise<void> {
 }
 
 /** Makes this version the one that runs, and does nothing when it already is. */
-export function start(project: Project, version: Version, directory: string, databaseUrl?: string) {
+export async function start(
+  project: Project,
+  version: Version,
+  directory: string,
+  databaseUrl?: string,
+): Promise<string | undefined> {
   const app = {
     ...serviceOf(version),
     ports: [`127.0.0.1:${project.port}:${PORT}`],
@@ -84,7 +89,15 @@ export function start(project: Project, version: Version, directory: string, dat
     restart: 'unless-stopped',
   };
   const file = fileOf(project.name, app, project, databaseUrl);
-  return up(join(directory, 'compose.yaml'), file, version);
+  const path = join(directory, 'compose.yaml');
+  const fault = await up(path, file, version);
+  if (fault !== undefined) return fault;
+  // When an earlier call was cut off while it replaced the container, there are
+  // two. Compose from 5.7.0 to at least 5.8.1 then removes the old one, does not
+  // start the new one, and says that all went well. The next time it starts it.
+  const containers = await containersOf(project.name);
+  if (!containers.some((one) => one.status === 'created')) return undefined;
+  return up(path, file, version);
 }
 
 export async function composeUp(path: string, file: ComposeFile, timeout?: number): Promise<void> {

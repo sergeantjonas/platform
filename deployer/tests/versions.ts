@@ -13,6 +13,7 @@ const FAULTS = [
   'hangs',
   'crashes',
   'is unreachable',
+  'is slow to stop',
   'none, with a database',
   'never healthy, with a database',
   'turns unhealthy, with a database',

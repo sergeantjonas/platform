@@ -52,4 +52,6 @@ setTimeout(() => {
   if (FAULT === 'hangs' || FAULT === 'turns unhealthy') broken = true;
 }, BREAKS_AFTER_MS);
 
-process.on('SIGTERM', () => process.exit(0));
+process.on('SIGTERM', () => {
+  if (FAULT !== 'is slow to stop') process.exit(0);
+});
