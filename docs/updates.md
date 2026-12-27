@@ -180,7 +180,7 @@ Until this program exists, the owner or Claude merges. All of these rules are on
 | A merged update fails on the server | The previous version comes back, a mail goes out, and no other update follows. `main` still has the update, so someone reverts it before the next merge |
 | A project's deploy key is stolen | It can bring any image live, and start a workflow that uploads one. So no code of others runs beside it, and only `main` can read it. Removing the key on GitHub ends it |
 | The private key of `vyoh-merge` is stolen | Nothing in GitHub's rules: whoever has it can bring a version live. So no code of others runs beside it, and only `main` of `platform` can read it |
-| The bot stops running | Nobody is told. GitHub switches off a schedule after 60 days without activity in the repo. The hub will warn when an expected run stays away |
+| The bot stops running | Nobody is told. GitHub switches off a schedule after 60 days without activity in the repo. The hub will warn when an expected run stays away (see [`hub.md`](hub.md)) |
 
 ## Build steps
 

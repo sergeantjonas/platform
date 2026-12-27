@@ -180,7 +180,7 @@ For a database of 86 MB, the first three took 2.7 seconds.
 
 **What comes from the scripts of Engram and vyoh.gg:** the three calls to Backblaze, because rclone asks for lists of buckets and files, which a key that can only write may not see. Also no half files under a real name, a checksum that Backblaze verifies, new attempts after a failure, and no passwords in the list of processes.
 
-**Who is told:** one check at healthchecks.io, until the hub does it. The runner reports there after every night, and names what failed and how large every dump was. healthchecks.io sends a mail about a failure and about the first good night after it. It also sends one when it has heard nothing an hour after the start of a night, for example because the server is down. It answers "OK" with status 200 even for a check that it does not know, so the runner reads the rest of the answer too.
+**Who is told:** one check at healthchecks.io, until the hub does it (see [`hub.md`](hub.md)). The runner reports there after every night, and names what failed and how large every dump was. healthchecks.io sends a mail about a failure and about the first good night after it. It also sends one when it has heard nothing an hour after the start of a night, for example because the server is down. It answers "OK" with status 200 even for a check that it does not know, so the runner reads the rest of the answer too.
 
 **The copy at Backblaze** is tested by hand, with `platform backup drill` on the laptop, because the private key is not on the server. It gets the newest copy of every project, opens it, restores it in a throwaway container, says how many tables and rows came out, and removes everything again. A file on the laptop that only the owner can read has the key for Backblaze, which may only list and read, and says where the private key is. This test is done at the start, after a change of keys, and every 3 months, with a reminder. The second server does not take this over. It has no key that opens the copies, so who breaks into it cannot read them.
 
@@ -259,4 +259,3 @@ In this slice `hello` is updated by hand: the version of `@vyoh/platform` and of
 | A limit on the disk space of one project | the first project that stores files or grows fast |
 | Files that people upload, which are in no database and so in no dump | the first project that has them |
 | An index or a change that cannot run inside a transaction | the first table that is too large to lock |
-| The notify hub (`notify.vyoh.gg`) on the platform | when it also starts to pass on events between projects |
