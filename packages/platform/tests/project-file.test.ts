@@ -1,5 +1,6 @@
 import schema from '@vyoh/platform/project.schema.json' with { type: 'json' };
 import { expect, test } from 'vitest';
+import { parseSite } from '../src/lib/clone.ts';
 import { parseProjectFile } from '../src/lib/project-file.ts';
 
 const good = {
@@ -20,6 +21,27 @@ test('a project file may have comments and a comma after the last field', () => 
     address: 'hello.vyoh.gg',
     audience: 'me',
   });
+});
+
+// It runs beside the deploy key, so it cannot use the library that reads the file.
+test('a deploy reads the same name and address from it', () => {
+  const files = [
+    JSON.stringify(good),
+    `{ // "name": "old", /* not the end
+      "$schema": "https://example.com/a,}/*b*/\\"//c", /* "name": "older",
+      */ "name": "hello", // folder, image and container
+      "address": /**/ "hello.vyoh.gg",
+      "audience": "me", // a personal tool, }
+      /* the last one */
+    }`.replaceAll('\n', '\r\n'),
+  ];
+  for (const file of files) {
+    const { name, address } = parseProjectFile(file);
+    expect(parseSite(file)).toEqual({ name, address });
+  }
+  for (const wrong of ['', '[]', 'null', '{ "name": "hello" }', '{ "name": "hello" "a": 1 }']) {
+    expect(() => parseSite(wrong)).toThrow('platform.jsonc gives no name and address.');
+  }
 });
 
 test('a wrong file fails with everything there is to fix', () => {

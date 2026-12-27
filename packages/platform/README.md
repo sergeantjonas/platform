@@ -52,7 +52,11 @@ pnpm platform compress <folder>         # writes the compressed copies of a buil
 
 The tools are the project's own, so it lists them in its `devDependencies`. The image build runs the project's `build` script, which is `vite build && platform compress dist/web`.
 
-`deploy` writes to the `deploy` branch of the project, which the server follows, and waits until the site runs that commit. In the pipeline, `DEPLOY_TOKEN` holds the token it signs in to GitHub with.
+`deploy` writes to the `deploy` branch of the project, which the server follows, and waits until the site runs that commit.
+
+- **The image:** `push` hands the digest of the image that it uploaded to the job that deploys, in `DEPLOY_DIGEST`. Without that, a commit that was deployed before keeps the image it had then. Only by hand, and for a commit that was never deployed, the tag decides: the first deploy by `launch`, `--release`, and `deploy <commit>`. To deploy the checked-out commit by hand for the first time, give the digest that `push` printed, from `sha256:` on: `DEPLOY_DIGEST=sha256:… pnpm platform deploy`.
+- **The sign-in:** in the pipeline, `DEPLOY_KEY` holds the project's own deploy key. On a laptop, git signs in as it always does.
+- **No libraries:** that job has only this package, from `npm pack`, and none of its libraries. So `src/deploy.ts` and what it imports load nothing of others, and [`tests/deploy-job.test.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/tests/deploy-job.test.ts) runs the job from the template to check that.
 
 ## A database for the work
 

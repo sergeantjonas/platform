@@ -47,10 +47,10 @@ const write = (wanted: Parameters<typeof writeDeploy>[0], mayGoBack?: typeof nee
     findDigest: async (commit) => digestOf(commit),
     mayGoBack,
   });
-const deploy = (commit: string) => write({ form: 'checked out', commit });
+const deploy = (commit: string) => write({ form: 'checked out', commit, digest: digestOf(commit) });
 const goBack = (commit: string) => write({ form: 'go back', commit }, needToFit);
 
-const NO_REGISTRY = withAnswer('throw new Error()');
+const NO_NETWORK = withAnswer('throw new Error()');
 
 test('an older commit goes live again only when its tables are still there', async () => {
   const withBody = merge();
@@ -79,16 +79,17 @@ test('an older commit goes live again only when its tables are still there', asy
   // What the newest deploy left counts, and not what the last one had.
   await expect(goBack(withBody)).rejects.toThrow('notes.body is not there');
 
-  // The registry is asked after the question, and gives no answer in a test.
-  const platform = async (...args: string[]) => {
-    const run = project.start('platform', ['deploy', ...args], NO_REGISTRY);
-    await run.ended;
-    return run.output();
-  };
-  expect(await platform(withBody)).toContain('notes.body is not there');
-  const anyway = await platform(withBody, '--anyway');
-  expect(anyway).toContain('ghcr.io could not be reached');
-  expect(anyway).not.toContain('Asking whether');
+  const platform = (...args: string[]) =>
+    project.start('platform', ['deploy', ...args], NO_NETWORK);
+  const refused = platform(withBody);
+  await refused.ended;
+  expect(refused.output()).toContain('notes.body is not there');
+  // It was deployed before, so the registry is not asked for its image.
+  const anyway = platform(withBody, '--anyway');
+  await vi.waitFor(() => expect(anyway.output()).toContain('Waiting for'), { timeout: 20_000 });
+  await anyway.signal('SIGKILL');
+  expect(anyway.output()).toContain(`Deploy 6 is written: commit ${withBody.slice(0, 7)}`);
+  expect(anyway.output()).not.toContain('Asking whether');
 });
 
 test('nothing is asked for a commit that has no database, or brings its own migrations', async () => {

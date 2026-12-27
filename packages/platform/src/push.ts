@@ -1,11 +1,12 @@
+import { appendFileSync } from 'node:fs';
 import { readProject } from './lib/project.ts';
 import { CheckFailed, needDocker, read, run, WrongUse } from './lib/run.ts';
 import { uploadName } from './lib/upload.ts';
 
 /**
  * Uploads the image that `verify` built for the checked-out commit and prints
- * its digest, which is what a deploy names. Whoever calls this signs in to the
- * registry first.
+ * its digest, which is what a deploy names. On GitHub it also hands that to the
+ * jobs that follow. Whoever calls this signs in to the registry first.
  */
 export function push(args: string[]): void {
   if (args.length > 0) throw new WrongUse('push takes nothing: it uploads the checked-out commit.');
@@ -33,4 +34,6 @@ function upload(): void {
   }
   console.log(`\nUploaded ${tagged}`);
   console.log(`Digest: ${digest}`);
+  const outputs = process.env.GITHUB_OUTPUT;
+  if (outputs) appendFileSync(outputs, `digest=${digest.slice(name.length + 1)}\n`);
 }

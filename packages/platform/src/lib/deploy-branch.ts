@@ -3,6 +3,7 @@
 // with git's own building blocks, so the checked-out files are never touched.
 
 import { spawnSync } from 'node:child_process';
+import { signInWith } from './deploy-key.ts';
 import { CheckFailed } from './run.ts';
 
 const MAIN = 'refs/remotes/origin/main';
@@ -10,6 +11,7 @@ const DEPLOY = 'refs/remotes/origin/deploy';
 const FILE = 'deploy.json';
 const FORMAT = 1;
 const ATTEMPTS = 5;
+const DIGEST = /^sha256:[0-9a-f]{64}$/;
 
 export type Deploy = {
   format: typeof FORMAT;
@@ -22,22 +24,29 @@ export type Deploy = {
 };
 
 export type Wanted =
-  | { form: 'checked out'; commit: string }
+  /** With the digest that the job gave that uploaded the image. */
+  | { form: 'checked out'; commit: string; digest?: string | undefined }
+  /** By `launch`, on a laptop. */
+  | { form: 'first'; commit: string }
   | { form: 'go back'; commit: string }
   | { form: 'release' };
 
 type Options = {
   /** The clone to work in. */
   directory: string;
-  /** Gives the digest of a commit's image, or `undefined` when it has none. */
+  /**
+   * Gives the digest that a commit's tag has now, or `undefined` when there is no
+   * such tag. Only asked when nothing else knows the image, because whoever may
+   * upload images can overwrite a tag.
+   */
   findDigest: (commit: string) => Promise<string | undefined>;
   /**
    * Refuses to go back to a commit by throwing. `deployed` is every commit that
    * was ever deployed, the newest on main first.
    */
   mayGoBack?: ((commit: string, deployed: string[]) => Promise<void>) | undefined;
-  /** Signs in to GitHub. Without it, git uses what the machine is set up with. */
-  token?: string | undefined;
+  /** The project's deploy key. Without it, git uses what the machine is set up with. */
+  key?: string | undefined;
 };
 
 /** What the branch can hold: a newer version of this command may write another format. */
@@ -51,21 +60,25 @@ type Git = (
 
 /** Writes the next deploy to the `deploy` branch on GitHub, and returns it. */
 export async function writeDeploy(wanted: Wanted, options: Options): Promise<Deploy> {
-  const git = gitIn(options.directory, options.token);
+  const signIn = options.key === undefined ? undefined : signInWith(options.key);
+  try {
+    return await write(wanted, options, gitIn(options.directory, signIn?.env));
+  } finally {
+    signIn?.remove();
+  }
+}
+
+async function write(wanted: Wanted, options: Options, git: Git): Promise<Deploy> {
   for (let attempt = 1; attempt <= ATTEMPTS; attempt += 1) {
     fetchBranches(git);
     const tip = hashOf(git, DEPLOY);
-    const last = tip === undefined ? undefined : lastDeploy(git, tip);
+    const files = tip === undefined ? [] : everyFile(git, tip).map(parseDeploy);
+    const last = lastDeploy(files);
     const { commit, hold } = choose(git, wanted, last);
     if (wanted.form === 'go back' && tip !== undefined) {
-      await options.mayGoBack?.(commit, deployedCommits(git, tip));
+      await options.mayGoBack?.(commit, deployedCommits(git, files));
     }
-    const digest = await options.findDigest(commit);
-    if (digest === undefined) {
-      throw new CheckFailed(
-        `commit ${short(commit)} has no image. The pipeline uploads one after each merge, so look at the run of that commit on GitHub, and try again when it is there.`,
-      );
-    }
+    const digest = await digestOf(commit, wanted, files, options.findDigest);
     const deployNumber = (last?.deployNumber ?? 0) + 1;
     const next: Deploy = { format: FORMAT, commit, digest, deployNumber, hold };
     const written = commitDeploy(git, next, tip, last?.hold ?? null);
@@ -124,6 +137,35 @@ function choose(
   return { commit, hold: null };
 }
 
+/** The image that goes live is the one that was tested, whatever its tag says by now. */
+async function digestOf(
+  commit: string,
+  wanted: Wanted,
+  files: (Found | undefined)[],
+  findDigest: Options['findDigest'],
+): Promise<string> {
+  const given = wanted.form === 'checked out' ? wanted.digest : undefined;
+  const before = inTurn(files).findLast((deploy) => isKnown(deploy) && deploy.commit === commit);
+  const known = given ?? before?.digest;
+  if (known === undefined && wanted.form === 'checked out') {
+    throw new CheckFailed(
+      `nothing says which image belongs to commit ${short(commit)}. In the pipeline, the job that uploads it hands its digest over in DEPLOY_DIGEST. By hand, set that to what \`platform push\` printed last, from \`sha256:\` on. It is also in the run of that commit on GitHub. Or run \`pnpm platform deploy --release\`, for the newest commit of main.`,
+    );
+  }
+  const digest = known ?? (await findDigest(commit));
+  if (digest === undefined) {
+    throw new CheckFailed(
+      `commit ${short(commit)} has no image. The pipeline uploads one after each merge, so look at the run of that commit on GitHub, and try again when it is there.`,
+    );
+  }
+  if (!DIGEST.test(digest)) {
+    throw new CheckFailed(
+      `${JSON.stringify(digest)} is not the digest of an image, which is "sha256:" and 64 characters.`,
+    );
+  }
+  return digest;
+}
+
 function fetchBranches(git: Git): void {
   // GitHub's checkout has one commit, and which of two is older then has no answer.
   const shallow = must(git, ['rev-parse', '--is-shallow-repository']) === 'true';
@@ -150,17 +192,21 @@ function commitDeploy(
 }
 
 /**
- * The deploy that counts is the one with the highest number, and of two with the
- * same number the first, because the server passes over a number it has had.
- * Someone can also commit to the branch by hand, and what the server would refuse
- * is passed over here too.
+ * The deploys that count, the newest last. Each has a higher number than all
+ * before it, because the server passes over a number it has had. Someone can also
+ * commit to the branch by hand, and what the server would refuse is passed over
+ * here too.
  */
-function lastDeploy(git: Git, tip: string): Deploy | undefined {
-  const files = everyFile(git, tip).map(parseDeploy);
-  let last: Found | undefined;
-  for (const file of files) {
-    if (file && file.deployNumber >= (last?.deployNumber ?? 0)) last = file;
+function inTurn(files: (Found | undefined)[]): Found[] {
+  const deploys: Found[] = [];
+  for (const file of files.toReversed()) {
+    if (file && file.deployNumber > (deploys.at(-1)?.deployNumber ?? 0)) deploys.push(file);
   }
+  return deploys;
+}
+
+function lastDeploy(files: (Found | undefined)[]): Deploy | undefined {
+  const last = inTurn(files).at(-1);
   if (last !== undefined && !isKnown(last)) {
     throw new CheckFailed(
       `deploy ${last.deployNumber} on the deploy branch is in format ${last.format}, and this command knows format ${FORMAT}. Use the newest version of this command.`,
@@ -178,8 +224,7 @@ function lastDeploy(git: Git, tip: string): Deploy | undefined {
  * Also those that failed on the server, because their migrations can have run by
  * then. The database has the migrations of all of them.
  */
-function deployedCommits(git: Git, tip: string): string[] {
-  const files = everyFile(git, tip).map(parseDeploy);
+function deployedCommits(git: Git, files: (Found | undefined)[]): string[] {
   const deployed = new Set(files.flatMap((file) => (file && isKnown(file) ? [file.commit] : [])));
   return must(git, ['rev-list', '--topo-order', MAIN])
     .split('\n')
@@ -218,7 +263,7 @@ function parseDeploy(text: string): Found | undefined {
     typeof commit === 'string' &&
     /^[0-9a-f]{40}$/.test(commit) &&
     // As text, because the server puts it in the image's name.
-    /^sha256:[0-9a-f]{64}$/.test(String(digest)) &&
+    DIGEST.test(String(digest)) &&
     (hold === null || !Number.isNaN(Date.parse((hold as Deploy['hold'])?.since ?? '')));
   return newer || usable ? (file as Found) : undefined;
 }
@@ -255,8 +300,8 @@ function must(git: Git, args: string[], input?: string, encoding?: BufferEncodin
   return out;
 }
 
-function gitIn(directory: string, token: string | undefined): Git {
-  const env = { ...process.env, ...(token ? asPipeline(token) : {}) };
+function gitIn(directory: string, signIn: NodeJS.ProcessEnv = {}): Git {
+  const env = { ...process.env, ...signIn };
   return (args, input = '', encoding = 'utf8') => {
     const result = spawnSync('git', args, {
       cwd: directory,
@@ -270,22 +315,6 @@ function gitIn(directory: string, token: string | undefined): Git {
     // Sizes in bytes only fit an answer that is whole.
     const out = encoding === 'latin1' ? result.stdout : result.stdout.trim();
     return { ok: result.status === 0, out, errors: result.stderr.trim() };
-  };
-}
-
-/** The token goes to git through its environment, so it is in no file and no command line. */
-function asPipeline(token: string): NodeJS.ProcessEnv {
-  const name = 'github-actions[bot]';
-  const email = '41898282+github-actions[bot]@users.noreply.github.com';
-  const login = Buffer.from(`x-access-token:${token}`).toString('base64');
-  return {
-    GIT_CONFIG_COUNT: '1',
-    GIT_CONFIG_KEY_0: 'http.https://github.com/.extraheader',
-    GIT_CONFIG_VALUE_0: `AUTHORIZATION: basic ${login}`,
-    GIT_AUTHOR_NAME: name,
-    GIT_AUTHOR_EMAIL: email,
-    GIT_COMMITTER_NAME: name,
-    GIT_COMMITTER_EMAIL: email,
   };
 }
 

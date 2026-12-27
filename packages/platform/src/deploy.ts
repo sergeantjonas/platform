@@ -1,7 +1,6 @@
 import { appendFileSync } from 'node:fs';
+import { readClone } from './lib/clone.ts';
 import { short, type Wanted, writeDeploy } from './lib/deploy-branch.ts';
-import { needToFit } from './lib/going-back.ts';
-import { type Project, readProject } from './lib/project.ts';
 import { findDigest, imageName } from './lib/registry.ts';
 import { CheckFailed, WrongUse } from './lib/run.ts';
 import { waitUntilLive } from './lib/wait.ts';
@@ -9,6 +8,9 @@ import { waitUntilLive } from './lib/wait.ts';
 /**
  * Brings a commit live. It writes the commit and its image to the `deploy`
  * branch, which the server follows, and waits until the site runs it.
+ *
+ * In the pipeline the project's deploy key is in the same job, and stays valid
+ * until someone removes it. So that form loads no library, and the job has none.
  */
 export async function deploy(args: string[]): Promise<void> {
   const anyway = args.includes('--anyway');
@@ -19,15 +21,15 @@ export async function deploy(args: string[]): Promise<void> {
       'Give nothing, --release, or the hash of a commit. Only after a commit there can be --anyway.',
     );
   }
-  await report((project) => wantedBy(given, project.commit), anyway);
+  await report((checkedOut) => wantedBy(given, checkedOut), anyway);
 }
 
-/** The same for a commit of main, whatever is checked out. */
+/** The first deploy of a project, with a commit of main, whatever is checked out. */
 export async function deployCommit(commit: string): Promise<void> {
-  await report(() => ({ form: 'checked out', commit }));
+  await report(() => ({ form: 'first', commit }));
 }
 
-async function report(choose: (project: Project) => Wanted, anyway = false): Promise<void> {
+async function report(choose: (checkedOut: string) => Wanted, anyway = false): Promise<void> {
   let title = 'Deploy stopped';
   try {
     const message = await bringLive(choose, anyway, (deployNumber) => {
@@ -43,21 +45,27 @@ async function report(choose: (project: Project) => Wanted, anyway = false): Pro
 }
 
 async function bringLive(
-  choose: (project: Project) => Wanted,
+  choose: (checkedOut: string) => Wanted,
   anyway: boolean,
   onWritten: (deployNumber: number) => void,
 ): Promise<string> {
-  const project = readProject();
+  const project = readClone();
   const image = imageName(project.repo, project.name);
   if (image === undefined) {
     throw new CheckFailed('this clone has no GitHub remote called origin.');
   }
 
-  const written = await writeDeploy(choose(project), {
+  const written = await writeDeploy(choose(project.commit), {
     directory: '.',
     findDigest: (commit) => findDigest(image, commit),
-    mayGoBack: anyway ? undefined : needToFit,
-    token: process.env.DEPLOY_TOKEN,
+    mayGoBack: anyway
+      ? undefined
+      : async (commit, deployed) => {
+          // Only here, because it loads libraries.
+          const { needToFit } = await import('./lib/going-back.ts');
+          await needToFit(commit, deployed);
+        },
+    key: process.env.DEPLOY_KEY,
   });
   const { deployNumber, commit, hold } = written;
   onWritten(deployNumber);
@@ -83,7 +91,7 @@ function wantedBy(given: string | undefined, checkedOut: string): Wanted {
       'files differ from the last commit, and only a merged commit can be deployed. Commit or undo the changes.',
     );
   }
-  return { form: 'checked out', commit: checkedOut };
+  return { form: 'checked out', commit: checkedOut, digest: process.env.DEPLOY_DIGEST };
 }
 
 /** On GitHub, how it ended is also on the page of the run. */

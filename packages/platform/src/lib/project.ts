@@ -1,7 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { NO_PROJECT_FILE, PROJECT_FILE, readCommit, readRepo } from './clone.ts';
 import type { DATABASE } from './database.ts';
-import { PROJECT_FILE, parseProjectFile } from './project-file.ts';
-import { CheckFailed, read } from './run.ts';
+import { parseProjectFile } from './project-file.ts';
+import { CheckFailed } from './run.ts';
 
 export type Project = {
   name: string;
@@ -25,9 +26,7 @@ export const builtNow = new Set<string>();
 
 /** Reads the project in the folder that the command runs in. */
 export function readProject(): Project {
-  if (!existsSync(PROJECT_FILE)) {
-    throw new CheckFailed(`${PROJECT_FILE} is missing. Run this in the root of a project.`);
-  }
+  if (!existsSync(PROJECT_FILE)) throw new CheckFailed(NO_PROJECT_FILE);
   const { name, address, audience, database } = parseProjectFile(
     readFileSync(PROJECT_FILE, 'utf8'),
   );
@@ -56,16 +55,4 @@ export function readProject(): Project {
     repo: readRepo(),
     image: `${name}:${commit}`,
   };
-}
-
-function readCommit(): string {
-  const head = read('git', ['rev-parse', 'HEAD']);
-  if (head === undefined) return 'uncommitted';
-  return read('git', ['status', '--porcelain']) === '' ? head : `${head}-dirty`;
-}
-
-function readRepo(): string {
-  const origin = read('git', ['remote', 'get-url', 'origin']) ?? '';
-  const match = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(origin);
-  return match ? `https://github.com/${match[1]}/${match[2]}` : '';
 }

@@ -112,6 +112,17 @@ export function newLinkedProject(name: string) {
   };
 }
 
+/** The same project as the job that deploys it finds it: checked out, with nothing installed. */
+export function newCheckout(name: string) {
+  const root = mkdtempSync(join(tmpdir(), 'checkout-'));
+  const folder = join(root, 'project');
+  mkdirSync(folder);
+  writeFiles(folder, name, { '@vyoh/platform': pack('platform', folder), '@vyoh/server': 'none' });
+  const checkout = checkoutIn(folder);
+  checkout.git('init', '--quiet', '--initial-branch=main');
+  return { ...checkout, removeAll: () => rmSync(root, { recursive: true, force: true }) };
+}
+
 /** Returns the environment that finds their commands. */
 function linkPackages(folder: string): NodeJS.ProcessEnv {
   const modules = join(folder, 'node_modules');
@@ -156,6 +167,7 @@ function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {
   };
   return {
     folder,
+    path: options.env.PATH,
     must,
     /** Runs a script of the project, or a command of its packages. */
     pnpm: (...args: string[]) => run('pnpm', args),

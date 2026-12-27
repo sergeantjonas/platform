@@ -1,9 +1,10 @@
 import { type ParseError, parse, printParseErrorCode } from 'jsonc-parser';
 import * as z from 'zod';
+import { PROJECT_FILE } from './clone.ts';
 import { DATABASE } from './database.ts';
 import { CheckFailed } from './run.ts';
 
-export const PROJECT_FILE = 'platform.jsonc';
+export { PROJECT_FILE };
 
 /** The rule ends the sentence "It has to be …", here and in the editor. */
 const text = (rule: string, pattern: RegExp) =>

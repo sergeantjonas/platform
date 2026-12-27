@@ -3,12 +3,15 @@ import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { digestOf, git, standIn } from './github.ts';
 
-const { at, deploy, goBack, merge, live } = standIn();
+const { at, deploy, first, goBack, merge, live } = standIn();
 
 test('when another deploy comes in between, the file is read again before the retry', async () => {
-  const [first, second] = [merge(), merge()];
-  await deploy(first);
-  /** Lets something else happen after the file was read and before the push. */
+  const [older, second, third] = [merge(), merge(), merge()];
+  await deploy(older);
+  /**
+   * Lets something else happen after the file was read and before the push. That is
+   * when the registry is asked, which only happens for a commit without a digest.
+   */
   const interrupted = (by: () => Promise<unknown>) => {
     let done = false;
     return async (commit: string) => {
@@ -20,13 +23,13 @@ test('when another deploy comes in between, the file is read again before the re
     };
   };
 
-  await deploy(second, { findDigest: interrupted(() => deploy(first)) });
+  await first(second, { findDigest: interrupted(() => deploy(older)) });
   expect(live()).toMatchObject({ commit: second, deployNumber: 3, hold: null });
   expect(git(at.github, 'rev-list', '--count', 'deploy')).toBe('3');
 
-  const held = deploy(second, { findDigest: interrupted(() => goBack(first)) });
+  const held = first(third, { findDigest: interrupted(() => goBack(older)) });
   await expect(held).rejects.toThrow(/on hold/);
-  expect(live()).toMatchObject({ commit: first, deployNumber: 4 });
+  expect(live()).toMatchObject({ commit: older, deployNumber: 4 });
   expect(live()?.hold).not.toBeNull();
 });
 
