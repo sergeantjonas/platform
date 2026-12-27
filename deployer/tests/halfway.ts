@@ -99,7 +99,7 @@ export async function killAt(
   halfway: RegExp,
   project: Project,
   version: Version | undefined,
-  look = () => stateOf(step.startsWith('checking') ? `${project.name}_check` : project.name),
+  lookElsewhere?: () => Promise<string>,
   secrets: Secrets = {},
 ) {
   const script = join(import.meta.dirname, 'deploy-once.ts');
@@ -124,17 +124,19 @@ export async function killAt(
       if (!['ESRCH', 'EPERM'].includes(code)) throw error;
     }
   };
-  // A container is `created` only until the deployer has it started, which can be sooner
-  // than Docker's answer is here. So the deployer is held still while Docker is asked. Not
-  // for a state that lasts, because the deployer's own time limits go on meanwhile.
-  const isBrief = halfway.source.includes('created');
+  const composeProject = step.startsWith('checking') ? `${project.name}_check` : project.name;
+  const look = lookElsewhere ?? (() => stateOf(composeProject));
+  // What the project's own containers do can be over before Docker's answer is here. So
+  // the deployer is held still while Docker is asked. Elsewhere, such as in a database, the
+  // states last, and holding it would use up the deployer's own time limits.
+  const isHeld = lookElsewhere === undefined;
   try {
     for (;;) {
       if (child.exitCode !== null) throw new Error(`It ended before "${step}":\n${output}`);
       if (output.includes(step)) {
-        if (isBrief) signal('SIGSTOP');
+        if (isHeld) signal('SIGSTOP');
         if (halfway.test(await look())) break;
-        if (isBrief) signal('SIGCONT');
+        if (isHeld) signal('SIGCONT');
       }
       await sleep(10);
     }
