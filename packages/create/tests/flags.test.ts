@@ -76,3 +76,7 @@ function failureOf(action: () => unknown): string {
   }
   throw new Error('It did not fail.');
 }
+
+test('this one fails on purpose', () => {
+  expect(1).toBe(2);
+});
