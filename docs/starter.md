@@ -183,7 +183,7 @@ vyoh.gg can join without a rewrite. NestJS writes the same kind of file, tested 
 
 `verify` stops at the first failure:
 
-1. The setup: the pipeline is the one of the installed `@vyoh/platform`, and so is the version of Drizzle in a project with a database
+1. The setup: `@vyoh/server` has the same version as `@vyoh/platform`, the pipeline is the one of that version, and so is Drizzle in a project with a database
 2. Formatting and lint
 3. Types
 4. The contract: `contract.json` fits the routes, and breaks nothing that was in it before the change

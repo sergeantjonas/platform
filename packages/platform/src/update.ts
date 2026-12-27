@@ -9,6 +9,7 @@ import {
   hasPipeline,
   MANIFEST,
   type Misfit,
+  needSameVersion,
   PIPELINE,
   readPipeline,
   readVersion,
@@ -23,6 +24,7 @@ export function update(args: string[]): void {
     throw new WrongUse('update takes nothing: it makes the project fit the installed version.');
   }
   const project = readProject();
+  needSameVersion();
   const version = `@vyoh/platform ${readVersion()}`;
 
   const isRight = hasPipeline();

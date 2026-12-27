@@ -1,9 +1,17 @@
 import { readProject } from '../lib/project.ts';
 import { CheckFailed } from '../lib/run.ts';
-import { findOtherDrizzle, hasPipeline, PIPELINE, readVersion } from '../lib/setup.ts';
+import {
+  findOtherDrizzle,
+  hasPipeline,
+  needSameVersion,
+  PIPELINE,
+  readVersion,
+} from '../lib/setup.ts';
 
 /** Whether the project fits the version of this package that it has. */
 export function setup(): void {
+  // First, because the server decides which Drizzle is right.
+  needSameVersion();
   const wrong = findOtherDrizzle(readProject()).map(
     ({ library, version, wanted }) => `${library} is ${version}, and has to be ${wanted}`,
   );
