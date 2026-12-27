@@ -68,17 +68,22 @@ export class Visitor {
     const location = wayBack.headers.get('location') ?? '';
     const code = URL.canParse(location) ? new URL(location).searchParams.get('code') : null;
     if (!code) throw new Error(`Not signed in, ${wayBack.status}: ${await wayBack.text()}`);
-    const tokens = await askForTokens(this.#server, 'vyoh', {
-      grant_type: 'authorization_code',
-      client_id: PROJECT.clientId,
-      client_secret: PROJECT.secret,
-      redirect_uri: PROJECT.redirectUris[0] ?? '',
-      code,
-    });
-    if (!tokens.ok) throw new Error(`No tokens: ${await tokens.text()}`);
-    const { access_token } = (await tokens.json()) as { access_token: string };
-    return { signedBy: part(access_token, 0).kid, access: part(access_token, 1) };
+    return tokensOf(this.#server, code);
   }
+}
+
+/** What the project gets for the code that is in the way back. */
+export async function tokensOf(server: Server, code: string): Promise<Tokens> {
+  const tokens = await askForTokens(server, 'vyoh', {
+    grant_type: 'authorization_code',
+    client_id: PROJECT.clientId,
+    client_secret: PROJECT.secret,
+    redirect_uri: PROJECT.redirectUris[0] ?? '',
+    code,
+  });
+  if (!tokens.ok) throw new Error(`No tokens: ${await tokens.text()}`);
+  const { access_token } = (await tokens.json()) as { access_token: string };
+  return { signedBy: part(access_token, 0).kid, access: part(access_token, 1) };
 }
 
 export function askForTokens(
@@ -130,7 +135,12 @@ export class Admin {
   }
 
   /** An account as the owner makes one. Returns its id. */
-  async makeAccount(username: string, password: string, roles: string[] = []): Promise<string> {
+  async makeAccount(
+    username: string,
+    password: string,
+    roles: string[] = [],
+    others: Record<string, unknown> = {},
+  ): Promise<string> {
     await this.change('POST', '/users', {
       username,
       email: `${username}@example.com`,
@@ -138,11 +148,23 @@ export class Admin {
       lastName: 'Example',
       enabled: true,
       credentials: [{ type: 'password', value: password, temporary: false }],
+      ...others,
     });
     const [{ id }] = await this.get(`/users?exact=true&username=${username}`);
     const found = await Promise.all(roles.map((role) => this.get(`/roles/${role}`)));
     if (found.length > 0) await this.change('POST', `/users/${id}/role-mappings/realm`, found);
     return id;
+  }
+
+  /**
+   * An account as it is before its first sign-in: with a password that was made for it,
+   * and the request to add a passkey.
+   */
+  makeNewAccount(username: string, password: string, roles: string[] = []): Promise<string> {
+    return this.makeAccount(username, password, roles, {
+      requiredActions: ['webauthn-register-passwordless'],
+      credentials: [{ type: 'password', value: password, temporary: true }],
+    });
   }
 
   /** The registration with this name. */

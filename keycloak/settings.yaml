@@ -6,6 +6,19 @@ realm: vyoh
 enabled: true
 displayName: vyoh.gg
 
+# The pages in theme/. Keycloak says nothing when there is no theme with this name.
+loginTheme: vyoh
+# What the browser may load on them: only what comes from this address, so a look
+# cannot bring in anything from elsewhere. Keycloak writes scripts in the page
+# itself, which takes `unsafe-inline`. There is no `form-action`, because Chrome
+# applies it to the way back to the project too. The admin page gets the same rule at
+# its own address, and asks for its tokens at the public one.
+browserSecurityHeaders:
+  contentSecurityPolicy: >-
+    default-src 'self'; script-src 'self' 'unsafe-inline';
+    connect-src 'self' https://id.vyoh.gg; object-src 'none'; base-uri 'none';
+    frame-ancestors 'self'
+
 # Only the owner makes accounts.
 registrationAllowed: false
 resetPasswordAllowed: false

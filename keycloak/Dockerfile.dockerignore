@@ -2,3 +2,13 @@
 *
 !keycloak/bring-in
 !keycloak/settings.yaml
+!keycloak/theme
+!keycloak/looks
+!packages/ui/tokens.css
+!packages/ui/ui.css
+!packages/ui/mode.js
+!packages/ui/looks
+
+# Also not from inside the folders named above.
+**/.env*
+**/.DS_Store

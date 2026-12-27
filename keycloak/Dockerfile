@@ -1,6 +1,18 @@
-# Built through `pnpm run build`, which passes the commit. The folder it is built
-# from is the root of the repo. The tags are only here to be read: Docker goes by
-# the digest.
+# check=skip=InvalidDefaultArgInFrom
+
+# Built through `pnpm run build`, which passes the commit, and the Node version that
+# the root's package.json names. The folder it is built from is the root of the repo.
+# The tags are only here to be read: Docker goes by the digest.
+ARG NODE_VERSION
+
+FROM node:${NODE_VERSION}-trixie-slim AS theme
+WORKDIR /platform
+COPY packages/ui/tokens.css packages/ui/ui.css packages/ui/mode.js packages/ui/
+COPY packages/ui/looks packages/ui/looks
+COPY keycloak/theme keycloak/theme
+COPY keycloak/looks keycloak/looks
+RUN node keycloak/theme/build.ts /theme keycloak/looks
+
 FROM adorsys/keycloak-config-cli:6.6.0-26@sha256:1fafe0823820981c5d33d0e7682a27a817f4a178ab6933387a5c2fca366f92f2 AS tool
 
 # The same image as on quay.io, which does not say when a version came out. The bot
@@ -25,6 +37,7 @@ ENV KC_CACHE=local \
 
 COPY --from=tool /app/keycloak-config-cli.jar /opt/settings/tool.jar
 COPY keycloak/bring-in keycloak/settings.yaml /opt/settings/
+COPY --from=theme /theme /opt/keycloak/themes/vyoh
 
 # Last, so a new commit rebuilds nothing above.
 ARG COMMIT

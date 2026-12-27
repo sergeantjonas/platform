@@ -14,11 +14,13 @@ export type Image = {
   commit: string;
   /** The GitHub address of the repo, or empty when it has none yet. */
   repo: string;
+  /** The Node that puts the theme together, as the root's package.json names it. */
+  nodeVersion: string;
 };
 
 export function readImage(): Image {
-  const { commit, repo } = readDeployer();
-  return { tag: `${NAME}:${commit}`, commit, repo };
+  const { commit, repo, nodeVersion } = readDeployer();
+  return { tag: `${NAME}:${commit}`, commit, repo, nodeVersion };
 }
 
 /**

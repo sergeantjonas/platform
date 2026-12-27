@@ -69,4 +69,4 @@ pnpm --filter @vyoh/ui run page    # opens the test page, with a switch for the 
 pnpm --filter @vyoh/ui run verify  # the tests, in the engines of Chrome, Safari and Firefox
 ```
 
-The fonts in `looks/fonts` are from `@fontsource-variable/hanken-grotesk` and `@fontsource-variable/jetbrains-mono`, both 6.0.0, with only the Latin letters. Another letter, such as the Ł in a name, comes from a font of the system. Their licences are beside them.
+The fonts in `looks/fonts` are from `@fontsource-variable/hanken-grotesk` and `@fontsource-variable/jetbrains-mono`, both 6.0.0, with only the Latin letters. Another letter, such as the Ł in a name, comes from a font of the system. Until Hanken Grotesk is there, Arial or Roboto stands in for it, set to its width and height, so that no text moves. Their licences are beside them.

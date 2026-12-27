@@ -6,15 +6,18 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.ts",
+    "page": "pnpm run build && node tests/by-hand.ts",
     "test": "pnpm run build && vitest run",
-    "verify": "tsc && pnpm run test",
+    "verify": "tsc && playwright install ${CI:+--with-deps} --only-shell chromium webkit && pnpm run test",
     "save": "node scripts/save.ts",
     "load": "node scripts/load.ts",
     "push": "node scripts/push.ts"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@fontsource-variable/archivo": "5.3.1",
     "@fontsource-variable/bricolage-grotesque": "5.3.1",
+    "@playwright/test": "1.66.1",
     "@types/css-tree": "3.2.0",
     "css-tree": "3.2.1"
   }

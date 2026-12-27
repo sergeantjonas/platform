@@ -1,0 +1,124 @@
+/*
+ * Where things stand on the pages that Keycloak writes. How the parts look is in
+ * packages/ui. The names that start with `kc-` are Keycloak's own.
+ */
+body {
+  margin: 0;
+  /* From the top and not in the middle: the heading then stands at the same place on
+     every page, also when an error makes the form longer. */
+  padding: clamp(1.5rem, 24svh, 16rem) 1rem 2rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+body > div {
+  max-width: 20rem;
+  margin-inline: auto;
+  overflow-wrap: break-word;
+}
+
+#kc-header {
+  color: var(--muted-foreground);
+}
+h1,
+#kc-attempted-username {
+  margin: 0.5rem 0 0;
+  font: var(--weight-heading) 1.625rem / 1.25 var(--font-heading);
+  letter-spacing: -0.02em;
+}
+/* "Has to be filled in" stands above the heading in Keycloak's page. */
+header > div:not([id]) {
+  display: flex;
+  flex-direction: column-reverse;
+}
+/* Who signs in once more. */
+#kc-username {
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+}
+
+#kc-content-wrapper,
+#kc-logout-confirm,
+#kc-error-message,
+#kc-info-message,
+form {
+  display: grid;
+  gap: 0.875rem;
+}
+#kc-content-wrapper {
+  margin-top: 1.25rem;
+}
+#kc-form-buttons,
+.ui-button {
+  width: 100%;
+}
+p {
+  margin: 0;
+}
+a:not(.ui-button) {
+  color: inherit;
+  text-underline-offset: 0.15em;
+}
+a:not(.ui-button):focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.alert {
+  color: var(--muted-foreground);
+}
+.alert-error {
+  color: var(--destructive);
+  font-weight: 500;
+}
+.required {
+  color: var(--destructive);
+}
+
+/* Forms that only a script fills in, and questions that we do not ask. */
+#webauth,
+#authn_select,
+#register,
+#kc-error-credential-form,
+.options,
+#kc-form-options {
+  display: none;
+}
+
+/* Keycloak writes a space between these links and their full stop. */
+#loginRestartLink,
+#loginContinueLink {
+  margin-inline-end: -0.25em;
+}
+
+.with-reveal {
+  position: relative;
+}
+.with-reveal .ui-input {
+  padding-inline-end: 3.75rem;
+}
+.reveal {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 3.5rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--muted-foreground);
+  font: 500 0.8125rem / 1 var(--font-sans);
+  cursor: pointer;
+}
+.reveal:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -4px;
+}
+.reveal i {
+  font-style: normal;
+}
+.reveal .show::after {
+  content: "Show";
+}
+.reveal .hide::after {
+  content: "Hide";
+}

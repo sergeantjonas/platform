@@ -11,6 +11,15 @@
   font-display: swap;
   src: url("fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
 }
+/* There until the font is, as wide and as high, so that no text moves. */
+@font-face {
+  font-family: "Hanken Grotesk stand-in";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 100.5%;
+  ascent-override: 100%;
+  descent-override: 30.3%;
+  line-gap-override: 0%;
+}
 @font-face {
   font-family: "JetBrains Mono";
   font-weight: 100 800;
@@ -37,7 +46,7 @@
   --warning: light-dark(#8a5504, #f9e2af);
   --success: light-dark(#1f7006, #a6e3a1);
 
-  --font-sans: "Hanken Grotesk", system-ui, sans-serif;
+  --font-sans: "Hanken Grotesk", "Hanken Grotesk stand-in", system-ui, sans-serif;
   --radius: 0.375rem;
 
   /* The purple of the button is too dark for a line or a mark on a dark ground. */
