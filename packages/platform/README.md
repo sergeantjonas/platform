@@ -25,6 +25,7 @@ Its rules are in [`src/lib/project-file.ts`](https://github.com/sergeantjonas/pl
 
 ```sh
 pnpm platform launch                    # puts the project online, in two runs
+pnpm platform launch --server <name>    # the same, on another server than vyoh
 pnpm platform update                    # makes the project fit the installed version
 pnpm platform contract                  # writes contract.json from the routes
 pnpm platform secret <NAME>             # asks for a secret, and seals it for the server
@@ -111,7 +112,7 @@ A project names its secrets in `platform.jsonc`, each with an example, and gets 
 
 **`platform secret <NAME>`** gives the server the real value. It asks for it without showing it, and opens a pull request in the private repo `infra` with the file `secrets/<project>/<NAME>.age`. It needs `gh` with a sign-in, and [`age`](https://age-encryption.org). Merge that pull request, and the server has the value a minute later. A version that waits for it then goes live. One that runs already keeps the value that it has until the next deploy, which can be `pnpm platform deploy`, without a new commit.
 
-- **Only the server and the owner can open the file.** Their public keys are in `secrets/keys.json` in `infra`. The command shows both before it asks for the value. Wait for that question: a paste that comes earlier can show on the screen, and is refused.
+- **Only the server and the owner can open the file.** It is the server that the project has on the list, or in an open pull request for it. So run `launch` first: the command refuses a project that is in neither. Seal every secret again after a move to another server. Their public keys are in `secrets/keys.json` in `infra`. The command shows both before it asks for the value. Wait for that question: a paste that comes earlier can show on the screen, and is refused.
 - **A value with several lines,** such as a private key, comes from a file: `pnpm platform secret GITHUB_KEY < key.pem`. Never give a value in the command itself, because the shell remembers it.
 - **To read one back,** open it on the laptop with the owner's private key: `age --decrypt --identity <private key> secrets/<project>/<NAME>.age` in `infra`. That shows the value on the screen, in JSON.
 - **When a secret has leaked,** make a new one where it comes from first, give it with this command, and then deploy. In the history of `infra` the old file stays, still sealed.
@@ -153,7 +154,7 @@ It looks at tables and columns, and not at views, indexes or rules such as `uniq
 
 The deployer dumps a database before every deploy, and every night a second program does and sends a sealed copy to a second server and to Backblaze. Both commands run on the owner's laptop, in any project. What the server does is in [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md).
 
-**`platform backup restore <project>`** shows the dumps on the server and asks which one to put back. It needs `ssh vyoh`. The deployer does the work, within a minute or after the deploy that is under way, and the command waits until it says how that went. The data from before stays on the server under another name, and the command ends with the line that removes it. To skip the question, give the name of the dump behind the project.
+**`platform backup restore <project>`** shows the dumps on the project's server and asks which one to put back. It needs `ssh vyoh`, and `ssh vyoh-argus` for a project there. The list says where the project is, and every deployer has a copy of that. The deployer does the work, within a minute or after the deploy that is under way, and the command waits until it says how that went. The data from before stays on the server under another name, and the command ends with the line that removes it. To skip the question, give the name of the dump behind the project.
 
 On a new server, deploy the project first, which gives it an empty database. Then download a copy from the bucket, open it, and put it where the deployer looks. After that, the same command restores it:
 
@@ -176,9 +177,9 @@ ssh vyoh 'docker exec --interactive platform_deployer-deployer-1 sh -c "umask 07
 
 ## Going online
 
-`launch` puts a project on GitHub and on the server. It needs `gh` with a sign-in, and `ssh vyoh`. It takes two runs, because someone has to merge the change to the server's list in between.
+`launch` puts a project on GitHub and on the server. It needs `gh` with a sign-in, and `ssh vyoh`. With `--server vyoh-argus` the project goes there, which needs `ssh vyoh-argus`, and every other command then finds it by the list. A project that is on the list already stays where it is. It takes two runs, because someone has to merge the change to the server's list in between.
 
-1. The first run makes the public repo and pushes `main`. It gives the pipeline a deploy key, in the environment `deploy` that only `main` can use. Then it sets the rulesets and the alerts: only the owner can merge, and only the owner and that key can write to the `deploy` branch. GitHub also deletes every branch after its merge from then on. At the end it opens a pull request that adds the project to the server's list. It ends with what is left to do: merge that pull request, and wait until the pipeline has uploaded the image.
+1. The first run makes the public repo and pushes `main`. It gives the pipeline a deploy key, in the environment `deploy` that only `main` can use. Then it sets the rulesets and the alerts: only the owner can merge, and only the owner and that key can write to the `deploy` branch. GitHub also deletes every branch after its merge from then on. At the end it opens a pull request that adds the project to the server's list. It ends with what is left to do: merge that pull request, give the server each secret that it does not have, and wait until the pipeline has uploaded the image. For `vyoh-argus`, the address also needs a DNS record and a certificate there.
 2. The second run checks both, switches on the deploy after every merge, and makes the first deploy.
 
 A run does only what is not there yet, so it can be stopped at any point and started again. What cannot work, such as a name that is in use on the server or still has a database there, is refused before anything is made. On a project that is live, a run only puts back what is missing from the first one, and names a guard that someone switched off. When another branch than `main` could use the environment, it also makes the key again. When its `pipeline.yml` on `main` is from before 0.3.0 and does not use the key, the rule for the `deploy` branch waits, and `launch` says so.

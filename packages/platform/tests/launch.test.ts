@@ -233,7 +233,7 @@ test('a right that the sign-in misses is named before anything is made', async (
 test.each<[string, RegExp, () => void]>([
   [
     'a name on the server',
-    /something else on the server is called "notes"/,
+    /something else on vyoh is called "notes"/,
     () => {
       state.inUse.names.push('notes');
     },
@@ -293,6 +293,13 @@ test.each<[string, RegExp, () => void]>([
     /in the open pull request https:\/\/github\.com\/me\/infra\/pull\/5 is not a list.*audience/s,
     () => {
       propose('other', { ...hello, name: 'other', audience: undefined as unknown as string });
+    },
+  ],
+  [
+    'a server that nobody knows',
+    /is not a list.*server/s,
+    () => {
+      propose('other', { ...hello, name: 'other', server: 'vyoh-argos' });
     },
   ],
   [
@@ -356,12 +363,76 @@ test.each<[string, RegExp, () => void]>([
 });
 
 test('the port is free on the list, in open pull requests and on the server', async () => {
-  propose('other', { ...hello, name: 'other', address: 'o.vyoh.gg', repo: 'me/o', port: 2101 });
-  state.inUse.ports.push(2102);
+  const ports = { web: 2101, api: 2102 };
+  const both = { name: 'both', address: 'vyoh.gg', repo: 'me/both', audience: 'users', ports };
+  propose('other', { ...both, server: 'vyoh-argus' });
+  state.inUse.ports.push(2103);
   await launch();
-  expect(state.branches['launch/notes']).toContain('"port": 2103');
+  expect(state.branches['launch/notes']).toContain('"port": 2104');
   const all = Array.from({ length: 100 }, (_, index) => 2100 + index);
   expect(() => freePort(all)).toThrow('every port from 2100 to 2199 is in use');
+});
+
+test('a project can go to another server, and the list then says where it is', async () => {
+  await launch('vyoh-argus');
+  expect(state.askedServer).toBe('vyoh-argus');
+  const entry = { ...notes, server: 'vyoh-argus' };
+  expect(parseList(state.branches['launch/notes'] ?? '')).toEqual([hello, entry]);
+  const byHandToo = /1\. Point notes\.vyoh\.gg to vyoh-argus, .*certificate.*\n2\. Merge/;
+  expect(said()).toMatch(byHandToo);
+  // Without the option, also while the entry still waits for its merge.
+  await launch();
+  expect(said()).toMatch(byHandToo);
+  await expect(launch('vyoh')).rejects.toThrow('has notes on vyoh-argus, and not on vyoh.');
+  // Once that pull request is closed, nothing but the command says where it goes.
+  for (const pull of state.pulls) pull.mergeable = false;
+  await launch();
+  expect(said()).toMatch(
+    /Close .*The next `pnpm platform launch --server vyoh-argus` opens a new one\.\n(.*\n)*\d\. Run `pnpm platform launch --server vyoh-argus` again/,
+  );
+  for (const pull of state.pulls) pull.mergeable = null;
+
+  byHand();
+  state.answers = ['nothing here'];
+  world.times.untilKnown = 20;
+  await expect(launch()).rejects.toThrow(
+    /vyoh-argus still does not know.*ssh vyoh-argus 'docker logs.*not done yet: Point notes/s,
+  );
+  state.answers = ['not running'];
+  await launch();
+  expect(state.deployed).toHaveLength(1);
+});
+
+test('a project that the list has without a server is on the usual one', async () => {
+  await launch();
+  expect(state.askedServer).toBe('vyoh');
+  expect(said()).not.toContain('Point');
+  await launch('vyoh');
+  await expect(launch('vyoh-argus')).rejects.toThrow('has notes on vyoh, and not on vyoh-argus.');
+});
+
+test('a secret that the server does not have yet is one of the things to do', async () => {
+  const file = readFileSync('platform.jsonc', 'utf8');
+  const secrets = { API_KEY: 'example', TOKEN: 'example' };
+  writeFileSync('platform.jsonc', file.replace('{', `{ "secrets": ${JSON.stringify(secrets)},`));
+  git('.', 'commit', '--quiet', '--all', '--amend', '--no-edit');
+  await launch();
+  expect(said()).toMatch(
+    /1\. Merge .*\n2\. Give the server the secret API_KEY: `pnpm platform secret API_KEY`\n3\. Give the server the secret TOKEN: .*\n4\. Wait/,
+  );
+
+  byHand();
+  state.sealed = ['secrets/notes/API_KEY.age'];
+  state.branches['secret/notes/TOKEN'] = state.list;
+  propose('secret/notes/TOKEN');
+  await launch();
+  expect(said()).toMatch(/1\. Merge .*pull\/5, which gives the server the secret TOKEN\.\n2\. Run/);
+  expect(state.deployed).toEqual([]);
+
+  state.sealed.push('secrets/notes/TOKEN.age');
+  state.pulls = [];
+  await launch();
+  expect(state.deployed).toHaveLength(1);
 });
 
 test('a second run says what still has to be done', async () => {

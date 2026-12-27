@@ -39,6 +39,15 @@ test('a version that breaks after the swap fails as soon as the old number is ba
   expect(visits).toBe(5);
 });
 
+test('a failure names the server of the project, or says that it does not know that', async () => {
+  const breaks = [5, 4] as const;
+  await expect(wait(5, breaks)).rejects.toThrow(
+    /These ask vyoh\. Change that when the list has hello on another one\.\n.*\n {2}ssh vyoh '/,
+  );
+  const failure = wait(5, breaks, {}, COMMIT, () => 'vyoh-argus');
+  await expect(failure).rejects.toThrow(/^(?!.*These ask).*ssh vyoh-argus '.*ssh vyoh-argus '/s);
+});
+
 test('a version that never appears fails, and says what runs instead', async () => {
   const short = { untilItAppears: 100 };
   await expect(wait(5, [4], short)).rejects.toThrow(
@@ -81,6 +90,7 @@ async function wait(
   answers: readonly (number | 'away')[],
   times: Partial<typeof TIMES> = {},
   commit = COMMIT,
+  findServer?: () => string,
 ) {
   server?.close();
   visits = 0;
@@ -95,6 +105,6 @@ async function wait(
   server.listen(0, '127.0.0.1', resolve);
   await promise;
   const { port } = server.address() as AddressInfo;
-  const site = { name: 'hello', url: `http://127.0.0.1:${port}` };
+  const site = { name: 'hello', url: `http://127.0.0.1:${port}`, findServer };
   return waitUntilLive(site, { deployNumber: wanted, commit: COMMIT }, { ...TIMES, ...times });
 }

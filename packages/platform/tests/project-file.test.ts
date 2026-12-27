@@ -51,7 +51,7 @@ test('a wrong file fails with everything there is to fix', () => {
     [
       'platform.jsonc has to be corrected:',
       '  "name" is "My project". It has to be made of a-z, 0-9 and single dashes, such as "hello".',
-      '  "address" is missing. It has to be one name directly under vyoh.gg, in lower case and without https:// or a path, such as "hello.vyoh.gg".',
+      '  "address" is missing. It has to be one name directly under vyoh.gg, or vyoh.gg itself, in lower case and without https:// or a path, such as "hello.vyoh.gg".',
       '  "audience" is "everyone". It has to be "users", or "me" for a personal tool.',
       '  "adress" is not a field. The fields are $schema, name, address, audience, database, memory, cpus, secrets.',
     ].join('\n'),
@@ -68,6 +68,8 @@ test.each([
   { address: 'hello.vyoh.gg/page' },
   { address: 'hello' },
   { address: 'www.hello.vyoh.gg' },
+  { address: '.vyoh.gg' },
+  { address: 'hellovyoh.gg' },
   { address: 'hello.example.com' },
   { database: true },
   { database: 'postgres-19' },
@@ -80,6 +82,11 @@ test.each([
 ])('%o is refused', (change) => {
   const [field] = Object.keys(change);
   expect(failureOf({ ...good, ...change })).toContain(`\n  "${field}" is `);
+});
+
+test('a project can have the address vyoh.gg itself', () => {
+  const file = { ...good, address: 'vyoh.gg' };
+  expect(parseProjectFile(JSON.stringify(file))).toEqual(file);
 });
 
 test('a project can ask for more, and names its secrets', () => {

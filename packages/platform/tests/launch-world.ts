@@ -56,6 +56,10 @@ export function standIn() {
     pipeline: { status: 'in_progress', conclusion: '' },
     /** What the registry says of the newest commit. */
     image: 'private' as 'private' | 'missing' | 'public',
+    /** The files with a secret that are on main. */
+    sealed: [] as string[],
+    /** The server that was last asked what it has in use. */
+    askedServer: '',
     inUse: { names: ['hello'], folders: ['hello'], databases: [], ports: [2100] } as InUse,
     answers: ['nothing here'] as Answer[],
     deployed: [] as string[],
@@ -174,7 +178,14 @@ export function standIn() {
       const run = { id: 7, html_url: 'https://github.com/me/notes/actions/runs/7' };
       return { workflow_runs: [{ ...run, ...state.pipeline }] };
     }
-    if (path.startsWith('repos/me/infra/pulls?')) return state.pulls.map(pullAt);
+    if (path.startsWith('repos/me/infra/pulls?')) {
+      const head = /&head=me:(.*)$/.exec(path)?.[1];
+      return state.pulls.filter(({ branch }) => (head ?? branch) === branch).map(pullAt);
+    }
+    if (path.startsWith('repos/me/infra/contents/secrets/')) {
+      const [, file = ''] = /contents\/(.*)\?ref=main$/.exec(path) ?? [];
+      return state.sealed.includes(file) ? { content: '', sha: 'sealed' } : undefined;
+    }
     if (path.startsWith('repos/me/infra/pulls/')) {
       const pull = state.pulls.find(({ number }) => path.endsWith(`/${number}`));
       return pull && pullAt(pull);
@@ -290,7 +301,10 @@ export function standIn() {
       state.secrets[name] = value;
       countChange();
     },
-    askServer: () => state.inUse,
+    askServer: (server) => {
+      state.askedServer = server;
+      return state.inUse;
+    },
     visit: async () => (state.answers.length > 1 ? state.answers.shift() : state.answers[0]) ?? '…',
     findDigest: async () => {
       if (state.image === 'private') throw new NotPublic('It is private.');
@@ -314,7 +328,7 @@ export function standIn() {
       rmSync('github.com', { recursive: true, force: true });
       newProject();
     },
-    launch: () => putOnline(readProject(), world),
+    launch: (server?: string) => putOnline(readProject(), world, server),
     /** What happens in between: someone merges the pull request, and the pipeline is done. */
     byHand(): void {
       const pull = state.pulls.pop();

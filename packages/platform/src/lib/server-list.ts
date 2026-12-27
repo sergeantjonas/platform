@@ -1,13 +1,14 @@
-// The list of projects that the server follows. It is one file in a repo of its
-// own, and one mistake in it makes the server refuse all of it.
+// The list of projects that the servers follow. It is one file in a repo of its
+// own, and one mistake in it makes every server refuse all of it.
 
 import { findNodeAtLocation, parseTree } from 'jsonc-parser';
 import * as z from 'zod';
-import type { Api } from './github.ts';
+import { type Api, mustHave } from './github.ts';
 import { CheckFailed } from './run.ts';
+import { SERVERS } from './servers.ts';
 
 export const LIST = 'projects.json';
-// Kept free on the server for these projects.
+// Kept free on every server for these projects.
 const PORTS = { first: 2100, last: 2199 };
 
 // Only what is needed to read it. The deployer checks the rest.
@@ -18,8 +19,11 @@ const listSchema = z.object({
       address: z.string(),
       /** On GitHub: `<owner>/<name>`. */
       repo: z.string(),
-      port: z.number(),
+      port: z.number().optional(),
+      ports: z.record(z.string(), z.number()).optional(),
       audience: z.string(),
+      /** Ends up in commands that someone copies. */
+      server: z.enum(SERVERS).optional(),
     }),
   ),
 });
@@ -40,6 +44,31 @@ export function readList(api: Api, repo: string, ref: string, where = `in ${repo
     const reason = error instanceof z.ZodError ? z.prettifyError(error) : (error as Error).message;
     throw new CheckFailed(`${LIST} ${where} is not a list of projects:\n${reason}`);
   }
+}
+
+export type Pull = { number: number; html_url: string; head: { sha: string } };
+type Known = { entry: Entry; where: string; pull?: Pull };
+
+/**
+ * Finds a project on the list, or in an open pull request for it. When it is in
+ * neither, `others` has every entry of both.
+ */
+export function findEntry(
+  api: Api,
+  repo: string,
+  name: string,
+): { known: Known; others?: undefined } | { known?: undefined; others: Entry[] } {
+  const others = readList(api, repo, 'main').entries;
+  const listed = others.find((entry) => entry.name === name);
+  if (listed) return { known: { entry: listed, where: `the list in ${repo}` } };
+  for (const pull of mustHave<Pull[]>(api, `repos/${repo}/pulls?state=open&per_page=100`)) {
+    const where = `in the open pull request ${pull.html_url}`;
+    const { entries } = readList(api, repo, pull.head.sha, where);
+    const entry = entries.find((one) => one.name === name);
+    if (entry) return { known: { entry, where: `the list ${where}`, pull } };
+    others.push(...entries);
+  }
+  return { others };
 }
 
 /** Adds the entry as the last line, and leaves every other character as it is. */

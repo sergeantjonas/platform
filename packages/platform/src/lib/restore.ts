@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { CheckFailed, kB, MB } from './run.ts';
-import { deployerLog, inDeployer, onServer, runInDeployer } from './server.ts';
+import { deployerLog, findServer, inDeployer, onServer, runInDeployer } from './server.ts';
 
 type Dump = { file: string; bytes: number; madeAt: Date };
 /** What the deployer writes beside the request when it is done with it. */
@@ -22,26 +22,28 @@ const TIMES = {
  * waits until it says how that went. Without the name of a dump, it asks which.
  */
 export async function restore(project: string, given?: string): Promise<void> {
-  const dumps = findDumps(project);
+  const server = findServer(project);
+  const dumps = findDumps(server, project);
   if (given !== undefined && !dumps.some(({ file }) => file === given)) {
     throw new CheckFailed(
-      `there is no ${given} of ${project} on the server. Without a name, this command shows which there are.`,
+      `there is no ${given} of ${project} on ${server}. Without a name, this command shows which there are.`,
     );
   }
-  const dump = given ?? (await choose(project, dumps));
+  const dump = given ?? (await choose(server, project, dumps));
   if (dump === undefined) return console.log('Nothing was restored.');
 
-  const askedAt = request(project, dump);
+  const askedAt = request(server, project, dump);
   console.log(
     `Asked the deployer to restore ${dump}. It looks once a minute, and a deploy goes first.`,
   );
   console.log('Stopping this command does not stop the restore.');
-  const result = await waitForResult(project, askedAt);
-  if (result.result === 'restored') return console.log(`\n✓ ${restored(project, dump, result)}`);
+  const result = await waitForResult(server, project, askedAt);
+  if (result.result === 'restored')
+    return console.log(`\n✓ ${restored(server, project, dump, result)}`);
   throw new CheckFailed(
     [
       `The deployer ${result.result === 'refused' ? 'refused it' : 'could not do it'}: ${result.reason}`,
-      ...(result.result === 'failed' ? ['What it did:', `  ${deployerLog}`] : []),
+      ...(result.result === 'failed' ? ['What it did:', `  ${deployerLog(server)}`] : []),
     ].join('\n'),
   );
 }
@@ -51,8 +53,8 @@ const LIST = `cd "\${BACKUPS_DIRECTORY:-/backups}/$1" 2>/dev/null || exit 3
 find . -maxdepth 1 -type f -name '*.dump' -printf '%f %s %T@\\n'`;
 
 /** Every complete dump on the server, the newest first. */
-function findDumps(project: string): Dump[] {
-  const { status, out } = runInDeployer(LIST, [project], [3]);
+function findDumps(server: string, project: string): Dump[] {
+  const { status, out } = runInDeployer(server, LIST, [project], [3]);
   const dumps = out
     .split('\n')
     .map((line) => /^([\w.-]+\.dump) (\d+) ([\d.]+)$/.exec(line))
@@ -63,7 +65,7 @@ function findDumps(project: string): Dump[] {
       madeAt: timeIn(file) ?? new Date(Number(seconds) * 1000),
     }));
   if (status === 3 || dumps.length === 0) {
-    throw new CheckFailed(`there is no dump of ${project} on the server.`);
+    throw new CheckFailed(`there is no dump of ${project} on ${server}.`);
   }
   return dumps.sort((one, other) => other.madeAt.getTime() - one.madeAt.getTime());
 }
@@ -74,8 +76,8 @@ function timeIn(file: string): Date | undefined {
   return match ? new Date(`${match[1]}T${match[2]}:${match[3]}:${match[4]}Z`) : undefined;
 }
 
-async function choose(project: string, dumps: Dump[]): Promise<string | undefined> {
-  console.log(`The dumps of ${project} on the server, the newest first:\n`);
+async function choose(server: string, project: string, dumps: Dump[]): Promise<string | undefined> {
+  console.log(`The dumps of ${project} on ${server}, the newest first:\n`);
   for (const [index, { file, bytes, madeAt }] of dumps.entries()) {
     const time = madeAt.toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
     const size = bytes < 1_000_000 ? kB(bytes) : MB(bytes);
@@ -115,11 +117,11 @@ if [ "$failed" != 0 ]; then cat restore.json; exit 4; fi
 echo "$at"`;
 
 /** Returns when it was asked, which is how its result is found. */
-function request(project: string, dump: string): string {
-  const takeBack = `To take it back:\n  ${inDeployer(`rm -f /state/${project}/restore.json`)}`;
+function request(server: string, project: string, dump: string): string {
+  const takeBack = `To take it back:\n  ${inDeployer(server, `rm -f /state/${project}/restore.json`)}`;
   let answer: ReturnType<typeof runInDeployer>;
   try {
-    answer = runInDeployer(REQUEST, [project, dump], [3, 4]);
+    answer = runInDeployer(server, REQUEST, [project, dump], [3, 4]);
   } catch (error) {
     if (!(error instanceof CheckFailed)) throw error;
     // It can have broken off after the request was there.
@@ -141,20 +143,20 @@ function request(project: string, dump: string): string {
 
 const RESULT = `cat "\${STATE_DIRECTORY:-/state}/$1/restore-result.json" 2>/dev/null || true`;
 
-async function waitForResult(project: string, askedAt: string): Promise<Result> {
+async function waitForResult(server: string, project: string, askedAt: string): Promise<Result> {
   const started = performance.now();
   let lastSign = started;
   for (;;) {
     await sleep(TIMES.betweenLooks);
     // Without the server for a moment, the restore goes on.
-    const { status, out } = runInDeployer(RESULT, [project], 'any');
+    const { status, out } = runInDeployer(server, RESULT, [project], 'any');
     const result = parse(out);
     if (result?.askedAt === askedAt) return result;
 
     const now = performance.now();
     if (now - started >= TIMES.untilItGivesUp) {
       throw new CheckFailed(
-        `the deployer said nothing within ${TIMES.untilItGivesUp / 60_000} minutes. The request can still be there, and then it does it later. To take it back:\n  ${inDeployer(`rm -f /state/${project}/restore.json`)}\nWhat the deployer did:\n  ${deployerLog}`,
+        `the deployer said nothing within ${TIMES.untilItGivesUp / 60_000} minutes. The request can still be there, and then it does it later. To take it back:\n  ${inDeployer(server, `rm -f /state/${project}/restore.json`)}\nWhat the deployer did:\n  ${deployerLog(server)}`,
       );
     }
     if (now - lastSign >= TIMES.betweenSignsOfLife) {
@@ -173,7 +175,12 @@ function parse(text: string): Result | undefined {
   }
 }
 
-function restored(project: string, dump: string, { replaced }: { replaced: string }): string {
+function restored(
+  server: string,
+  project: string,
+  dump: string,
+  { replaced }: { replaced: string },
+): string {
   const drop = `docker compose --project-name ${project}_database exec --no-TTY database psql --username postgres --command "drop database ${replaced}"`;
-  return `${dump} is restored, and ${project} runs on it.\nWhat was there is now called ${replaced}, and what was written after the dump is only in there. It takes room until you remove it:\n  ${onServer(drop)}`;
+  return `${dump} is restored, and ${project} runs on it.\nWhat was there is now called ${replaced}, and what was written after the dump is only in there. It takes room until you remove it:\n  ${onServer(server, drop)}`;
 }

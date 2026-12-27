@@ -12,6 +12,7 @@ const VALUE = 'https://discord.com/api/webhooks/1/made-up';
 const FILE = 'secrets/hub/DISCORD.age';
 const OWNER = `age1${'o'.repeat(58)}`;
 const SERVER = `age1${'s'.repeat(58)}`;
+const ARGUS = `age1${'a'.repeat(58)}`;
 
 const project = {
   name: 'hub',
@@ -24,15 +25,18 @@ const project = {
 const github = {
   branches: {} as Record<string, Record<string, string>>,
   pulls: [] as { head: string; title: string; html_url: string }[],
+  /** The branches of pull requests that change the list. */
+  proposed: [] as string[],
 };
 const said: string[] = [];
 
 beforeEach(() => {
-  const keys = JSON.stringify({ owner: OWNER, servers: { vyoh: SERVER, 'vyoh-argus': OWNER } });
+  const keys = JSON.stringify({ owner: OWNER, servers: { vyoh: SERVER, 'vyoh-argus': ARGUS } });
   const entry = { name: 'hub', address: 'hub.vyoh.gg', repo: 'Me/Hub', port: 2101, audience: 'me' };
   const list = JSON.stringify({ projects: [entry] });
   github.branches = { main: { 'secrets/keys.json': keys, 'projects.json': list } };
   github.pulls = [];
+  github.proposed = [];
   said.length = 0;
   for (const where of ['log', 'error'] as const) {
     vi.spyOn(console, where).mockImplementation((line) => said.push(line));
@@ -71,6 +75,10 @@ const api = ((path, change) => {
   }
   if (what === 'pulls' && !change) {
     const head = searchParams.get('head')?.replace('me:', '');
+    if (head === undefined) {
+      const html_url = 'https://github.com/me/infra/pull/9';
+      return github.proposed.map((sha) => ({ number: 9, html_url, head: { sha } }));
+    }
     return github.pulls.filter((pull) => pull.head === head);
   }
   if (what === 'pulls') {
@@ -128,6 +136,30 @@ test('a second value goes into the pull request that waits, and otherwise into a
   expect(github.pulls).toMatchObject([{ title: 'feat: change the secret DISCORD of hub' }]);
 });
 
+test('a value is sealed for the server that the project is on', async () => {
+  const branch = 'secret/hub/DISCORD';
+  const recipients = () => JSON.parse(github.branches[branch]?.[FILE] ?? '{}').recipients;
+  const { 'projects.json': list = '' } = github.branches.main ?? {};
+  const moved = list.replace('"port"', '"server":"vyoh-argus","port"');
+  github.branches.main = { ...github.branches.main, 'projects.json': moved };
+  await give(VALUE);
+  expect(recipients()).toEqual([ARGUS, OWNER]);
+
+  // Its entry waits for a merge.
+  const empty = JSON.stringify({ projects: [] });
+  github.branches.main['projects.json'] = empty;
+  github.branches['launch/hub'] = { 'projects.json': moved };
+  github.proposed = ['launch/hub'];
+  await give(VALUE);
+  expect(recipients()).toEqual([ARGUS, OWNER]);
+
+  // Without an entry nobody knows the server.
+  github.proposed = [];
+  await expect(give('another')).rejects.toThrow(
+    /^hub is not on the list.*`pnpm platform launch` first, with `--server <name>`/,
+  );
+});
+
 test('only the project that it was sealed for gets it', async () => {
   await give(VALUE);
   const others = [
@@ -168,7 +200,7 @@ test('what is wrong is said before the value is asked for', async () => {
   await expect(give(VALUE, none)).rejects.toThrow('It names none. Add it under "secrets" first');
   await expect(give(VALUE, {}, VALUE)).rejects.toThrow(/^(?!.*made-up).*It names DISCORD/);
   await expect(give(VALUE, { repo: 'https://github.com/me/fork' })).rejects.toThrow(
-    "the server's list has hub from Me/Hub, and this folder is me/fork",
+    'the list in me/infra has hub from Me/Hub, and this folder is me/fork',
   );
   const { 'projects.json': list = '' } = github.branches.main ?? {};
   const keys = (text: string) => ({ 'projects.json': list, 'secrets/keys.json': text });
