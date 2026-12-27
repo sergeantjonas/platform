@@ -102,7 +102,7 @@ fieldset label {
   font-size: 0.875rem;
 }
 fieldset input {
-  accent-color: var(--primary);
+  accent-color: var(--brand);
 }
 
 .states div {

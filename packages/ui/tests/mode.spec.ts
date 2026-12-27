@@ -4,7 +4,7 @@ import { expect, type Page, test } from '@playwright/test';
 import { openPage, serveFiles } from './open.ts';
 
 const LIGHT = 'rgb(230, 233, 239)';
-const DARK = 'rgb(24, 24, 37)';
+const DARK = 'rgb(17, 17, 19)';
 
 test.use({ colorScheme: 'light' });
 test.beforeEach(({ context }) => serveFiles(context));

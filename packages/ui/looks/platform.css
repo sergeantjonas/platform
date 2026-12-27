@@ -1,7 +1,9 @@
 /*
  * The look of the platform's own pages: sign-in, the gate and the devhub. What it
- * is for is in platform.md. The colours are those of Catppuccin, Latte for light
- * and Mocha for dark. In light, 7 of them are darker than there, for the contrast.
+ * is for is in platform.md. The colours for light are those of Catppuccin Latte, 7
+ * of them darker than there for the contrast. In dark the states and the focus ring
+ * are those of Catppuccin Mocha, on a grey ground of our own. The button is the same
+ * in both.
  */
 @font-face {
   font-family: "Hanken Grotesk";
@@ -17,19 +19,19 @@
 }
 
 :root {
-  --background: light-dark(#e6e9ef, #181825);
-  --card: light-dark(#eff1f5, #1e1e2e);
-  --popover: light-dark(#f8f9fb, #313244);
+  --background: light-dark(#e6e9ef, #111113);
+  --card: light-dark(#eff1f5, #19191c);
+  --popover: light-dark(#f8f9fb, #27272b);
 
-  --foreground: light-dark(#474a63, #cdd6f4);
-  --muted-foreground: light-dark(#5f6279, #a6adc8);
+  --foreground: light-dark(#474a63, #e4e4ea);
+  --muted-foreground: light-dark(#5f6279, #a5a5b0);
 
-  --border: light-dark(#ccd0da, #313244);
-  --input: light-dark(#7b7d90, #7f849c);
+  --border: light-dark(#ccd0da, #2c2c32);
+  --input: light-dark(#7b7d90, #74747f);
 
-  --primary: light-dark(#8737ed, #cba6f7);
-  --primary-foreground: light-dark(#eff1f5, #11111b);
-  --ring: var(--primary);
+  --primary: #8737ed;
+  --primary-foreground: #eff1f5;
+  --ring: var(--brand);
 
   --destructive: light-dark(#b80832, #f38ba8);
   --warning: light-dark(#8a5504, #f9e2af);
@@ -38,9 +40,11 @@
   --font-sans: "Hanken Grotesk", system-ui, sans-serif;
   --radius: 0.375rem;
 
+  /* The purple of the button is too dark for a line or a mark on a dark ground. */
+  --brand: light-dark(#8737ed, #cba6f7);
   /* The ones that follow from `primary` are too pale in light. */
-  --primary-hover: light-dark(#7526d6, #d9bdf9);
-  --primary-press: light-dark(#6620bf, #b893e6);
+  --primary-hover: #7526d6;
+  --primary-press: #6620bf;
   --font-figures: "JetBrains Mono", ui-monospace, monospace;
   --control: 2.125rem;
   --duration: 140ms;

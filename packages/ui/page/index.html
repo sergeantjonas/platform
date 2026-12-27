@@ -170,7 +170,7 @@
 
       elements.mode.value = root.dataset.mode ?? 'system';
       // The same cookie as in mode.js, because another domain would make a second one.
-      const everySite = location.hostname.endsWith('.vyoh.gg') ? '; domain=vyoh.gg' : '';
+      const everySite = /(^|\.)vyoh\.gg$/.test(location.hostname) ? '; domain=vyoh.gg' : '';
       for (const choice of elements.mode) {
         choice.onchange = () => {
           const { value } = choice;

@@ -31,7 +31,7 @@ A token is a CSS variable with a name for its job. There are two layers.
 **15 values that every look gives:** `background`, `card`, `popover`, `foreground`, `muted-foreground`, `border`, `input`, `primary`, `primary-foreground`, `ring`, `destructive`, `warning`, `success`, `font-sans` and `radius`. Colours have a value for light and one for dark, on one line:
 
 ```css
---card: light-dark(#eff1f5, #1e1e2e);
+--card: light-dark(#eff1f5, #19191c);
 ```
 
 **About 25 that follow from those,** until a look replaces one. Examples are the colour of a button under the pointer, the font of figures, the style of a label, the height of a button, the ground behind the page, and how something appears. `brand` is the accent of a look when its buttons have another colour, as in vyoh.gg.
@@ -76,13 +76,13 @@ The build of the project and the sign-in page both read it there. Engram will be
 
 ## The look of the platform's own pages
 
-Sign-in, the gate and the devhub share one look. The gate is the program that lets only the owner through to private projects. Its form is that of the trial "Ink": the font Hanken Grotesk, figures in JetBrains Mono, small corners, and little movement. Its colours are those of Catppuccin, a theme for code editors: Latte for light and Mocha for dark.
+Sign-in, the gate and the devhub share one look. The gate is the program that lets only the owner through to private projects. Its form is that of the trial "Ink": the font Hanken Grotesk, figures in JetBrains Mono, small corners, and little movement. Its colours for light are those of Catppuccin Latte, a theme for code editors. In dark, only the colours of the states and of the focus ring are Catppuccin's, from its Mocha. The ground is grey there, and the button has the same strong purple as in light.
 
-In light, 7 of its 12 colours missed the floor. They kept their hue and became darker. In dark none had to change. The colours of a button under the pointer and while pressed are our own. The lowest contrast of text is now 4.8 to 1 in light and 5.7 in dark. The colours are copied once and do not follow new versions of Catppuccin.
+In light, 7 of its 12 colours missed the floor. They kept their hue and became darker. The colours of a button under the pointer and while pressed are our own. The lowest contrast of text is now 4.8 to 1 in light and 4.9 in dark. The colours are copied once and do not follow new versions of Catppuccin.
 
 Grafana and `status.vyoh.gg` keep their own look.
 
-Late and broken have to stand out on these pages. So the accent, mauve, stays away from their yellow and red and from the green of fine.
+Late and broken have to stand out on these pages, so the accent stays away from their yellow and red, and from the green of fine. The strong purple is also less bright than the pale one of Mocha, which was tried first, on Mocha's blue-purple ground.
 
 ## The package
 
