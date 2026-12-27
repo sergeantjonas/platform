@@ -49,6 +49,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,11 +62,15 @@ jobs:
       - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
         env:
           TOKEN: ${{ github.token }}
-      - run: pnpm run push
+      - id: push
+        run: pnpm run push
 
-  # A job of its own, because every step of a job can get at its token. The one
-  # that can write to the repo stays away from the build and the upload this way,
-  # and a deploy that failed can be repeated alone.
+  # A job of its own, because every step of a job can get at its secrets, and a
+  # deploy that failed can be repeated alone. This one has the key that writes to
+  # the `deploy` branch, which decides what goes live, and that key stays valid
+  # until someone removes it. So besides what is GitHub's own, nothing of others
+  # is fetched or run here: no pnpm, and from npm only our own package, without
+  # the libraries that its other commands use. Node and npm are the machine's.
   deploy:
     needs: main
     # Off until the server knows the project. A variable of the repo on GitHub
@@ -73,15 +79,27 @@ jobs:
     runs-on: ubuntu-24.04
     # The command gives up after 12 minutes, and has to be able to say why.
     timeout-minutes: 20
-    permissions:
-      contents: write # for the deploy branch
+    # GitHub opens it to main only.
+    environment: deploy
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      # On its own, so nothing is installed while the token is there.
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm run deploy
+      # The version that main names. npm only downloads it, and installs nothing.
+      # With another folder as its prefix it does not ask for the project's Node.
+      # Of a range it would take the newest version, which nobody merged. The file is
+      # for a project that got the packages from a checkout of their repo.
+      - run: |
+          version=$(node --print 'require("./package.json").devDependencies["@vyoh/platform"]')
+          if [[ ! $version =~ ^([0-9]+\.[0-9]+\.[0-9]+(-[0-9a-z.-]+)?|file:\./[0-9a-z.-]+\.tgz)$ ]]; then
+            echo "package.json has to name one exact version of @vyoh/platform, and not $version."
+            exit 1
+          fi
+          npm pack --prefix "$RUNNER_TEMP" --pack-destination "$RUNNER_TEMP" "@vyoh/platform@$version"
+          tar -xzf "$RUNNER_TEMP"/vyoh-platform-*.tgz -C "$RUNNER_TEMP"
+      - run: node "$RUNNER_TEMP/package/dist/cli.js" deploy
         env:
-          DEPLOY_TOKEN: ${{ github.token }}
+          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
+          # The image that the job before this one tested and uploaded. As a
+          # variable, because text in the command itself could run as one.
+          DEPLOY_DIGEST: ${{ needs.main.outputs.digest }}

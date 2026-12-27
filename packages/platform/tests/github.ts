@@ -47,8 +47,12 @@ export function standIn() {
   return {
     at,
     newClone,
-    deploy: (commit: string, changes?: Changes) => write({ form: 'checked out', commit }, changes),
-    goBack: (commit: string) => write({ form: 'go back', commit }),
+    /** As the pipeline does, with the digest from the job before it. */
+    deploy: (commit: string, changes?: Changes, digest: string | undefined = digestOf(commit)) =>
+      write({ form: 'checked out', commit, digest }, changes),
+    /** As `launch` does. */
+    first: (commit: string, changes?: Changes) => write({ form: 'first', commit }, changes),
+    goBack: (commit: string, changes?: Changes) => write({ form: 'go back', commit }, changes),
     release: (changes?: Changes) => write({ form: 'release' }, changes),
     /** Puts a new commit on main on GitHub, as a merge does. */
     merge(from = at.clone): string {
