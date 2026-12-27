@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
@@ -27,6 +27,8 @@ test('the Renovate that is pinned accepts the settings', () => {
 // Renovate installs pnpm itself, so here the script finds nothing to change.
 test('the script for Drizzle finds its files in the image', () => {
   const folder = mkdtempSync(join(tmpdir(), 'updates-'));
+  // Renovate's user in the container is another one than ours.
+  chmodSync(folder, 0o755);
   try {
     writeFileSync(join(folder, 'platform.jsonc'), '{\n  "database": "postgres-18"\n}\n');
     const dependencies = { '@vyoh/server': '0.4.0', 'drizzle-orm': '1.0.0-rc.6' };
