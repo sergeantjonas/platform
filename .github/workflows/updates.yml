@@ -149,7 +149,7 @@ jobs:
     needs: [plan, node, judge, renovate]
     if: ${{ !cancelled() && !contains(needs.*.result, 'cancelled') && needs.plan.outputs.jobs != 'nothing' && github.ref == 'refs/heads/main' && !inputs.branch }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     # GitHub opens it to main only.
     environment: updates
     steps:

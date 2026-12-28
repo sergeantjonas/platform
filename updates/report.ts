@@ -17,8 +17,7 @@ const report = reportOf(
     id: GITHUB_RUN_ID ?? '',
     attempt: GITHUB_RUN_ATTEMPT ?? '',
     url: RUN ?? '',
-    // Someone can repeat the run of yesterday before that of today.
-    planned: PLANNED === 'true' && GITHUB_RUN_ATTEMPT === '1',
+    planned: PLANNED === 'true',
     jobs: JSON.parse(JOBS ?? '{}'),
   },
   new Date(),

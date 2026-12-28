@@ -14,13 +14,15 @@ export type Run = {
   /** Which try this is, when someone repeats it on GitHub. */
   attempt: string;
   url: string;
-  /** Started by one of the two clocks and not repeated, so it is the run of today. */
+  /** Started by one of the two clocks. */
   planned: boolean;
   /** How each job ended, by its name. */
   jobs: Record<string, { result: string }>;
 };
 
 export function reportOf({ id, attempt, url, planned, jobs }: Run, now: Date): Fact {
+  // Someone can repeat the run of yesterday before that of today.
+  const isOfToday = planned && attempt === '1';
   const failed = Object.keys(jobs).filter((name) => jobs[name]?.result === 'failure');
   const text = `the job${failed.length > 1 ? 's' : ''} ${failed.join(' and ')} failed`;
   return {
@@ -31,17 +33,17 @@ export function reportOf({ id, attempt, url, planned, jobs }: Run, now: Date): F
     data: {
       outcome: failed.length > 0 ? 'failed' : 'ok',
       ...(failed.length > 0 ? { text } : {}),
-      nextBefore: nextBefore(now, planned).toISOString(),
+      nextBefore: nextBefore(now, isOfToday).toISOString(),
       run: url,
     },
   };
 }
 
-/** Three hours after the next planned start. A planned run is that of today, however early it came. */
-export function nextBefore(now: Date, planned: boolean): Date {
+/** Three hours after the next planned start. A planned run is that of today, however early it came: once argus is back, the timer does not wait. */
+export function nextBefore(now: Date, isOfToday: boolean): Date {
   const { date, clock } = inBrussels(now);
   let day = Date.parse(`${date}T00:00:00Z`);
-  if (planned || clock >= START) day += DAY_MS;
+  if (isOfToday || clock >= START) day += DAY_MS;
   // Sunday is 0 and Saturday is 6.
   while (new Date(day).getUTCDay() % 6 === 0) day += DAY_MS;
   return new Date(atStart(new Date(day).toISOString().slice(0, 10)) + PATIENCE_MS);

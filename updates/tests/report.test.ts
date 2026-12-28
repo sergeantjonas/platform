@@ -37,6 +37,13 @@ test('a job that was left out, as on a Friday, is no failure', () => {
   expect(data).not.toHaveProperty('text');
 });
 
+test('the run of yesterday, repeated early, does not count as that of today', () => {
+  const jobs = { plan: { result: 'success' } };
+  const early = new Date('2026-12-29T04:00:00+01:00');
+  const { data } = reportOf({ ...run, attempt: '2', jobs }, early);
+  expect(data.nextBefore).toBe('2026-12-29T07:17:00.000Z');
+});
+
 test.each([
   [
     'a planned run is that of today',

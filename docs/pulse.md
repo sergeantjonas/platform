@@ -190,7 +190,7 @@ First: `docker logs --tail 50 platform_deployer-backups-1` on vyoh
 - **It closes itself.** Pulse changes the same message to "Solved after 2 h 10 min: …". A webhook can change its own message (Discord's documentation). A change notifies nobody, as a trial with a phone showed on 2026-12-28. The notification that came before it keeps its old text.
 - **A problem that comes back within an hour** first uses its old message again, without a mention. When it is still open 10 minutes later, a new message with a mention takes its place.
 - **A problem that is over before its message could leave** is not sent. The console still shows it.
-- **Every morning at 9** one reminder names all that is still open.
+- **Every morning at 9** one reminder names all that is still open, except what gets its first message at that same hour.
 - **The update bot and a waiting restart** are only sent between 9 and 21 h. Outside those hours the message waits until 9.
 - **What Engram sends** stays as it is: `/messages` with its own fields moves along from `notify.vyoh.gg`, and goes to its own channel without a mention.
 
