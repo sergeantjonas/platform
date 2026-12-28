@@ -66,7 +66,7 @@ const TOKENS: Record<string, Kind> = {
     [
       ...['card-foreground', 'popover-foreground', 'secondary', 'scrim', 'shadow-overlay', 'glass'],
       ...['font-figures', 'font-label', 'label-size', 'label-weight', 'label-case'],
-      'label-tracking',
+      ...['label-tracking', 'tooltip', 'tooltip-foreground'],
       // Movement could carry a button off the page.
       ...['duration', 'ease', 'enter', 'press'],
     ].map((name) => [name, 'left out' as const]),

@@ -346,8 +346,8 @@
     border-color: transparent;
     border-radius: min(var(--radius), 0.5rem);
     padding: 0.25rem 0.5rem;
-    background: var(--foreground);
-    color: var(--background);
+    background: var(--tooltip);
+    color: var(--tooltip-foreground);
     font-size: calc(var(--text-control) - 0.0625rem);
 
     /* Without its own ground it needs an edge. */

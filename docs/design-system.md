@@ -34,7 +34,7 @@ A token is a CSS variable with a name for its job. There are two layers.
 --card: light-dark(#eff1f5, #19191c);
 ```
 
-**About 25 that follow from those,** until a look replaces one. Examples are the colour of a button under the pointer, the font of figures, the style of a label, the height of a button, the ground behind the page, and how something appears. `brand` is the accent of a look when its buttons have another colour, as in vyoh.gg.
+**About 30 that follow from those,** until a look replaces one. Examples are the colour of a button under the pointer, the font of figures, the style of a label, the height of a button, the ground behind the page, and how something appears. `brand` is the accent of a look when its buttons have another colour, as in vyoh.gg.
 
 **The names are those of shadcn,** with new ones only where it has none. A component copied from shadcn then takes on the look of a project. This was tried with its `badge`. Its names `secondary`, `muted` and `accent` follow from ours.
 
@@ -54,7 +54,7 @@ A project has one look, in `src/web/look.css`. The file is the project's own. A 
 - A state is also a word or a shape.
 - Who asked for less movement gets none.
 
-**Which pairs are measured** is one list in `@vyoh/ui`. It has 33 pairs of a colour and its ground, such as `muted-foreground` on `popover`, `primary-foreground` on the button under the pointer, and `input` on `card`. All text, the edge of a field, the focus ring and `brand` are measured on the background, a card and a popover. The text of a button counts once for each state, and is measured on all three when the button is see-through. The list leaves out `border`, which is only decoration, and the names that no shared part uses.
+**Which pairs are measured** is one list in `@vyoh/ui`. It has 34 pairs of a colour and its ground, such as `muted-foreground` on `popover`, `primary-foreground` on the button under the pointer, and `input` on `card`. All text, the edge of a field, the focus ring and `brand` are measured on the background, a card and a popover. The text of a tooltip is measured on its own ground. The text of a button counts once for each state, and is measured on all three when the button is see-through. The list leaves out `border`, which is only decoration, and the names that no shared part uses.
 
 **A look with a picture behind the page** has to hold at the worst spot of that picture, for everything that stands right on the page or on a see-through card. The check takes the picture as large as the window of the test.
 
