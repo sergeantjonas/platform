@@ -231,7 +231,7 @@ const list = useInfiniteQuery(pagesOf('/api/artifacts', artifactsSchema));
 
 - **It loads by itself** when its place is less than 600 px below the window, and goes on until it is further away. In a box of its own that scrolls, it starts once it is in view. With `onlyByHand` it waits for a click. Take that when something stands below the list, such as a footer, which would move away each time that someone gets near it.
 - **When a page did not come,** it says so, and asks again only at a click, or when the list itself was asked again and that worked. When only asking the list again failed, it says nothing, and the button is there. That also holds for the first page, so a list needs no other text for a first load that failed. While that is under way, `loading` stands there.
-- **A list with a search or an order** needs a `key` on `ListEnd` that has them in it, such as `key={sort + q}`. Otherwise an error of the last list can show for a moment below the next one.
+- **A list with a search or an order** needs a `key` on `ListEnd` that has them in it, such as `key={sort + q}`. Otherwise an error of the last list can show for a moment below the next one, and a screen reader can hear a wrong count.
 - **The focus stays on the button** while rows come. The button goes with the last page, and the focus then goes to the place where it was.
 - **A screen reader** hears that it is loading, and `added` when the rows are there. Put the total in it, because some read the same words only once.
 - **`end`** stands below the last row, also when there was only one page. Leave it out where that says nothing. A list without rows gets no text here: the app says that it is empty.

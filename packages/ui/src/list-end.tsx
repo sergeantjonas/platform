@@ -83,6 +83,7 @@ export function ListEnd({
     ? !isFetchingNextPage && !isPaused
     : more.isAsked &&
       !isFetching &&
+      !isPaused &&
       (total > more.before || (isNewError && list.isFetchNextPageError));
   if (isOver) {
     const count = total - more.before;
