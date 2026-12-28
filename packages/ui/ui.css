@@ -404,6 +404,9 @@
     input {
       position: absolute;
       inset: -1px;
+      /* Safari on an iPhone makes it 16 px by itself. */
+      width: auto;
+      height: auto;
       margin: 0;
       border-radius: var(--radius-control);
       appearance: none;
