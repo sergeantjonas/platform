@@ -38,7 +38,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
     "@vyoh/platform": "workspace:*",
-    "class-variance-authority": "0.7.1",
+    "@vyoh/ui": "workspace:*",
     "drizzle-kit": "1.0.0-rc.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",

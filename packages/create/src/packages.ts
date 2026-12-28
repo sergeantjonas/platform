@@ -6,13 +6,14 @@ import { CheckFailed, run } from '../../platform/src/lib/run.ts';
 import type { Packages } from './template.ts';
 
 /**
- * Packs both packages of a checkout of the platform repo, puts the files in the
+ * Packs the packages of a checkout of the platform repo, puts the files in the
  * project, and returns how its package.json names them.
  */
 export function copyPackages(repo: string, folder: string): Packages {
   return {
     '@vyoh/platform': copyPackage(repo, 'platform', folder),
     '@vyoh/server': copyPackage(repo, 'server', folder),
+    '@vyoh/ui': copyPackage(repo, 'ui', folder),
   };
 }
 
@@ -35,7 +36,7 @@ function copyPackage(repo: string, name: string, folder: string): string {
 }
 
 export function needPackages(repo: string): void {
-  for (const name of ['platform', 'server']) {
+  for (const name of ['platform', 'server', 'ui']) {
     const manifest = join(repo, 'packages', name, 'package.json');
     if (!existsSync(manifest)) {
       throw new CheckFailed(

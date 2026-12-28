@@ -26,7 +26,7 @@ pnpm create @vyoh --name reading-list --description "Keeps track of my books." -
 
 The rules for the name, the address and the audience are those of the project file, in `@vyoh/platform`.
 
-The project gets `@vyoh/platform` and `@vyoh/server` from npm, in the version of this package.
+The project gets `@vyoh/platform`, `@vyoh/server` and `@vyoh/ui` from npm, in the version of this package.
 
 pnpm waits a day before it installs a new version. A project skips that wait for these packages. On a machine that runs `pnpm create @vyoh` right after a release, pnpm's own settings have to do the same:
 
@@ -36,6 +36,10 @@ pnpm config set --location=global --json minimumReleaseAgeExclude '["@vyoh/*"]'
 
 `pnpm create @vyoh` can still take an older version that pnpm remembers: it made a project on 0.1.0 while 0.2.0 was on npm (2026-12-26). `pnpm create @vyoh@<version>` gets the one you name.
 
+## The look
+
+A project starts with a neutral look in `src/web/look.css`, and with six questions about it in `docs/look.md`, to answer before the first screen. Its button comes from [`@vyoh/ui`](https://github.com/sergeantjonas/platform/blob/main/packages/ui/README.md), and its page tests measure whether the look can be read. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md).
+
 ## With a database
 
 The project then also has `src/server/db/schema.ts` with an example table, the first migration, `src/server/migrate.ts`, a route that reads the table, and tests for that. `pnpm dev` starts the database, and `pnpm db:generate` writes the next migration. The project's own README says how to change a table, and how to replace the example before the project goes online. What the server does with the database is in [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md).
@@ -44,7 +48,7 @@ To give a project that is there already a database, make one with `--database` b
 
 ## With packages that are not on npm
 
-To try a change in the packages, `--packages` packs both from a checkout of this repo and puts the files in the project, which commits them:
+To try a change in the packages, `--packages` packs all three from a checkout of this repo and puts the files in the project, which commits them:
 
 ```sh
 pnpm --dir ~/dev/platform/packages/create run build

@@ -4,8 +4,8 @@ import { createRequire } from 'node:module';
 import { dirname, extname, join, relative } from 'node:path';
 import type { Answers } from './answers.ts';
 
-/** Where a project gets the two packages from, as its package.json says it. */
-export type Packages = Record<'@vyoh/platform' | '@vyoh/server', string>;
+/** Where a project gets the three packages from, as its package.json says it. */
+export type Packages = Record<'@vyoh/platform' | '@vyoh/server' | '@vyoh/ui', string>;
 
 const MANIFEST = createRequire(import.meta.url).resolve('@vyoh/create/package.json');
 const TEMPLATE = join(dirname(MANIFEST), 'template');
@@ -31,10 +31,10 @@ const BLOCK = /^<!-- database -->\n([\s\S]*?)^<!-- \/database -->\n/gm;
 export const isForDatabase = (path: string) =>
   DATABASE_FILES.some((start) => path.startsWith(start));
 
-/** Both packages in the version of this one, because they are released together. */
+/** All three in the version of this one, because they are released together. */
 export function publishedPackages(): Packages {
   const { version } = JSON.parse(readFileSync(MANIFEST, 'utf8'));
-  return { '@vyoh/platform': version, '@vyoh/server': version };
+  return { '@vyoh/platform': version, '@vyoh/server': version, '@vyoh/ui': version };
 }
 
 /** Writes the files of the template into a folder, with the answers filled in. */
@@ -61,6 +61,7 @@ function manifest(text: string, answers: Answers, packages: Packages): string {
   file.description = answers.description;
   file.dependencies['@vyoh/server'] = packages['@vyoh/server'];
   file.devDependencies['@vyoh/platform'] = packages['@vyoh/platform'];
+  file.devDependencies['@vyoh/ui'] = packages['@vyoh/ui'];
   if (!answers.database) {
     for (const library of ['drizzle-orm', 'pg']) delete file.dependencies[library];
     for (const library of ['drizzle-kit', '@types/pg']) delete file.devDependencies[library];

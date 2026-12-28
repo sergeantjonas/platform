@@ -20,6 +20,7 @@ function write(database: boolean) {
     {
       '@vyoh/platform': 'file:./vyoh-platform-1.tgz',
       '@vyoh/server': 'file:./vyoh-server-2.tgz',
+      '@vyoh/ui': 'file:./vyoh-ui-3.tgz',
     },
   );
   return {
@@ -38,7 +39,10 @@ test('the answers are where they belong', () => {
     name: 'reading-list',
     description,
     dependencies: { '@vyoh/server': 'file:./vyoh-server-2.tgz' },
-    devDependencies: { '@vyoh/platform': 'file:./vyoh-platform-1.tgz' },
+    devDependencies: {
+      '@vyoh/platform': 'file:./vyoh-platform-1.tgz',
+      '@vyoh/ui': 'file:./vyoh-ui-3.tgz',
+    },
   });
   expect(read('index.html')).toContain('<title>reading-list</title>');
   expect(read('README.md')).toContain('live at `books.vyoh.gg`');
@@ -88,6 +92,13 @@ test('a project with a database has everything for it', () => {
   expect(read('AGENTS.md')).toContain('takes two merges');
 });
 
+test('a new project starts with the neutral look', () => {
+  const values = (css: string) => css.slice(css.indexOf(':root'));
+  const neutral = readFileSync(join(REPO, 'packages/ui/looks/neutral.css'), 'utf8');
+  expect(values(read('src/web/look.css'))).toBe(values(neutral));
+  expect(read('docs/look.md')).toContain('# The look of reading-list');
+});
+
 // The server's package was tested with these, and Drizzle is a release candidate.
 test('Drizzle and pg have the versions of @vyoh/server', () => {
   const server = JSON.parse(readFileSync(join(REPO, 'packages/server/package.json'), 'utf8'));
@@ -123,6 +134,7 @@ test('the four packages are released together, from this repo', () => {
   expect(publishedPackages()).toEqual({
     '@vyoh/platform': versions[0],
     '@vyoh/server': versions[0],
+    '@vyoh/ui': versions[0],
   });
 });
 

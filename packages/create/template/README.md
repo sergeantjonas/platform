@@ -25,8 +25,9 @@ of the second one is then on the next port, which Vite prints.
 `pnpm verify` stops at the first check that fails. A name runs one check alone,
 such as `pnpm verify api`. The checks are:
 
-1. `setup`: the project fits the installed version of `@vyoh/platform`. When it
-   does not, `pnpm platform update` writes what is missing.
+1. `setup`: the project fits the installed version of `@vyoh/platform`, and its
+   tests measure its look. When it does not fit, `pnpm platform update` writes what
+   is missing.
 2. `format`: formatting and lint
 3. `types`: types
 4. `contract`: `contract.json` fits the routes and breaks nothing for its users
@@ -95,10 +96,12 @@ how to release the hold.
 | `contract.json`  | what other projects may use, written by a command            |
 | `src/contract/`  | the shape of what the API answers, shared by server and page |
 | `src/server/`    | the API                                                      |
-| `src/web/`       | the page                                                     |
+| `src/web/`       | the page, with its look in `look.css`                        |
+| `docs/look.md`   | what the look is for, to fill in before the first screen     |
 | `tests/`         | API tests (`*.test.ts`), page and image tests (`*.spec.ts`)  |
 | `.github/`       | the pipeline, the same in every project                      |
 
 The server is `@vyoh/server`: it answers `/health` with the commit and the
 deploy number, and serves the built page. The checks, the image and the deploy
-are `@vyoh/platform`.
+are `@vyoh/platform`. The button, and what else projects share of how they look, is
+`@vyoh/ui`.

@@ -49,7 +49,7 @@ pnpm platform compress <folder>         # writes the compressed copies of a buil
 
 `verify` stops at the first check that fails:
 
-1. `setup`: the project fits the installed version of this package: see below
+1. `setup`: the project fits the installed version of this package, see below. When it has the file `src/web/look.css` or uses `@vyoh/ui`, a test in `tests/` also has to call `checkLook` from [`@vyoh/ui/test`](https://github.com/sergeantjonas/platform/blob/main/packages/ui/README.md#the-check-of-a-look). This only reads the text of the tests, so it does not notice one that is skipped.
 2. `format`: formatting and lint, with Biome
 3. `types`: the three parts of the project, each with its own `tsconfig` file
 4. `contract`: see below

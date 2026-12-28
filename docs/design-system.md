@@ -159,7 +159,7 @@ The first version has only the look of the platform's own pages. A project adds 
 
 | Check | Where | What it stops |
 |---|---|---|
-| The look file | the page tests of each project, in `verify`, like axe. `verify` fails when a project has a look file and its tests do not call this check | a missing value, a pair of colours below the floor in light or dark, also on the picture behind the page, a value for dark that does not come from `light-dark()`, and one mode without a reason. It measures in the browser, because some values are mixed there |
+| The look file | the page tests of each project, in `verify`, like axe. `verify` fails when a project has a look file or uses `@vyoh/ui`, and its tests do not call this check | a missing value, a pair of colours below the floor in light or dark, also on the picture behind the page, a value for dark that does not come from `light-dark()`, and one mode without a reason. It measures in the browser, because some values are mixed there |
 | axe on every page, in light and dark | the page tests of each project, as it is now | errors in accessibility that axe can find |
 | Height on a phone, the keyboard, and no movement for who asked for none | the tests of `@vyoh/ui` | a shared part that breaks one of those |
 | Pictures of every part in all its states, in each look, light and dark, in the engine of Chrome with a mouse and in that of Safari with a finger | the pipeline of `platform` | a part that looks different, until someone approves the new picture |

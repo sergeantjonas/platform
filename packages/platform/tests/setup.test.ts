@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 import { readVersion } from '../src/lib/setup.ts';
@@ -56,6 +56,8 @@ test('our packages have to have the same version', () => {
   project.remove('node_modules/@vyoh/server');
   expect(check()).toMatchObject({ status: 0 });
 
+  // A link too, and what is written through it would land in the package itself.
+  project.remove('node_modules/@vyoh/ui');
   const ui = 'node_modules/@vyoh/ui/package.json';
   project.write(ui, JSON.stringify({ version: readVersion() }));
   expect(check()).toMatchObject({ status: 0 });
@@ -65,6 +67,38 @@ test('our packages have to have the same version', () => {
     output: expect.stringContaining('@vyoh/ui is 0.0.2, and they belong together'),
   });
   project.remove('node_modules/@vyoh/ui');
+});
+
+test('a look has to be measured by a test', () => {
+  const file = 'tests/page.spec.ts';
+  const tests = readFileSync(join(project.folder, file), 'utf8');
+  // Only the look file is left then.
+  const ui = 'node_modules/@vyoh/ui';
+  rmSync(join(project.folder, ui), { recursive: true, force: true });
+  const refused = { status: 1, output: expect.stringContaining('this project has a look') };
+
+  project.write(file, tests.replace(/(expect\(await checkLook)/, '// $1'));
+  expect(check()).toEqual(refused);
+  project.write(file, tests.replace(/^test\('has a look [\s\S]*?^}\);\n/m, ''));
+  expect(check()).toEqual(refused);
+
+  // In a file beside it.
+  project.write('tests/look.spec.ts', `const files = '/assets/*';\n${tests}`);
+  expect(check()).toMatchObject({ status: 0 });
+  project.remove('tests/look.spec.ts');
+
+  // One that uses nothing of the design system has nothing to measure.
+  const look = readFileSync(join(project.folder, 'src/web/look.css'), 'utf8');
+  project.remove('src/web/look.css');
+  expect(check()).toMatchObject({ status: 0 });
+  // With the package, the look can be in another place.
+  project.write(`${ui}/package.json`, JSON.stringify({ version: readVersion() }));
+  expect(check()).toEqual(refused);
+  project.remove(ui);
+
+  project.write('src/web/look.css', look);
+  project.write(file, tests);
+  expect(check()).toMatchObject({ status: 0 });
 });
 
 test('a project without the pipeline does not fit', () => {

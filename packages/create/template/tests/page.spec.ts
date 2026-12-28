@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
+import { checkLook } from '@vyoh/ui/test';
 import { helloSchema } from '../src/contract/hello.ts';
 
 const running = (page: Page) => page.getByRole('region', { name: 'What is running' });
@@ -116,6 +117,11 @@ test('reloads once when a file from before a deploy is gone', async ({ page }) =
   await page.evaluate(missing);
   await page.waitForTimeout(500);
   expect(reloads()).toBe(0);
+});
+
+test('has a look that everyone can read', async ({ page }) => {
+  await page.goto('/');
+  expect(await checkLook(page)).toEqual([]);
 });
 
 for (const state of states) {

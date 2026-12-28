@@ -45,13 +45,16 @@ README.md, AGENTS.md
 .github/workflows/pipeline.yml       managed: rewritten by the starter, not edited
 src/contract/hello.ts                zod schema of the API's answer
 src/server/main.ts, app.ts, hello.ts the start, the list of routes, the example route
-src/web/                             router, example page, one button, styles
+src/web/                             router, example page, styles, and the look in look.css
+docs/look.md                         what the look is for: six questions
 tests/api.test.ts, page.spec.ts, image.spec.ts
 ```
 
 A project with a database has more files, which are in [`database.md`](database.md) under "What a project does".
 
 The reload of an old tab after a deploy is in `@vyoh/server/page`, because it is the browser's half of how the server answers a missing file, so a fix has to reach every project. The query client in `src/web/query-client.ts` is a project's own: it is a few lines that a project may want to change.
+
+The look file is the project's own, and starts neutral. The questions in `docs/look.md` are answered before the first screen. The button comes from `@vyoh/ui`, and so do the styles that every look builds on (see [`design-system.md`](design-system.md)).
 
 - It is one package. Browser libraries are in `devDependencies`, because Vite bundles them and the image installs only `dependencies`.
 - Fastify serves the API and the built page, so a project is one image on one address. The API lives under `/api` in every project. That is a fixed rule and not a setting, like `/health` and the port.
@@ -65,12 +68,12 @@ The reload of an old tab after a deploy is in `@vyoh/server/page`, because it is
 The tests it starts with:
 
 - **API, in Vitest:** the answer matches the contract, and an unknown path under `/api` gives a JSON 404.
-- **Page, in Playwright against the built image:** it shows the API's data, and an error with a retry when the API fails. The page, its error and the not-found page have no accessibility errors that axe can find, in light and in dark, and do not scroll sideways. Each test runs at phone size in WebKit, the engine of Safari, and at desktop size in Chromium.
+- **Page, in Playwright against the built image:** it shows the API's data, and an error with a retry when the API fails. The page, its error and the not-found page have no accessibility errors that axe can find, in light and in dark, and do not scroll sideways. The look keeps the floor of [`design-system.md`](design-system.md#a-look). Each test runs at phone size in WebKit, the engine of Safari, and at desktop size in Chromium.
 - **Image, also in Playwright:** the built image answers `/health`, and sends its files compressed and with the right caching.
 
 ## The commands
 
-**`pnpm create @vyoh`** asks for a name, an address (`<name>.vyoh.gg` by default), one sentence about the project, who it is for, and whether it needs a database (no by default). Each answer can also be a flag, and is then not asked. With a yes, the project also has an example table and its first migration (see [`database.md`](database.md)). A wrong name or address is refused with the message that `platform verify` gives, from the same rules. When git has no mail address for a new project, it asks for that too and keeps it in the project's own git settings. That happens on a machine that picks the address by the remote, because a new project has none. It writes the files, installs, runs the checks and makes the first commit. Nothing leaves the laptop. With `--packages` it takes the two other packages from a checkout of this repo instead of from npm, as files in the project. A project that is not launched is an experiment: it has no pipeline, so no check blocks it.
+**`pnpm create @vyoh`** asks for a name, an address (`<name>.vyoh.gg` by default), one sentence about the project, who it is for, and whether it needs a database (no by default). Each answer can also be a flag, and is then not asked. With a yes, the project also has an example table and its first migration (see [`database.md`](database.md)). A wrong name or address is refused with the message that `platform verify` gives, from the same rules. When git has no mail address for a new project, it asks for that too and keeps it in the project's own git settings. That happens on a machine that picks the address by the remote, because a new project has none. It writes the files, installs, runs the checks and makes the first commit. Nothing leaves the laptop. With `--packages` it takes the three other packages from a checkout of this repo instead of from npm, as files in the project. A project that is not launched is an experiment: it has no pipeline, so no check blocks it.
 
 **`pnpm platform launch`** puts the project online, using the laptop's `gh` sign-in and its ssh access to the server. It is run twice, because someone has to merge the change to the server's list in between. Each run looks at what is there and does the rest, so it can be stopped at any point. With `--server vyoh-argus` the project goes to the second server.
 
@@ -117,7 +120,7 @@ When the second run is stopped while it waits for the first deploy, the next one
 | `@vyoh/create` | the template and its questions | run once |
 | `@vyoh/platform` | the `platform` command, project file schema, shared settings, Dockerfile | `devDependencies` |
 | `@vyoh/server` | the Fastify server, described below | `dependencies` |
-| `@vyoh/ui` | the parts and looks that projects share (see [`design-system.md`](design-system.md)) | `devDependencies`, in a project that uses it. The template does not yet |
+| `@vyoh/ui` | the parts and looks that projects share (see [`design-system.md`](design-system.md)) | `devDependencies`, because Vite bundles what comes from it |
 
 - They live in this repo, are public on npm, and always carry the same version number. The repo is one pnpm workspace, so they can use each other before a version is on npm. The deployer is in it too, because it uses the same tools.
 - They are published as JavaScript with type files, because Node refuses TypeScript inside `node_modules`.
@@ -203,7 +206,7 @@ vyoh.gg can join without a rewrite. NestJS writes the same kind of file, tested 
 
 `verify` stops at the first failure:
 
-1. The setup: `@vyoh/server` and `@vyoh/ui` have the same version as `@vyoh/platform`, the pipeline is the one of that version, and so is Drizzle in a project with a database
+1. The setup: `@vyoh/server` and `@vyoh/ui` have the same version as `@vyoh/platform`, the pipeline is the one of that version, so is Drizzle in a project with a database, and a project with a look file or `@vyoh/ui` has a test that measures its look
 2. Formatting and lint
 3. Types
 4. The contract: `contract.json` fits the routes, and breaks nothing that was in it before the change
@@ -336,7 +339,6 @@ Each step fits one session and is merged on its own. The deploy comes first, bec
 | Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |
 | A second server, and a warning when something expected does not happen (see [`pulse.md`](pulse.md)) | being built |
 | Sign-in (see [`sign-in.md`](sign-in.md)) | after pulse |
-| Component skeleton and design brief (see [`design-system.md`](design-system.md)) | the first real screens |
 | Limit on page size | once a few projects show what is normal |
 | Private repos. The server then needs read access per project and a registry sign-in, and GitHub's free plan cannot block a merge on failed checks there | the first project that has to be private |
 | Old and new version side by side for zero downtime | a project that cannot miss a second |
