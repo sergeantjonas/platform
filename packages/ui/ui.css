@@ -577,7 +577,7 @@
     /* The first column can take a part of the frame, and not of the window. */
     container-type: inline-size;
     /* What it asks for where its place is as wide as what is in it, as in a popover. */
-    contain-intrinsic-inline-size: 20rem;
+    contain-intrinsic-inline-size: min(20rem, 100vw - 2rem);
     overflow-x: auto;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -659,6 +659,12 @@
   }
   .ui-table th:has(> .ui-sort) {
     padding: 0;
+  }
+  /* A link is a row, in which a long word breaks only like this. The width is for a short
+     heading, which would otherwise break too. */
+  .ui-table th:first-child:has(> .ui-sort) {
+    min-width: min(45cqi, 7.5rem);
+    overflow-wrap: anywhere;
   }
   /* The link in a heading, as large as the heading. */
   .ui-sort {

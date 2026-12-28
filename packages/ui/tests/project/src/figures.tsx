@@ -7,7 +7,7 @@ import { type ReactNode, useState } from 'react';
 const PROJECTS = [
   { name: 'hello', server: 'vyoh', memory: 171, live: '2026-12-26' },
   { name: 'artifacts', server: 'vyoh', memory: 104, live: '2026-12-28' },
-  { name: 'status.vyoh.gg', server: 'argus', memory: 18, live: '2026-12-27' },
+  { name: 'status', server: 'argus', memory: 18, live: '2026-12-27' },
 ];
 type By = 'name' | 'memory' | 'live';
 type Sort = By | `-${By}`;

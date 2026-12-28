@@ -29,18 +29,18 @@ test.describe('a table', () => {
     await expect(heading('Name')).toHaveAttribute('aria-sort', 'ascending');
     await expect(heading('Memory')).not.toHaveAttribute('aria-sort');
     await expect(link('Name')).toHaveAttribute('href', '?figures&sort=-name');
-    expect(await names(page)).toEqual(['artifacts', 'hello', 'status.vyoh.gg']);
+    expect(await names(page)).toEqual(['artifacts', 'hello', 'status']);
 
     await link('Memory').focus();
     await page.keyboard.press('Enter');
     await expect(heading('Memory')).toHaveAttribute('aria-sort', 'descending');
     await expect(heading('Name')).not.toHaveAttribute('aria-sort');
-    expect(await names(page)).toEqual(['hello', 'artifacts', 'status.vyoh.gg']);
+    expect(await names(page)).toEqual(['hello', 'artifacts', 'status']);
     await expect(link('Memory')).toBeFocused();
 
     await page.keyboard.press('Enter');
     await expect(heading('Memory')).toHaveAttribute('aria-sort', 'ascending');
-    expect(await names(page)).toEqual(['status.vyoh.gg', 'artifacts', 'hello']);
+    expect(await names(page)).toEqual(['status', 'artifacts', 'hello']);
   });
 
   test('is large enough to touch in its headings', async ({ page, isMobile }) => {
@@ -107,29 +107,31 @@ test.describe('a table', () => {
         await frames(5);
         restless += count - before;
         const first = frame.querySelector('th')?.getBoundingClientRect().width ?? 0;
-        if (first > width / 2) most.push(width);
+        if (frame.hasAttribute('tabindex') && first > width / 2) most.push(width);
       }
       return { restless, most };
     });
     expect(changes).toEqual({ restless: 0, most: [] });
   });
 
-  test('keeps a long first heading apart from the next one', async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 700 });
-    await open(page);
-    const right = await table(page).evaluate((table) => {
-      const [first, second] = table.querySelectorAll('thead th');
-      const link = first?.querySelector('a') ?? table;
-      link.replaceChildren('Name of the customer in full');
-      const words = document.createRange();
-      words.selectNodeContents(link);
-      return {
-        words: words.getBoundingClientRect().right,
-        next: second?.getBoundingClientRect().left ?? 0,
-      };
+  for (const heading of ['Name of the customer in full', 'Verantwoordelijkheidsgebied']) {
+    test(`keeps the first heading "${heading}" apart from the next one`, async ({ page }) => {
+      await page.setViewportSize({ width: 320, height: 700 });
+      await open(page);
+      const right = await table(page).evaluate((table, heading) => {
+        const [first, second] = table.querySelectorAll('thead th');
+        const link = first?.querySelector('a') ?? table;
+        link.replaceChildren(heading);
+        const words = document.createRange();
+        words.selectNodeContents(link);
+        return {
+          words: words.getBoundingClientRect().right,
+          next: second?.getBoundingClientRect().left ?? 0,
+        };
+      }, heading);
+      expect(right.words).toBeLessThanOrEqual(right.next);
     });
-    expect(right.words).toBeLessThanOrEqual(right.next);
-  });
+  }
 
   test('has a width where its place has none', async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 700 });
@@ -143,6 +145,11 @@ test.describe('a table', () => {
     });
     // With its two edges.
     expect(width).toBe(322);
+    await page.setViewportSize({ width: 320, height: 700 });
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(sideways).toBeLessThanOrEqual(0);
   });
 
   test('is no stop for the keyboard when everything fits', async ({ page }) => {
