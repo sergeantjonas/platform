@@ -95,7 +95,7 @@ pnpm itself refuses a wrong checksum in that block. It does not notice a wrong o
 
 Everything is in a folder `updates/` of `platform`, with the workflow `updates.yml`. A project has no file for it. Which projects take part follows from where the App is installed, which is one click per project on GitHub's website. `launch` prints the link.
 
-It runs from Monday to Thursday, at 5:17 in the morning. Nothing goes live by itself just before or in a weekend. What comes once a week is opened on Monday, and what comes once a month on the first Monday. On the other days the bot brings its open pull requests up to date with `main`, and with versions that became old enough. The first run, with five pull requests in two repos, took three minutes.
+It runs from Monday to Thursday, at 5:17 in the morning (see [What starts it](#what-starts-it)). Nothing goes live by itself just before or in a weekend. What comes once a week is opened on Monday, and what comes once a month on the first Monday. On the other days the bot brings its open pull requests up to date with `main`, and with versions that became old enough. The first run, with five pull requests in two repos, took three minutes.
 
 On a Friday only the check of Node below runs, and Renovate too when that finds a project that is behind. So a fix that came out on a Thursday does not wait for Monday.
 
@@ -117,6 +117,19 @@ Renovate itself is about a thousand packages of others, so its version is pinned
 - **It does not notice a line that gets no fixes any more.** Node 26 gets them until April 2029.
 - **It has a token of its own,** which can only read, and loads no library. For pulse it is a part of the bot's run: when that failed, pulse says so.
 
+### What starts it
+
+GitHub leaves out most planned runs of this account: of an hourly one, 1 to 6 a day came from 22 November to 27 December 2026, and the first one of the bot did not come at all. So GitHub's own schedule is only the second clock.
+
+1. **A timer on argus,** at 5:17 from Monday to Friday, after the backups of the night. When argus was down at that time, it starts the bot once argus is back. It is the role `clock` in `infra`.
+2. **GitHub's schedule,** every hour from 6:47 to 11:47, because one time would mostly be left out.
+
+The first job, `plan`, looks whether the planned run of that day was there already, and then ends the run. So a day gets one run, however often it is started. A run that failed counts, because GitHub mails about it. One that was stopped does not. `plan` also keeps a Friday to the check of Node, and a start that comes in a weekend to nothing. A run by hand always goes on, and so does one that someone repeats on GitHub.
+
+**When no run was heard of by 8:17, a mail comes** from a check at healthchecks.io. The last job, `report`, tells it that the run was there. A run that comes later that morning still counts, and the check then mails that all is well again. A start that only finds a failed run tells it nothing, because that run may have broken before it did anything. Pulse takes the place of this check in its step 10.
+
+**The timer's key** is a token of the owner that may only do something with the Actions of `platform`. GitHub has no right for one workflow. Whoever has it can start the bot, stop or repeat runs, switch workflows off and remove their logs. They cannot write code, merge, or read a secret. It is a token and not a key of an App, because GitHub mails about a red run to whoever started it.
+
 **The GitHub Actions,** of `platform` and of the template, come from Dependabot, in `platform` only, once a quarter. It is part of GitHub, so there is no key of ours to steal. For everything else it falls short: it does not raise the Node version of `devEngines`, pnpm or the Postgres image, and cannot run our script.
 
 ## `pnpm platform update`
@@ -137,7 +150,7 @@ It never touches a migration or `schema.ts`. A renamed field in `platform.jsonc`
 
 ## What merges by itself
 
-Beside the check of Node, `updates.yml` has two jobs now: a dry run, which judges every open pull request by all rules and merges nothing, and then Renovate. With step 7 these become three, one after the other:
+Beside the check of Node, and the first and the last job, `updates.yml` has two jobs now: a dry run, which judges every open pull request by all rules and merges nothing, and then Renovate. With step 7 these become three, one after the other:
 
 1. **Compare,** without any key. It makes the lockfile of each open pull request of the bot again, and says for each commit whether it is the same.
 2. **Merge,** with the key of `vyoh-merge`, in an environment of its own. That App may write files and pull requests, and read the results of checks. The job runs only Node and our own files. It checks all other rules itself, and takes nothing else from the first job. It merges exactly the commit that it looked at.
@@ -194,7 +207,8 @@ Until this program exists, the owner or Claude merges. All of these rules are on
 | A merged update fails on the server | The previous version comes back, a mail goes out, and no other update follows. `main` still has the update, so someone reverts it before the next merge |
 | A project's deploy key is stolen | It can bring any image live, and start a workflow that uploads one. So no code of others runs beside it, and only `main` can read it. Removing the key on GitHub ends it |
 | The private key of `vyoh-merge` is stolen | Nothing in GitHub's rules: whoever has it can bring a version live. So no code of others runs beside it, and only `main` of `platform` can read it |
-| The bot stops running | Nobody is told. GitHub switches off a schedule after 60 days without activity in the repo. Pulse will warn when an expected run stays away (see [`pulse.md`](pulse.md)) |
+| The bot stops running | A mail comes when no run was heard of by 8:17, whatever the reason is: argus is down, the timer's token ended, or GitHub is |
+| The timer's token is stolen | It can stop the bot, and then the mail comes. It can write no code and read no secret. Removing it on GitHub ends it |
 
 ## Build steps
 

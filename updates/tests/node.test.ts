@@ -227,12 +227,4 @@ test('the job has a token that can only read, and its answer reaches the bot', (
   expect(node).toMatch(/- id: check\n +run: node updates\/node\.ts/);
   expect(renovate).toMatch(/NODE_BEHIND: .*needs\.node\.outputs\.behind/);
   expect(renovate).toContain('--env NODE_BEHIND ');
-
-  // On a Friday the other two stay away, except for the bot when a project is behind.
-  const crons = [...text.matchAll(/cron: "(.*)"/g)].map(([, cron]) => cron);
-  const away = [...text.matchAll(/if: .*github\.event\.schedule != '(.*?)'/g)].map(
-    ([, cron]) => cron,
-  );
-  expect(crons).toEqual(['17 5 * * 1-4', '17 5 * * 5']);
-  expect(away).toEqual(['17 5 * * 5', '17 5 * * 5']);
 });

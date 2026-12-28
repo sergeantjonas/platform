@@ -8,17 +8,18 @@ Opens the pull requests with new versions, in this repo and in every project whe
 | `fit-drizzle.ts`                                  | gives a project the Drizzle that belongs to a new version of our packages |
 | `Dockerfile`                                      | the version of Renovate, with both files                                  |
 | [`updates.yml`](../.github/workflows/updates.yml) | runs it, early in the morning, from Monday to Friday                      |
+| `plan.ts`, `lib/plan.ts`                          | says which jobs go on, so that a day has one planned run                  |
 | `judge.ts`, `lib/`                                | the command that judges a pull request                                    |
 | `node.ts`, `lib/node.ts`                          | says which projects run a Node with a known security fault                |
 
 ```sh
-pnpm verify  # the types, both programs, and whether Renovate accepts the settings; needs Docker
+pnpm verify  # the types, the programs, and whether Renovate accepts the settings; needs Docker
 ```
 
 ## A run by hand
 
 ```sh
-gh workflow run updates.yml                       # as in the morning
+gh workflow run updates.yml                       # as in the morning, also when that run was there
 gh workflow run updates.yml --field early=weekly  # also what waits for Monday
 gh workflow run updates.yml --field early=monthly # also the lockfile, made from nothing
 ```
@@ -26,6 +27,18 @@ gh workflow run updates.yml --field early=monthly # also the lockfile, made from
 - **A security problem in a library that comes with another one:** use `early=monthly`. Renovate only raises what a `package.json` names.
 - **To try something,** push a branch to a project, for example with older versions, and add `--field early=weekly --field branch=<name>`. The pull requests then go to that branch, from branches that start with `updates-try/`. Every other repo is left alone. The settings always come from `main`. Close those pull requests and remove both kinds of branches afterwards.
 - **To see more of what Renovate does,** repeat the run on GitHub with "Enable debug logging".
+
+## When a mail says that the run stayed away
+
+It comes from the check `update bot` at healthchecks.io. Its settings, and those of the timer that starts the bot, are in the README of `infra`. What starts it is in [`docs/updates.md`](../docs/updates.md#what-starts-it).
+
+1. Start the run by hand, as above. The check hears of it too.
+2. Look at the runs of that morning. The mail also comes when the first one failed before its last job. When there was none, look why the timer did not start it, with the command in the README of `infra`. With `Bad credentials` the token is over.
+3. When there was a run and only its job `report` is red, the check or the secret `UPDATES_CHECK` is gone. Set it again with the address of the check:
+
+   ```sh
+   gh secret set UPDATES_CHECK --repo sergeantjonas/platform
+   ```
 
 ## When the job `node` is red
 
