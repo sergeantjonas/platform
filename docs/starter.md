@@ -1,10 +1,10 @@
 # The starter
 
-**Status:** Done. The plan was agreed on 2026-12-24, and its eleven build steps were finished on 2026-12-25: `hello` is live at `hello.vyoh.gg`, and every merge in `github.com/sergeantjonas/hello` goes live by itself. The deployer from `deployer/` in this repo runs on the server and follows the list in the private repo `github.com/sergeantjonas/infra`. Since 2026-12-26 it can give a project a database, and `hello` has one (see [`database.md`](database.md)). How projects share contracts was decided on 2026-12-25 (see Contracts). Since 2026-12-27 it also gives a project its secrets (see [`hub.md`](hub.md)). The three packages are in `packages/` and on npm, and `hello` runs on them. A new project is made with `pnpm create @vyoh` and goes online with `pnpm platform launch`. What comes next is under Later.
+**Status:** Done. The plan was agreed on 2026-12-24, and its eleven build steps were finished on 2026-12-25: `hello` is live at `hello.vyoh.gg`, and every merge in `github.com/sergeantjonas/hello` goes live by itself. The deployer from `deployer/` in this repo runs on the server and follows the list in the private repo `github.com/sergeantjonas/infra`. Since 2026-12-26 it can give a project a database, and `hello` has one (see [`database.md`](database.md)). How projects share contracts was decided on 2026-12-25 (see Contracts). Since 2026-12-27 it also gives a project its secrets (see [`pulse.md`](pulse.md)). The three packages are in `packages/` and on npm, and `hello` runs on them. A new project is made with `pnpm create @vyoh` and goes online with `pnpm platform launch`. What comes next is under Later.
 
 The starter turns an idea into a running project, and a merge into a live site. The first slice is done when an empty project, created and launched with the starter, is live at its own address. The throwaway project of step 10 was, on 2026-12-25. The first project, `hello.vyoh.gg`, starts by hand and becomes the template. A version that fails its check must leave the site running, and one that breaks in its first minute must be replaced by the previous version.
 
-The first slice has no database, sign-in or second server. Three later parts of the platform are mentioned below. The hub hears from every deploy and backup, and tells the owner when something fails or stays away. The devhub is a page that shows the state of every project. Both are in [`hub.md`](hub.md). Keycloak handles sign-in (see [`sign-in.md`](sign-in.md)).
+The first slice has no database, sign-in or second server. Three later parts of the platform are mentioned below. Pulse hears from every deploy and backup, and tells the owner when something fails or stays away. The console is a page that shows the state of every project. Both are in [`pulse.md`](pulse.md). Keycloak handles sign-in (see [`sign-in.md`](sign-in.md)).
 
 ## The project file
 
@@ -19,14 +19,14 @@ Every project has one `platform.jsonc` in its root:
 }
 ```
 
-Four more fields are for a project that needs them: `database` (see [`database.md`](database.md)), `memory` and `cpus` for more than 256 MB and one core, and `secrets` with the names of its secrets (see [`hub.md`](hub.md), "Secrets"). The README of [`@vyoh/platform`](../packages/platform/README.md) shows them.
+Four more fields are for a project that needs them: `database` (see [`database.md`](database.md)), `memory` and `cpus` for more than 256 MB and one core, and `secrets` with the names of its secrets (see [`pulse.md`](pulse.md), "Secrets"). The README of [`@vyoh/platform`](../packages/platform/README.md) shows them.
 
-It is plain data, so the pipeline and later the devhub can read it without running project code. A project for `me` gets a password in nginx until sign-in exists. Later, `audience` also decides whether translations are expected.
+It is plain data, so the pipeline and later the console can read it without running project code. A project for `me` gets a password in nginx until sign-in exists. Later, `audience` also decides whether translations are expected.
 
 Rules for growing it:
 
 - A new field is optional, and leaving it out means the project does not need it. The four above came this way, and `signIn`, `signals`, `libraries` and `containers` will.
-- An unknown field is an error in the project's own command, so a typo is caught. The devhub reads projects on many versions and ignores fields it does not know.
+- An unknown field is an error in the project's own command, so a typo is caught. The console reads projects on many versions and ignores fields it does not know.
 - An address is one name directly under `vyoh.gg`, because the server's certificate and its nginx entry cover no other. Only `vyoh.gg` itself can be one too, for the site that has its own of both. A project with a domain of its own needs more than another rule here.
 - The installed version of `@vyoh/platform` decides what is valid. The file has no version number of its own. A renamed field is a big version of the platform, and its pull request rewrites the file.
 - The port on the server is not in this file but in the server's own list (see The deploy). Every project answers `/health` on port 3000 inside its container, with its commit and its deploy number.
@@ -106,7 +106,7 @@ When the second run is stopped while it waits for the first deploy, the next one
 
 **`pnpm platform verify`, `push` and `deploy`** are the pipeline. They also run on a laptop. Another command, `platform compress`, is for the project's own `build` script. It writes the compressed copies of the page's files.
 
-**`pnpm platform secret <NAME>`** asks for the value of a secret, seals it for the server and the owner, and opens a pull request with it in `infra` (see [`hub.md`](hub.md), "Secrets").
+**`pnpm platform secret <NAME>`** asks for the value of a secret, seals it for the server and the owner, and opens a pull request with it in `infra` (see [`pulse.md`](pulse.md), "Secrets").
 
 **`pnpm platform database` and `platform backup`** are for a project with a database. The first gives a command on the laptop the project's own database, and the second restores a dump on the server or tests a copy at Backblaze (see [`database.md`](database.md)).
 
@@ -142,13 +142,13 @@ When the second run is stopped while it waits for the first deploy, the next one
 
 A contract says what others can count on when they use a project's data. It has four parts: the shape of the data, who uses it, how often to expect it, and what a caller does when it is down. It lives in the project that owns the data, first in the code and then in one OpenAPI 3.1 file that is written from it. OpenAPI was chosen because it is the established standard and is not tied to a library: Fastify and NestJS both have an official module that writes it. An npm package per contract would add a release and an approval to every change. A copied TypeScript file would tie every caller to zod.
 
-The numbers and tests in this section are from 2026-12-25, on the laptop, in a copy of `hello`. Those about a caller are from 2026-12-28.
+The numbers and tests in this section are from 2026-12-25, on the laptop, in a copy of `hello`. Those about a caller are from 2026-12-28, except where it says otherwise.
 
 **In the code,** a route names the schema of its answer, and of its request when it takes input. The schemas are in `src/contract`. A route that others use also says the other three parts. A sketch, from the trial:
 
 ```ts
 app.get('/hello', {
-  config: { contract: { users: ['devhub'], expect: 'asked when its page opens', whenDown: 'shows the project as unknown' } },
+  config: { contract: { users: ['console'], expect: 'asked when its page opens', whenDown: 'shows the project as unknown' } },
   schema: { response: { 200: helloSchema } },
 }, handler);
 ```
@@ -184,15 +184,15 @@ Renaming or removing therefore takes two merges. The first adds the new field be
 - `pulse.json`, the file of pulse itself, with the repo and the commit that it came from in front.
 - `pulse.ts`, its types, in one interface with a field for each route: `Pulse['GET /api/state'][200]` is what pulse answers there. They check nothing while the project runs.
 
-Only the routes that name the caller as a user count, so a change for someone else does not stop it. When no route names it, all of them count, and the command says that the owner has to add the caller.
+Only the routes that name the caller as a user count, so a change for someone else does not stop it. Once one route names it, a route that does not gets no types and is not checked. When no route names it, all of them count, and the command says that the owner has to add the caller.
 
 **A field that the owner removed fails `verify` in the caller,** in a check of its own, `copies`. It compares the copy with the newest commit of the owner, using oasdiff, and took 0.3 seconds with the contract of `hello`. What the owner added passes, and the check says that there is something new. After a failure, taking the contract over again brings the new types, and the type check then names the code that still uses the field. A merge at the owner can therefore make the next run of a caller red, also when that run is for something else.
 
-- **When the owner marks a field as deprecated,** the check stays green and says which one it is. Once the field is gone, the check is red. oasdiff would allow that for a copy that was taken over after the mark, because that copy has the mark too. So the check takes the marks out on both sides before it compares.
+- **When the owner marks a field as deprecated,** the check stays green and says which one it is. Once the field is gone, the check is red. oasdiff would allow that for a copy that was taken over after the mark, because that copy has the mark too. So the check takes the marks out of the copy before it compares. It takes them out of the owner's file too, because oasdiff refuses a new mark with an end date that has passed.
 - **A copy or types that someone changed** fail. The check fetches the file of the commit that the copy names, and makes the types again.
-- **When GitHub does not answer** three times in a row, the check fails in the pipeline. On a laptop it passes, and says that nothing was compared. Of 800 questions from 20 of GitHub's machines at once, one failed.
+- **When GitHub does not answer** three times in a row, the check fails in the pipeline. On a laptop it passes, and says that nothing was compared: only the types are checked then. Of 800 questions from 20 of GitHub's machines at once, one failed.
 - **The owner has to be a public repo,** because the pipeline of the caller has no key for another one. The command refuses a private one, as `launch` does. The other options were a check on the laptop only, which stops no merge, and a key in the pipeline of every caller.
-- **The types come from `json-schema-to-typescript`,** which also works with TypeScript 7. The two best-known generators for OpenAPI, `openapi-typescript` 7.13.0 and `@hey-api/openapi-ts` 0.99.0, crash on it. `@vyoh/platform` names one exact version, because another one can write the same types differently. It adds 23 MB to the tools of every project, and less than a second to an install without a cache.
+- **The types come from `json-schema-to-typescript`,** which also works with TypeScript 7. The two best-known generators for OpenAPI, `openapi-typescript` 7.13.0 and `@hey-api/openapi-ts` 0.99.0, crash on TypeScript 7 (tested on 2026-12-25). `@vyoh/platform` names one exact version, because another one can write the same types differently. It adds 23 MB to the tools of every project, and less than a second to an install without a cache.
 
 The facts that a project announces, such as "episode ready", fit in the same file, under `webhooks`. There the project sends the request, and oasdiff takes that into account: a new field is free, and a removed one is refused. They wait for the first project that needs them (see Later).
 
@@ -259,9 +259,9 @@ The deployer passes the deploy number to the container as `DEPLOY_NUMBER`, which
 
 Only a commit of `main` that has an image can be deployed. In the pipeline the digest comes from the job that uploaded the image, and the command refuses anything that is not a digest. When none is given, a commit that was deployed before keeps the digest it had then, which is in the history of the `deploy` branch. The tag decides only in three deploys by hand, where nothing else knows the image: the first one of `launch`, `--release`, and going back to a commit that was never deployed. The command then asks the registry without signing in, because the server pulls without signing in too. The first form refuses a commit older than that of the deploy that counts, so repeating an old run cannot put an old version back. The deploy that counts is the one with the highest number in the whole history of the `deploy` branch. What someone commits there by hand and the server would refuse is passed over. Going back a second time during a hold keeps the time of the first. When two writes to the `deploy` branch collide, the second reads the file again, including the hold, before it retries. It never forces a push. GitHub refuses forced pushes to that branch, and refuses deleting it, because either one starts the deploy numbers again too low and the server then refuses new deploys. In the pipeline it signs in with the project's deploy key, over ssh, and accepts only GitHub's own host key. On a laptop it uses the git sign-in that is there.
 
-A version that fails its check never shows its number. The deployer knows it after 30 seconds, but nothing outside the server does, so the run waits its full 10 minutes and the next merge waits with it. That is accepted for now: `verify` has tested the same image with the same limits, so it should be rare, and visitors keep the old version. If the deployer's history can be read from outside one day, for example through the devhub, the command could ask there and stop sooner.
+A version that fails its check never shows its number. The deployer knows it after 30 seconds, but nothing outside the server does, so the run waits its full 10 minutes and the next merge waits with it. That is accepted for now: `verify` has tested the same image with the same limits, so it should be rare, and visitors keep the old version. If the deployer's history can be read from outside one day, for example through the console, the command could ask there and stop sooner.
 
-**The server's list** has one entry per project with its name, address, repo and port, and with who it is for (`audience`). It is one list for both servers: an entry can name its `server`, and is on `vyoh` without that (see [`hub.md`](hub.md)). A project with several containers has `ports` in the place of `port`. The deployer takes them only from there, so a project cannot take the place of another. Whether a project asks for a password also depends on the list, and not on the project file, so a merge in the project cannot remove it. Ports 2100 to 2199 are reserved for these projects. One mistake in it, such as a port that is used twice, refuses the whole list. A list that cannot be read changes nothing on the server. When an entry disappears, its address gives the 404 page about a minute later. Its containers keep running without new versions, and are then removed by hand, with the project's folder in the deployer (see `deployer/README.md`). A database stays until it is removed by hand too. A name must also not be in use by a Compose project that runs on the server without the platform, such as `vyoh-prod`, because Compose could then replace a container of that project. The deployer does not check that, so `launch` does, and whoever adds an entry by hand has to. The list is in the private repo `infra`, which the server reads with a read-only key. That key is added on GitHub's website, because one that `gh` added disappears when its sign-in is withdrawn.
+**The server's list** has one entry per project with its name, address, repo and port, and with who it is for (`audience`). It is one list for both servers: an entry can name its `server`, and is on `vyoh` without that (see [`pulse.md`](pulse.md)). A project with several containers has `ports` in the place of `port`. The deployer takes them only from there, so a project cannot take the place of another. Whether a project asks for a password also depends on the list, and not on the project file, so a merge in the project cannot remove it. Ports 2100 to 2199 are reserved for these projects. One mistake in it, such as a port that is used twice, refuses the whole list. A list that cannot be read changes nothing on the server. When an entry disappears, its address gives the 404 page about a minute later. Its containers keep running without new versions, and are then removed by hand, with the project's folder in the deployer (see `deployer/README.md`). A database stays until it is removed by hand too. A name must also not be in use by a Compose project that runs on the server without the platform, such as `vyoh-prod`, because Compose could then replace a container of that project. The deployer does not check that, so `launch` does, and whoever adds an entry by hand has to. The list is in the private repo `infra`, which the server reads with a read-only key. That key is added on GitHub's website, because one that `gh` added disappears when its sign-in is withdrawn.
 
 **The Compose file** is written by the deployer and is the same for every project, except for what its image asks for: a database with its address and its network, more memory or cores, and secrets. It sets a loopback port, 256 MB of memory and one CPU without such a wish, and a cap on processes and logs. The container runs without root rights or extra Linux privileges, and starts again after a crash or a reboot. The deployer also sets the health check and its timing. The image has none, so an older image is checked the same way. The check is a small Node command, because the image has no curl: it asks `/health` through `node:http`, which took half the memory and less time than `fetch` (8 against 17 MB at the peak, 57 against 71 ms). The check container is started through Compose too, as the project `<name>_check`, from the same definition without the port and the restart rule, and with `DEPLOY_CHECK`. `platform verify` starts the image that it tests the same way. The settings are in one file for both, `packages/platform/src/lib/service.ts`. The deployer's image gets a copy of it, because it installs no packages. `hello` itself uses 48 MB of the 256 MB after its page tests (2026-12-25). Before it loaded zod that was 41 MB, and 61 MB while answering 11,000 requests a second (2026-12-24).
 
@@ -278,8 +278,8 @@ A version that fails its check never shows its number. The deployer knows it aft
 - After that a round looks whether someone asked to restore a dump (see [`database.md`](database.md)), and only then for a new version.
 - Each project has its own loop, so projects do not wait for each other. Within one project, a change that arrives during a watch waits until the watch ends.
 - Before it removes a failed container, it saves the last log lines, the exit code and the health output under the deploy number. The site is down at that moment, so each part gets 2 seconds and can be missing.
-- It adds one line per deploy to a history file, with the project, the number, the commit, the time and the result. The devhub shows these later. A deploy that a newer one overtook before it had a result has no line.
-- When the last good version cannot be brought back, its log says that the site is down. That is all until the hub exists, so until then the status page watches `/health`. It asks every 15 minutes and sends an alert after two failures in a row, so 15 to 30 minutes after a site goes down. `hello` is on it, and a new project is added there by hand.
+- It adds one line per deploy to a history file, with the project, the number, the commit, the time and the result. The console shows these later. A deploy that a newer one overtook before it had a result has no line.
+- When the last good version cannot be brought back, its log says that the site is down. That is all until pulse exists, so until then the status page watches `/health`. It asks every 15 minutes and sends an alert after two failures in a row, so 15 to 30 minutes after a site goes down. `hello` is on it, and a new project is added there by hand.
 - It finds containers by their Compose label and the deploy number, because an interrupted swap leaves the new one under another name.
 - Before all that, a round finishes work on a database that was cut off (see [`database.md`](database.md)).
 - It pulls the previous image again when a cleanup has removed it.
@@ -331,10 +331,10 @@ Each step fits one session and is merged on its own. The deploy comes first, bec
 | Claude plugin, and the check that asks a reason for a library outside the default stack | any time, now that the packages are out |
 | Updates that arrive as pull requests (see [`updates.md`](updates.md)) | before the second project |
 | Announced facts in the contract | the first project that listens to another one |
-| The devhub keeps the record of what should be live, and replaces the `deploy` branches | once the devhub has a database and sign-in |
+| The console keeps the record of what should be live, and replaces the `deploy` branches | once the console has a database and sign-in |
 | Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |
-| A second server, and a warning when something expected does not happen (see [`hub.md`](hub.md)) | being built |
-| Sign-in (see [`sign-in.md`](sign-in.md)) | after the hub |
+| A second server, and a warning when something expected does not happen (see [`pulse.md`](pulse.md)) | being built |
+| Sign-in (see [`sign-in.md`](sign-in.md)) | after pulse |
 | Component skeleton and design brief (see [`design-system.md`](design-system.md)) | the first real screens |
 | Limit on page size | once a few projects show what is normal |
 | Private repos. The server then needs read access per project and a registry sign-in, and GitHub's free plan cannot block a merge on failed checks there | the first project that has to be private |

@@ -213,13 +213,12 @@ A route that will go gets `deprecated: true` in its `schema`.
 pnpm platform contract take sergeantjonas/pulse
 ```
 
-This writes `src/contract/others/pulse.json`, a copy of the `contract.json` in the newest commit of that repo, and `pulse.ts` with its types. Commit both, and change neither by hand. Once they are there, `take pulse` is enough to bring a newer one. To stop using a contract, remove its two files.
+This writes `src/contract/others/pulse.json`, a copy of the `contract.json` in the newest commit of that repo, and `pulse.ts` with its types. The files are named after the project, as its contract says, and not after the repo. Commit both, and change neither by hand. Once they are there, `take pulse` is enough to bring a newer one. To stop using a contract, remove its two files.
 
 ```ts
 import type { Pulse } from '../contract/others/pulse.ts';
 
 type State = Pulse['GET /api/state'][200];
-type Fact = Pulse['POST /api/facts']['body'];
 ```
 
 A route has its answers by their status, and `body`, `params`, `querystring` and `headers` when it takes them. The types only have the routes that name this project under `users`. When the owner names it nowhere, they have every route, and the command says so.

@@ -9,14 +9,14 @@ import { readOpened } from '../src/lib/secrets.ts';
 import { giveSecret } from '../src/secret.ts';
 
 const VALUE = 'https://discord.com/api/webhooks/1/made-up';
-const FILE = 'secrets/hub/DISCORD.age';
+const FILE = 'secrets/pulse/DISCORD.age';
 const OWNER = `age1${'o'.repeat(58)}`;
 const SERVER = `age1${'s'.repeat(58)}`;
 const ARGUS = `age1${'a'.repeat(58)}`;
 
 const project = {
-  name: 'hub',
-  repo: 'https://github.com/me/hub',
+  name: 'pulse',
+  repo: 'https://github.com/me/pulse',
   needs: { memory: 256, cpus: 1, database: false, secrets: ['DISCORD'] },
   examples: { DISCORD: 'an example', EXAMPLE_SECRETS: 'true' },
 } as unknown as Project;
@@ -32,7 +32,13 @@ const said: string[] = [];
 
 beforeEach(() => {
   const keys = JSON.stringify({ owner: OWNER, servers: { vyoh: SERVER, 'vyoh-argus': ARGUS } });
-  const entry = { name: 'hub', address: 'hub.vyoh.gg', repo: 'Me/Hub', port: 2101, audience: 'me' };
+  const entry = {
+    name: 'pulse',
+    address: 'pulse.vyoh.gg',
+    repo: 'Me/Pulse',
+    port: 2101,
+    audience: 'me',
+  };
   const list = JSON.stringify({ projects: [entry] });
   github.branches = { main: { 'secrets/keys.json': keys, 'projects.json': list } };
   github.pulls = [];
@@ -99,7 +105,7 @@ const give = (value: string, changes: Partial<Project> = {}, name = 'DISCORD') =
   });
 
 /** What is in the file on a branch, for this project or for another one. */
-function open(branch: string, owner = { project: 'hub', repo: 'me/hub', name: 'DISCORD' }) {
+function open(branch: string, owner = { project: 'pulse', repo: 'me/pulse', name: 'DISCORD' }) {
   const { text } = JSON.parse(github.branches[branch]?.[FILE] ?? '{}');
   return readOpened(text, owner);
 }
@@ -107,13 +113,13 @@ function open(branch: string, owner = { project: 'hub', repo: 'me/hub', name: 'D
 test('a value goes sealed into a pull request, and is shown nowhere', async () => {
   await give(VALUE);
 
-  const branch = 'secret/hub/DISCORD';
+  const branch = 'secret/pulse/DISCORD';
   expect(open(branch)).toEqual({ value: VALUE });
   const { recipients } = JSON.parse(github.branches[branch]?.[FILE] ?? '');
   expect(recipients).toEqual([SERVER, OWNER]);
   expect(github.branches.main).not.toHaveProperty([FILE]);
   expect(github.pulls).toMatchObject([
-    { head: branch, base: 'main', title: 'feat: give the secret DISCORD of hub' },
+    { head: branch, base: 'main', title: 'feat: give the secret DISCORD of pulse' },
   ]);
   expect(said.join('\n')).toContain('https://github.com/me/infra/pull/1');
   expect(JSON.stringify([said, github.pulls])).not.toContain(VALUE);
@@ -123,21 +129,21 @@ test('a second value goes into the pull request that waits, and otherwise into a
   await give('mistyped');
   await give(VALUE);
   expect(github.pulls).toHaveLength(1);
-  expect(open('secret/hub/DISCORD')).toEqual({ value: VALUE });
+  expect(open('secret/pulse/DISCORD')).toEqual({ value: VALUE });
 
   // Merged. The branch is still there, with something that never got to main.
-  github.branches.main = { ...github.branches['secret/hub/DISCORD'] };
-  github.branches['secret/hub/DISCORD'] = { 'left-behind.txt': 'of a run that was stopped' };
+  github.branches.main = { ...github.branches['secret/pulse/DISCORD'] };
+  github.branches['secret/pulse/DISCORD'] = { 'left-behind.txt': 'of a run that was stopped' };
   github.pulls = [];
   await give('a new one');
   expect(open('main')).toEqual({ value: VALUE });
-  expect(open('secret/hub/DISCORD')).toEqual({ value: 'a new one' });
-  expect(github.branches['secret/hub/DISCORD']).not.toHaveProperty(['left-behind.txt']);
-  expect(github.pulls).toMatchObject([{ title: 'feat: change the secret DISCORD of hub' }]);
+  expect(open('secret/pulse/DISCORD')).toEqual({ value: 'a new one' });
+  expect(github.branches['secret/pulse/DISCORD']).not.toHaveProperty(['left-behind.txt']);
+  expect(github.pulls).toMatchObject([{ title: 'feat: change the secret DISCORD of pulse' }]);
 });
 
 test('a value is sealed for the server that the project is on', async () => {
-  const branch = 'secret/hub/DISCORD';
+  const branch = 'secret/pulse/DISCORD';
   const recipients = () => JSON.parse(github.branches[branch]?.[FILE] ?? '{}').recipients;
   const { 'projects.json': list = '' } = github.branches.main ?? {};
   const moved = list.replace('"port"', '"server":"vyoh-argus","port"');
@@ -148,33 +154,33 @@ test('a value is sealed for the server that the project is on', async () => {
   // Its entry waits for a merge.
   const empty = JSON.stringify({ projects: [] });
   github.branches.main['projects.json'] = empty;
-  github.branches['launch/hub'] = { 'projects.json': moved };
-  github.proposed = ['launch/hub'];
+  github.branches['launch/pulse'] = { 'projects.json': moved };
+  github.proposed = ['launch/pulse'];
   await give(VALUE);
   expect(recipients()).toEqual([ARGUS, OWNER]);
 
   // Without an entry nobody knows the server.
   github.proposed = [];
   await expect(give('another')).rejects.toThrow(
-    /^hub is not on the list.*`pnpm platform launch` first, with `--server <name>`/,
+    /^pulse is not on the list.*`pnpm platform launch` first, with `--server <name>`/,
   );
 });
 
 test('only the project that it was sealed for gets it', async () => {
   await give(VALUE);
   const others = [
-    [{ project: 'other', repo: 'me/hub', name: 'DISCORD' }, 'was sealed for another project'],
-    [{ project: 'hub', repo: 'me/hub', name: 'OTHER' }, 'or under another name'],
-    [{ project: 'hub', repo: 'me/other', name: 'DISCORD' }, 'was sealed for another repo'],
+    [{ project: 'other', repo: 'me/pulse', name: 'DISCORD' }, 'was sealed for another project'],
+    [{ project: 'pulse', repo: 'me/pulse', name: 'OTHER' }, 'or under another name'],
+    [{ project: 'pulse', repo: 'me/other', name: 'DISCORD' }, 'was sealed for another repo'],
   ] as const;
   for (const [owner, fault] of others) {
-    const opened = open('secret/hub/DISCORD', owner);
+    const opened = open('secret/pulse/DISCORD', owner);
     expect(opened.fault).toContain(fault);
     expect(JSON.stringify(opened)).not.toContain(VALUE);
   }
   // GitHub does not tell names apart by their capitals.
-  const owner = { project: 'hub', repo: 'Me/Hub', name: 'DISCORD' };
-  expect(open('secret/hub/DISCORD', owner)).toEqual({ value: VALUE });
+  const owner = { project: 'pulse', repo: 'Me/Pulse', name: 'DISCORD' };
+  expect(open('secret/pulse/DISCORD', owner)).toEqual({ value: VALUE });
   for (const text of [VALUE, `"${VALUE}"`, 'null', `{"value":"${VALUE}"}`]) {
     expect(readOpened(text, owner)).toEqual({ fault: 'was not sealed by `platform secret`' });
   }
@@ -200,7 +206,7 @@ test('what is wrong is said before the value is asked for', async () => {
   await expect(give(VALUE, none)).rejects.toThrow('It names none. Add it under "secrets" first');
   await expect(give(VALUE, {}, VALUE)).rejects.toThrow(/^(?!.*made-up).*It names DISCORD/);
   await expect(give(VALUE, { repo: 'https://github.com/me/fork' })).rejects.toThrow(
-    'the list in me/infra has hub from Me/Hub, and this folder is me/fork',
+    'the list in me/infra has pulse from Me/Pulse, and this folder is me/fork',
   );
   const { 'projects.json': list = '' } = github.branches.main ?? {};
   const keys = (text: string) => ({ 'projects.json': list, 'secrets/keys.json': text });

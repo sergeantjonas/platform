@@ -18,7 +18,7 @@ function build(options: AppOptions = {}) {
         '/notes',
         {
           config: {
-            contract: { users: ['devhub'], expect: 'on demand', whenDown: 'tries again later' },
+            contract: { users: ['console'], expect: 'on demand', whenDown: 'tries again later' },
           },
           schema: { body: note, response: { 200: note } },
         },
@@ -27,7 +27,7 @@ function build(options: AppOptions = {}) {
       api.get(
         '/half',
         // @ts-expect-error A route that names its users has to say the other two as well.
-        { config: { contract: { users: ['devhub'], expect: 'on demand' } } },
+        { config: { contract: { users: ['console'], expect: 'on demand' } } },
         async () => '',
       );
     },
@@ -71,7 +71,7 @@ test('what is added before the routes sees all of them, and can convert their sc
   const shape = { type: 'object', properties: { title: { type: 'string' } }, required: ['title'] };
   expect(paths['/api/notes']).toMatchObject({
     post: {
-      'x-users': ['devhub'],
+      'x-users': ['console'],
       requestBody: { content: { 'application/json': { schema: shape } } },
       responses: { 200: { content: { 'application/json': { schema: shape } } } },
     },

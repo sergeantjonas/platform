@@ -1,8 +1,8 @@
-# Hub and devhub
+# Pulse and the console
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1, 2 and 12 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. The first version after 0.6.0 can take over a contract. No project has a secret yet, none is on the second server, and nothing of the hub runs.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1, 2 and 12 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. The first version after 0.6.0 can take over a contract. No project has a secret yet, none is on the second server, and nothing of pulse runs.
 
-Every deploy, backup and server tells the hub what happened, and by when it will report again. When something fails or stays away, the hub sends one message to Discord, which changes to "solved" by itself. It replaces `notify.vyoh.gg`, which only passes on messages. The devhub shows the owner what runs where and what needs them. Both are projects on the second server, `vyoh-argus`. Grafana shows the logs and numbers of both servers there.
+Every deploy, backup and server tells pulse what happened, and by when it will report again. When something fails or stays away, pulse sends one message to Discord, which changes to "solved" by itself. It replaces `notify.vyoh.gg`, which only passes on messages. The console shows the owner what runs where and what needs them. Both are projects on the second server, `vyoh-argus`. Grafana shows the logs and numbers of both servers there. Until 2026-12-28 pulse was called the hub and the console the devhub, so older pull requests and notes use those names.
 
 How a project is made and deployed is in [`starter.md`](starter.md), and how databases are backed up in [`database.md`](database.md). The plan for updates is in [`updates.md`](updates.md), and the one for sign-in in [`sign-in.md`](sign-in.md). The update bot comes from the first. The gate, a program that lets only the owner through to private projects, comes from the second. The plan for the move of Engram and vyoh.gg onto the platform is not in this repo yet (`draft-folding-in.md` in the notes), and is called "the move" below. The trials ran on 2026-12-27 in containers on the laptop. The raw numbers and the sources are not in this repo.
 
@@ -15,29 +15,29 @@ flowchart LR
     c1[collector]
   end
   subgraph second["vyoh-argus"]
-    hub[hub] --> db[(its Postgres)]
-    devhub[devhub] -->|asks| hub
+    pulse[pulse] --> db[(its Postgres)]
+    console[console] -->|asks| pulse
     d2[deployer] & b2[nightly backups] & u2["copies, system updates"]
     c2[collector]
     logs["VictoriaLogs, Prometheus"] --> grafana[Grafana]
   end
-  d1 & b1 & u1 -->|facts| hub
-  d2 & b2 & u2 -->|facts| hub
-  bot[update bot on GitHub] -->|facts| hub
+  d1 & b1 & u1 -->|facts| pulse
+  d2 & b2 & u2 -->|facts| pulse
+  bot[update bot on GitHub] -->|facts| pulse
   c1 & c2 --> logs
-  hub -->|is it up?| sites[every site]
-  hub --> discord[Discord]
-  hub & d1 -->|ping| outside[healthchecks.io]
-  page[status.vyoh.gg on GitHub Pages] -->|reads| hub
+  pulse -->|is it up?| sites[every site]
+  pulse --> discord[Discord]
+  pulse & d1 -->|ping| outside[healthchecks.io]
+  page[status.vyoh.gg on GitHub Pages] -->|reads| pulse
 ```
 
 | What | Address | Who may in |
 |---|---|---|
-| hub | `hub.vyoh.gg` | senders and the devhub, each with a key of its own; the data of the status page is open |
-| devhub | `devhub.vyoh.gg` | the owner: with a password in nginx, and later through the gate |
+| pulse | `pulse.vyoh.gg` | senders and the console, each with a key of its own; the data of the status page is open |
+| console | `console.vyoh.gg` | the owner: with a password in nginx, and later through the gate |
 | Grafana | `logs.vyoh.gg` | the same; the collectors write to the stores behind it with a key |
 
-**Two projects,** because nginx decides per address who may in. It takes every key away from a request to a project behind the password, so a sender could not reach the hub there. The hub also has to go on when the devhub is down.
+**Two projects,** because nginx decides per address who may in. It takes every key away from a request to a project behind the password, so a sender could not reach pulse there. Pulse also has to go on when the console is down.
 
 **Memory.** argus had 7.3 GB available on 2026-12-27. All of this together needs about 1.2 GB, added up from the trial and from what the same programs use on `vyoh`.
 
@@ -65,7 +65,7 @@ What is different on argus:
 
 ## Secrets
 
-The hub needs the addresses of its Discord channels, and a project cannot get any secret yet. The project file names what it needs, each with an example:
+Pulse needs the addresses of its Discord channels, and a project cannot get any secret yet. The project file names what it needs, each with an example:
 
 ```jsonc
 "secrets": { "DISCORD_MUST_ACT": "https://discord.com/api/webhooks/1/example" }
@@ -76,7 +76,7 @@ The hub needs the addresses of its Discord channels, and a project cannot get an
 3. The deployer opens the files with a key that was made on that server and never leaves it. It gives the project its secrets as environment variables. How is in the [README of the deployer](../deployer/README.md), under "Secrets".
 
 - One file per secret, and not one per project, because changing one value then opens none of the others and needs no private key on the laptop.
-- When a secret that a version names is not there, the version waits, as it does for an image that cannot be pulled. The deployer reports to the hub which one.
+- When a secret that a version names is not there, the version waits, as it does for an image that cannot be pulled. The deployer reports to pulse which one.
 - A new value counts from the next deploy. `pnpm platform deploy` does one without a new commit. A version that comes back has the values that it was started with, because a wrong new value would otherwise take the way back away.
 - What is sealed also names the project, its repo and the secret. So whoever can write in `infra` cannot read a secret by copying its file to a project of their own, or by giving a project on the list another repo.
 - `platform verify`, the tests and the laptop use the examples. In a project with secrets, `verify` also sets `EXAMPLE_SECRETS`, so that work that starts by itself leaves out what calls others. The code finds it as `app.deployment.hasExampleSecrets`.
@@ -84,7 +84,7 @@ The hub needs the addresses of its Discord channels, and a project cannot get an
 
 ## A fact
 
-A sender posts a fact to `https://hub.vyoh.gg/facts`, as a [CloudEvent](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md), an open standard for the envelope:
+A sender posts a fact to `https://pulse.vyoh.gg/facts`, as a [CloudEvent](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md), an open standard for the envelope:
 
 ```json
 {
@@ -104,7 +104,7 @@ A sender posts a fact to `https://hub.vyoh.gg/facts`, as a [CloudEvent](https://
 }
 ```
 
-The hub decides on three things in `data`. The rest is for the devhub.
+Pulse decides on three things in `data`. The rest is for the console.
 
 | Field | Holds |
 |---|---|
@@ -113,16 +113,16 @@ The hub decides on three things in `data`. The rest is for the devhub.
 | `text` | why it failed or was skipped; needed for both, and at most 500 characters |
 
 - **Doubles.** The standard says that `source` and `id` together are unique. A sender can therefore send the same fact again without harm. The id of a night holds the time at which its round ended, so a night that is done again is a new fact.
-- **Senders are a list in the hub's code.** It says for each one on which server it runs, which types it sends, and whether `nextBefore` has to be there. It also has the hash of its key. The keys are random and long, so the hash may be public. A new sender is a pull request in the hub, and no secret travels to it.
-- **A sender keeps a fact until the hub says that it has it.** For a state, such as "the server is alive", only the newest counts. For deploys, the history file of the deployer is the queue. It has no reason for a failure yet, and no line when a site cannot be brought back, so it gets both. The other programs on the servers keep their last report and try again every five minutes. The bot and the drill try three times and then end with an error.
-- **How long.** Of the reports and checks that come every minute, the hub keeps the newest and each change of state. It keeps all other facts for 180 days.
-- **Between projects.** A fact such as "episode ready" fits the same envelope and address. The hub passes nothing on until the first project listens.
+- **Senders are a list in pulse's code.** It says for each one on which server it runs, which types it sends, and whether `nextBefore` has to be there. It also has the hash of its key. The keys are random and long, so the hash may be public. A new sender is a pull request in pulse, and no secret travels to it.
+- **A sender keeps a fact until pulse says that it has it.** For a state, such as "the server is alive", only the newest counts. For deploys, the history file of the deployer is the queue. It has no reason for a failure yet, and no line when a site cannot be brought back, so it gets both. The other programs on the servers keep their last report and try again every five minutes. The bot and the drill try three times and then end with an error.
+- **How long.** Of the reports and checks that come every minute, pulse keeps the newest and each change of state. It keeps all other facts for 180 days.
+- **Between projects.** A fact such as "episode ready" fits the same envelope and address. Pulse passes nothing on until the first project listens.
 
-**The time comes from the sender,** because the schedule is there already. A list of schedules in the hub was the other option, and would have to agree with every program.
+**The time comes from the sender,** because the schedule is there already. A list of schedules in pulse was the other option, and would have to agree with every program.
 
 ## From facts to problems
 
-A signal is a source, a type and a subject together, such as the nightly backups of `vyoh`. Every 15 seconds the hub does a round, in which it works out the state of each signal:
+A signal is a source, a type and a subject together, such as the nightly backups of `vyoh`. Every 15 seconds pulse does a round, in which it works out the state of each signal:
 
 | State | When |
 |---|---|
@@ -133,22 +133,22 @@ A signal is a source, a type and a subject together, such as the nightly backups
 
 Failed and late open a problem, and the next good fact closes it.
 
-**Never heard counts too.** A sender on the hub's list that is not heard within 26 hours after it was added is late. So is a database that the deployer names, and that no nightly round named in 26 hours.
+**Never heard counts too.** A sender on pulse's list that is not heard within 26 hours after it was added is late. So is a database that the deployer names, and that no nightly round named in 26 hours.
 
 **One cause is one problem:**
 
-- When a server is silent, what it reports becomes unknown and opens no problem. Its sites keep a state of their own, because the hub checks them itself. When they answer, the problem says that only the deployer is silent. When none of them does, they are part of the problem of the server.
+- When a server is silent, what it reports becomes unknown and opens no problem. Its sites keep a state of their own, because pulse checks them itself. When they answer, the problem says that only the deployer is silent. When none of them does, they are part of the problem of the server.
 - A server is silent after 5 minutes, and a site is down after 3. So a problem with a site waits, for at most 5 minutes, while the last report of its server is more than 2 minutes old.
 - A site that is down while a container or a deploy of the same project has an open problem is part of that problem.
-- Sites that depend on one thing, such as those on the media server, form a group in the hub's code. When a whole group fails, or every site of a server, that is one problem. When both are true, it is the problem of the server.
-- When all servers are silent and outside sites answer, nothing reaches the hub. That is one problem too.
-- When no other server and no outside site can be reached, the hub itself is cut off. Nothing else is sent until a good round after it.
+- Sites that depend on one thing, such as those on the media server, form a group in pulse's code. When a whole group fails, or every site of a server, that is one problem. When both are true, it is the problem of the server.
+- When all servers are silent and outside sites answer, nothing reaches pulse. That is one problem too.
+- When no other server and no outside site can be reached, pulse itself is cut off. Nothing else is sent until a good round after it.
 
-**When the hub was away or cut off,** it calls nothing late for 10 minutes, so the senders can catch up. When that took more than an hour, or its database was restored, facts can be missing for good. What is overdue then becomes unknown until its next fact, for at most 26 hours, and one message says since when the hub was away. A restore is done by the deployer, which reports it, so the hub also knows that of itself.
+**When pulse was away or cut off,** it calls nothing late for 10 minutes, so the senders can catch up. When that took more than an hour, or its database was restored, facts can be missing for good. What is overdue then becomes unknown until its next fact, for at most 26 hours, and one message says since when pulse was away. A restore is done by the deployer, which reports it, so pulse also knows that of itself.
 
-**A project that leaves the list** takes its deploys and its site with it. Its database stays and is still backed up, so that signal stays too. A sender that stops for good leaves the hub's list.
+**A project that leaves the list** takes its deploys and its site with it. Its database stays and is still backed up, so that signal stays too. A sender that stops for good leaves pulse's list.
 
-**The check container of a new version** is a second hub for a moment. It does no rounds, checks no sites, and sends and pings nothing.
+**The check container of a new version** is a second pulse for a moment. It does no rounds, checks no sites, and sends and pings nothing.
 
 ## Messages
 
@@ -160,14 +160,14 @@ Expected before 06:30. Last good one: 26 Dec 03:30.
 First: docker logs platform_deployer-backups-1 on vyoh
 ```
 
-**What is sent is one table in the hub,** with a row for each kind of message. Most kinds are a type of fact with an outcome: good, failed or late. A waiting restart and a certificate that runs out are kinds of their own. So is what the hub finds out itself: a silent server, a group of sites, nothing that reaches the hub, a database without a backup, a hub that was away. "Solved" and the morning reminder are rows too. A row says whether there is no message, one without a mention or one with a mention, between which hours, and with which text. The text has places for what the hub knows, such as the name, the server, the last good time and the reason. No other part of the hub decides about a message or holds a text.
+**What is sent is one table in pulse,** with a row for each kind of message. Most kinds are a type of fact with an outcome: good, failed or late. A waiting restart and a certificate that runs out are kinds of their own. So is what pulse finds out itself: a silent server, a group of sites, nothing that reaches pulse, a database without a backup, and that it was away itself. "Solved" and the morning reminder are rows too. A row says whether there is no message, one without a mention or one with a mention, between which hours, and with which text. The text has places for what pulse knows, such as the name, the server, the last good time and the reason. No other part of pulse decides about a message or holds a text.
 
-- **In this plan the table is in the hub's code.** Every problem sends a message with a mention, and good facts send none. Later the owner changes the rows in the devhub (see "Later").
-- **A row without a message only stops the message.** The devhub still shows the problem, and says that no message is sent for it. The morning reminder says how many of those are open.
+- **In this plan the table is in pulse's code.** Every problem sends a message with a mention, and good facts send none. Later the owner changes the rows in the console (see "Later").
+- **A row without a message only stops the message.** The console still shows the problem, and says that no message is sent for it. The morning reminder says how many of those are open.
 - **"First"** comes from this table, and never from a sender. What a sender writes in `text` cannot mention anyone and is shown as plain text, whatever the text of the row is.
-- **It closes itself.** The hub changes the same message to "Solved after 2 h 10 min: …". A webhook can change its own message (Discord's documentation). Whether that notifies anyone is not documented, and is tried in step 6.
+- **It closes itself.** Pulse changes the same message to "Solved after 2 h 10 min: …". A webhook can change its own message (Discord's documentation). Whether that notifies anyone is not documented, and is tried in step 6.
 - **A problem that comes back within an hour** first uses its old message again, without a mention. When it is still open 10 minutes later, a new message with a mention takes its place.
-- **A problem that is over before its message could leave** is not sent. The devhub still shows it.
+- **A problem that is over before its message could leave** is not sent. The console still shows it.
 - **Every morning at 9** one reminder names all that is still open.
 - **The update bot and a waiting restart** are only sent between 9 and 21 h. Outside those hours the message waits until 9.
 - **What Engram sends** stays as it is: `/messages` with its own fields moves along from `notify.vyoh.gg`, and goes to its own channel without a mention.
@@ -189,40 +189,40 @@ Grafana sends no warnings, so there is no second message about the same thing.
 | Engram | each of its nightly jobs | the job ended with an error | 26 hours |
 
 - **A round of backups is one signal,** because an outage at Backblaze fails every database at once. A night can take more than its first hour: each place gets three tries.
-- **A container that someone stops by hand** counts too, because Docker does not tell the difference. One that stops by itself when it is done, such as a migration, has no restart rule and does not count. The logs and the hub itself are containers too, so this also covers them.
+- **A container that someone stops by hand** counts too, because Docker does not tell the difference. One that stops by itself when it is done, such as a migration, has no restart rule and does not count. The logs and pulse itself are containers too, so this also covers them.
 - **The numbers per container** come from Docker, through the deployer. The collector could not give them: cAdvisor, which is in it, finds no container by name with the image store that both servers use.
 
-**Sites** are checked by the hub itself, all at the same moment, every minute. It judges them together, so one cause does not come out as several problems. The projects come from the deployers' reports, once a version of them is live, so a new one no longer has to be added by hand. The hub takes only `vyoh.gg` and names directly under it from a report. Other sites, such as vyoh.gg and Plex, are a list in the hub's code, with their server and group. Three failures in a row are a problem, so it takes about 3 minutes where it is 15 to 30 now. Each check is a fact with a `nextBefore`, so checks that hang show as late. The hub also reads each certificate, and warns when a quarter of its time is left, as the status page does now.
+**Sites** are checked by pulse itself, all at the same moment, every minute. It judges them together, so one cause does not come out as several problems. The projects come from the deployers' reports, once a version of them is live, so a new one no longer has to be added by hand. Pulse takes only `vyoh.gg` and names directly under it from a report. Other sites, such as vyoh.gg and Plex, are a list in pulse's code, with their server and group. Three failures in a row are a problem, so it takes about 3 minutes where it is 15 to 30 now. Each check is a fact with a `nextBefore`, so checks that hang show as late. Pulse also reads each certificate, and warns when a quarter of its time is left, as the status page does now.
 
-## Who watches the hub
+## Who watches pulse
 
 | Silent | Who notices | How the owner hears |
 |---|---|---|
-| `vyoh` | the hub | Discord |
-| the hub, or all of argus | the deployer on `vyoh`, after 10 minutes | Discord, with its own copy of the channel's address, and again every day while it lasts |
-| only the hub's way to Discord | the deployer on `vyoh`: the hub's answer to a fact says since when a message is waiting | Discord, after 15 minutes |
+| `vyoh` | pulse | Discord |
+| pulse, or all of argus | the deployer on `vyoh`, after 10 minutes | Discord, with its own copy of the channel's address, and again every day while it lasts |
+| only pulse's way to Discord | the deployer on `vyoh`: pulse's answer to a fact says since when a message is waiting | Discord, after 15 minutes |
 | both servers, or Discord for both | healthchecks.io, after 15 minutes | mail |
 
-- **The hub's answer to a fact** also says when its last round was. When that is more than 10 minutes ago, the hub counts as silent although it answers.
-- **One check at healthchecks.io** gets a ping every five minutes from the hub and from the deployer on `vyoh`. Each pings only when it has no message that Discord did not take for 15 minutes, and the hub only after a good round. So the mail comes when neither can tell the owner anything, and the check stays "down" until one of them can.
-- **When only the hub's way to Discord is broken,** its answer also has the titles of what waits, and the deployer's message names them.
-- **On argus the hub pings, and not the deployer.** With `vyoh` and the hub both gone, a ping from there would keep the mail away.
+- **Pulse's answer to a fact** also says when its last round was. When that is more than 10 minutes ago, pulse counts as silent although it answers.
+- **One check at healthchecks.io** gets a ping every five minutes from pulse and from the deployer on `vyoh`. Each pings only when it has no message that Discord did not take for 15 minutes, and pulse only after a good round. So the mail comes when neither can tell the owner anything, and the check stays "down" until one of them can.
+- **When only pulse's way to Discord is broken,** its answer also has the titles of what waits, and the deployer's message names them.
+- **On argus pulse pings, and not the deployer.** With `vyoh` and pulse both gone, a ping from there would keep the mail away.
 - **The ways out are tried beforehand.** Once a day the deployer on `vyoh` asks Discord whether its address still exists, which sends no message. Both read what healthchecks.io answers to a ping. When one of these is wrong, that is a problem like any other.
 - The message of the deployer changes to "solved" too.
 
-**What ends:** six checks at healthchecks.io, the Cloudflare Worker, GitHub's schedule for the status page and its Python script. The page `status.vyoh.gg` stays on GitHub Pages, where it also opens when both servers are down, and reads its data from the hub. The data for it is open for everyone. It holds the state and the last 24 hours of the projects for `users` and the other sites, and no reasons. When it is old, the page says so.
+**What ends:** six checks at healthchecks.io, the Cloudflare Worker, GitHub's schedule for the status page and its Python script. The page `status.vyoh.gg` stays on GitHub Pages, where it also opens when both servers are down, and reads its data from pulse. The data for it is open for everyone. It holds the state and the last 24 hours of the projects for `users` and the other sites, and no reasons. When it is old, the page says so.
 
-## The devhub's first page
+## The console's first page
 
 From top to bottom: what needs the owner, the servers, the projects, the jobs, and the sites outside the platform. A row opens to its last ten deploys and its last seven nights of backups. Every project and server has a link to its logs in Grafana.
 
 - **Each state has a shape beside its word:** a filled circle for fine, a triangle for late and a cross for broken.
 - **Unknown** is an open grey circle, with since when and what was known last. It never looks like fine.
 - **A decision not to act** shows its reason, such as "Skipped: it does not run on Sunday".
-- **When the hub does not answer,** everything on the page is unknown, with the age of the last answer.
-- **A backup is only fine** when it was made, tested and stored in every place. Until vyoh.gg and Engram have moved onto the platform, their backups are not in the devhub.
+- **When pulse does not answer,** everything on the page is unknown, with the age of the last answer.
+- **A backup is only fine** when it was made, tested and stored in every place. Until vyoh.gg and Engram have moved onto the platform, their backups are not in the console.
 
-The devhub has no database: everything comes from `GET /state` of the hub. That is the first contract between two projects. The devhub keeps a copy of the hub's `contract.json`, with the commit that it came from, and gets its types from it. `pnpm platform contract take` writes both, as [`starter.md`](starter.md) describes under "Contracts".
+The console has no database: everything comes from `GET /state` of pulse. That is the first contract between two projects. The console keeps a copy of pulse's `contract.json`, with the commit that it came from, and gets its types from it. `pnpm platform contract take` writes both, as [`starter.md`](starter.md) describes under "Contracts".
 
 ## Logs and numbers
 
@@ -239,7 +239,7 @@ They run from a Compose file in `infra`, like Keycloak will. The images are name
 
 - **The way in.** Both stores and Grafana listen on argus's loopback address only, where no container of a project can reach them. Nginx passes on two paths under `logs.vyoh.gg/write/`, for a collector with the key of its server, and everything else there asks for the password. This was not part of the trial.
 - **When argus is away,** the collector tries again without end. In the trial it lost nothing that way in 30 seconds, and 57 of 60 lines with three tries. Logs wait in Docker, which keeps 30 MB per container. Numbers wait for at most 8 hours.
-- **The numbers per container** are in the deployer's reports. Prometheus fetches them from the hub every minute, with a key. While a server is silent, the hub gives none for it, so an old number does not look like a new one.
+- **The numbers per container** are in the deployer's reports. Prometheus fetches them from pulse every minute, with a key. While a server is silent, pulse gives none for it, so an old number does not look like a new one.
 - **The filter lets the collector only read from Docker.** Stopping a container through it was refused. It can still read the settings of every container, passwords included, so the collector is as sensitive as the deployer.
 - **Visitors' addresses stay where they are.** Nginx's list of visits is not collected, and neither is the log of Engram's web container, which holds the same. That container goes when Engram moves onto the platform, and the exception with it.
 - The system log is collected too. That was not part of the trial.
@@ -250,16 +250,16 @@ They run from a Compose file in `infra`, like Keycloak will. The images are name
 | What | What stops it |
 |---|---|
 | A key of a sender leaks | It can only report as that sender, and cannot say what the owner should do. A new key is a pull request and a new setting |
-| A sender says that all is well while it is not | Nothing in the hub. So each reports what it checked last, such as the test restore, and not that it started |
+| A sender says that all is well while it is not | Nothing in pulse. So each reports what it checked last, such as the test restore, and not that it started |
 | A mistake in the list | It stops changes on both servers. What runs goes on |
 | Someone else can write in `infra` | They can read no secret. They can take a project off the list, or give one a value of their own or an older one. With another key in `secrets/keys.json` they would read the next value that someone seals, so `platform secret` shows the keys before it asks |
 | A project is taken over | Whoever did it has the secrets of that project, and of no other |
 | Someone has root on a server, or may use Docker there | They can read the secrets of every project on that server |
 | argus is broken into | The copies of backups stay closed, and so do the secrets and the passwords of `vyoh`. Whoever did it can read the logs of both servers and the repo `infra`, and silence every warning |
-| A project on argus is taken over | It cannot reach the stores of the logs, and has no key of the hub but its own. The key of the devhub can also change messages once that is built |
-| The hub's database is lost | It is restored from Backblaze. What it missed since then becomes unknown until the next fact |
-| A clock is wrong | Both servers keep theirs with NTP, and the hub compares the time in the reports of every minute with its own. Those are never sent again later, so an old time means a wrong clock |
-| Logs fill the disk | Both stores have a maximum size, and the hub warns below 25 GB, before copies are refused |
+| A project on argus is taken over | It cannot reach the stores of the logs, and has no key of pulse but its own. The key of the console can also change messages once that is built |
+| Pulse's database is lost | It is restored from Backblaze. What it missed since then becomes unknown until the next fact |
+| A clock is wrong | Both servers keep theirs with NTP, and pulse compares the time in the reports of every minute with its own. Those are never sent again later, so an old time means a wrong clock |
+| Logs fill the disk | Both stores have a maximum size, and pulse warns below 25 GB, before copies are refused |
 
 ## Build steps
 
@@ -281,40 +281,40 @@ Each step fits one session and can be merged on its own. What goes to a server, 
    - **`platform secret`** refuses a project that is not on the list and in no open pull request for it. It would have to guess the server.
 3. **argus answers on the web,** in `infra`. The role for nginx, its certificate and its password, tried on an empty Debian first. The firewall, and four DNS records: the three of this plan and one for a throwaway project. Done when each address says over https that nothing is there, a trial renewal passes, and all is back after a restart. On `vyoh` the changed entry gives the same answers as before. It takes requests of 8 MB and waits 120 seconds for an answer, for Engram's library walk of about 3 MB.
 4. **argus runs projects,** in `infra`. The role for the deployer and the backups, with their keys, and `make-backup-keys.mjs` that also makes those for argus. Done when a throwaway project with a database and a secret goes live there through `launch`, a broken version of it goes back, and its backup is opened with `platform backup drill`.
-5. **The hub finds problems.** The project `hub`: `/facts`, the list of senders, the states and `GET /state`, with their contract. Done when the tests, with a clock of their own, cover each state and each rule for one cause. They also cover a double, a wrong key, a sender that never came, a hub that was away for five minutes and for a day, and the check container. The list of senders starts with those of the tests only. Steps 7, 9, 10 and 15 each add their own, or the hub would call them late before they exist.
-6. **The hub tells the owner.** Discord, the table of messages, the reminder, and the hub goes live on argus. Done when a fact sent by hand becomes late, gives a message, and that message changes after the next fact. In the tests, a changed row changes the message, a good fact can send one, and a row without a message still gives a problem in `GET /state`. Discord that is away for a while loses nothing.
+5. **Pulse finds problems.** The project `pulse`: `/facts`, the list of senders, the states and `GET /state`, with their contract. Done when the tests, with a clock of their own, cover each state and each rule for one cause. They also cover a double, a wrong key, a sender that never came, pulse being away for five minutes and for a day, and the check container. The list of senders starts with those of the tests only. Steps 7, 9, 10 and 15 each add their own, or pulse would call them late before they exist.
+6. **Pulse tells the owner.** Discord, the table of messages, the reminder, and pulse goes live on argus. Done when a fact sent by hand becomes late, gives a message, and that message changes after the next fact. In the tests, a changed row changes the message, a good fact can send one, and a row without a message still gives a problem in `GET /state`. Discord that is away for a while loses nothing.
 7. **The deployers report.** The report of every minute, containers, deploys with their reason in the history, and the numbers that Prometheus will fetch. A container is named by its project and its own name, such as `vyoh-gg/api`, and a project is live when all of its containers are. Done when a failed deploy of the throwaway project, a container that keeps stopping and a deployer that is stopped each give one message, and a restart of argus gives none.
-8. **`vyoh` watches the hub.** The deployer's own message and its daily repeat, the outside check, and the daily look at both ways out. Done when a hub that is stopped gives a message from `vyoh`, and so does a wrong address of Discord in the hub. With both addresses wrong, the mail comes, after about 50 minutes, and the check stays down.
+8. **`vyoh` watches pulse.** The deployer's own message and its daily repeat, the outside check, and the daily look at both ways out. Done when `vyoh` sends a message once pulse is stopped, and also when pulse has a wrong address of Discord. With both addresses wrong, the mail comes, after about 50 minutes, and the check stays down.
 9. **The backups report,** and `platform backup drill` too. Done when a night with a database that does not run gives one message, and doing it again after the repair closes that. The check of the nightly backups at healthchecks.io goes.
 10. **The scripts and the bot report:** the copies, the new script for system updates on both servers, and a last job in `updates.yml`. Done when each of them was made to fail once and gave its message. The check of argus at healthchecks.io goes.
-11. **The hub checks the sites.** Done when the throwaway project is on the old list too, was stopped, and both the hub and the old Python script saw it. The rule for certificates is tested with a clock of its own, against the old script. A report may name `vyoh.gg` itself, and `api.vyoh.gg` stays on the hub's own list, because a report has one address per project. Then `status.vyoh.gg` reads from the hub, and the Worker, the schedule and the script go.
+11. **Pulse checks the sites.** Done when the throwaway project is on the old list too, was stopped, and both pulse and the old Python script saw it. The rule for certificates is tested with a clock of its own, against the old script. A report may name `vyoh.gg` itself, and `api.vyoh.gg` stays on pulse's own list, because a report has one address per project. Then `status.vyoh.gg` reads from pulse, and the Worker, the schedule and the script go.
 12. **A project takes over a contract,** in `platform`. Done on 2026-12-28. The command that fetches the copy and makes the types, and its check in `verify`. Done when a field that the copy uses and the owner removed makes `verify` red.
 
     - **Tried with the contract of `hello`** in a throwaway project. Every check passed, and its image answered with data of the live `hello`, read with the types of the copy. `hello` has not removed anything from its contract, so only the tests show a removed field.
     - **For step 13:** the route `GET /state` of pulse has to name `console` as a user. Otherwise every route of pulse counts for the console, also those for the senders.
-13. **The devhub.** Steps 3 to 6 of the design system come right before it ([`design-system.md`](design-system.md)), and the design brief exists since step 1 there. The page uses the parts of `@vyoh/ui` and the look of the platform's own pages, and has the switch for light and dark. Done when it shows each state, also while the hub is stopped, at phone and desktop size, in light and dark, without errors that axe can find. A choice by hand holds after a reload.
+13. **The console.** Steps 3 to 6 of the design system come right before it ([`design-system.md`](design-system.md)), and the design brief exists since step 1 there. The page uses the parts of `@vyoh/ui` and the look of the platform's own pages, and has the switch for light and dark. Done when it shows each state, also while pulse is stopped, at phone and desktop size, in light and dark, without errors that axe can find. A choice by hand holds after a reload.
 14. **Logs and numbers.** `monitoring/` in `platform`, the Compose files and the entry for `logs.vyoh.gg` in `infra`. Done when a line of `hello` and one of the system log are found in Grafana, and nothing is missing after argus was away for ten minutes. A request without a key cannot write, a container of a project cannot reach the stores, and the memory is measured on both servers.
-15. **The old senders move.** By then Engram and vyoh.gg run on the platform (steps 9 to 21 of the move), so their backups are in the nightly round and vyoh.gg sends nothing. What is left is `/messages` in the hub, Engram's address, and its nightly jobs. Engram keeps the last result of each job in its database, and sends it again until the hub has it. The check of the walker, the program on the media server that reads Engram's library, stays until Engram reads that library itself. Done when a message and a failed job of Engram reached the new hub. Then `notify.vyoh.gg` is switched off.
-16. **The proof,** one evening with the owner. The hub is stopped, argus is switched off, nginx on `vyoh` is stopped for four minutes, and the deployer on `vyoh` is stopped. Both servers lose their way to Discord. The throwaway project fails a deploy, and a night is done right away with a database that does not run. Done when each gives one message or mail that says what is wrong, and every message closes by itself.
+15. **The old senders move.** By then Engram and vyoh.gg run on the platform (steps 9 to 21 of the move), so their backups are in the nightly round and vyoh.gg sends nothing. What is left is `/messages` in pulse, Engram's address, and its nightly jobs. Engram keeps the last result of each job in its database, and sends it again until pulse has it. The check of the walker, the program on the media server that reads Engram's library, stays until Engram reads that library itself. Done when a message and a failed job of Engram reached pulse. Then `notify.vyoh.gg` is switched off.
+16. **The proof,** one evening with the owner. Pulse is stopped, argus is switched off, nginx on `vyoh` is stopped for four minutes, and the deployer on `vyoh` is stopped. Both servers lose their way to Discord. The throwaway project fails a deploy, and a night is done right away with a database that does not run. Done when each gives one message or mail that says what is wrong, and every message closes by itself.
 
 Between steps 14 and 15, Engram and vyoh.gg move onto the platform. Step 14 needs only step 7, and can move when that suits better. Steps 1 and 2 of sign-in only touch the new folder `keycloak/`, so they can run beside this plan. Step 7 of the updates changes `launch` and `updates.yml`, so it does not run at the same time as steps 2 and 10 here.
 
-**Other documents change with the steps:** [`starter.md`](starter.md) ("The project file", "The deploy" with the list and the status page, "Later"), [`database.md`](database.md) ("Who is told", "Later") and the README of `infra`. In `platform.md` of commonplace, the private notes on what projects share, stored logs and metrics leave the waiting list, and the devhub is no longer the first app that uses the auth SDK. It also counts bringing `vyoh` under the code of argus as part of the first version, which is not in this plan. `notify-hub.md`, `status-page.md` and `map.md` there describe what goes. The plan for updates gets rows for the images in `monitoring/`, and a last job in `updates.yml` that reports.
+**Other documents change with the steps:** [`starter.md`](starter.md) ("The project file", "The deploy" with the list and the status page, "Later"), [`database.md`](database.md) ("Who is told", "Later") and the README of `infra`. In `platform.md` of commonplace, the private notes on what projects share, stored logs and metrics leave the waiting list, and the console is no longer the first app that uses the auth SDK. It also counts bringing `vyoh` under the code of argus as part of the first version, which is not in this plan. `notify-hub.md`, `status-page.md` and `map.md` there describe what goes. The plan for updates gets rows for the images in `monitoring/`, and a last job in `updates.yml` that reports.
 
 ## Later
 
 | What | When |
 |---|---|
-| A nightly read-only copy of all our git repos on argus, which reports to the hub | right after this, as a small job of its own |
+| A nightly read-only copy of all our git repos on argus, which reports to pulse | right after this, as a small job of its own |
 | `git.vyoh.gg`, a page that shows those copies | when something needs it |
 | Passing facts on to other projects | the first project that listens |
 | A field `signals` in the project file, and an outbox in `@vyoh/server` for projects that send facts | the second project on the platform that sends one, because Engram only has to keep its last result |
-| Changing the table of messages in the devhub: what is sent, with or without a mention, at which hours and with which text | after sign-in, as the first thing that the devhub can change. The hub's database keeps only the rows that differ from the code, and the devhub shows which those are, with a way back and a message to try it. What the hub finds out itself can lose its mention and not its message, because other signals stay quiet then and count on it. The hub checks a row when it is saved, and sends the text from the code when Discord refuses a changed one. After a restore, its message says that the rows are those of the copy. The change needs a key of its own at the hub, and waits for the gate because nginx then refuses changes that come from another site. The message of the deployer on `vyoh` and the mail from outside do not go through the hub, so they stay as they are |
-| Acting from the devhub: going back, releasing a hold | after sign-in |
-| The devhub keeps the record of what should be live, in the place of the `deploy` branches | after that |
-| `platform deploy` asks the hub how a deploy went, and stops waiting sooner | when the ten minutes become a nuisance |
+| Changing the table of messages in the console: what is sent, with or without a mention, at which hours and with which text | after sign-in, as the first thing that the console can change. Pulse's database keeps only the rows that differ from the code, and the console shows which those are, with a way back and a message to try it. What pulse finds out itself can lose its mention and not its message, because other signals stay quiet then and count on it. Pulse checks a row when it is saved, and sends the text from the code when Discord refuses a changed one. After a restore, its message says that the rows are those of the copy. The change needs a key of its own at pulse, and waits for the gate because nginx then refuses changes that come from another site. The message of the deployer on `vyoh` and the mail from outside do not go through pulse, so they stay as they are |
+| Acting from the console: going back, releasing a hold | after sign-in |
+| The console keeps the record of what should be live, in the place of the `deploy` branches | after that |
+| `platform deploy` asks pulse how a deploy went, and stops waiting sooner | when the ten minutes become a nuisance |
 | Tracking errors in the code of projects | when something needs it |
-| `signIn` for a project on argus, or a demo of the devhub for visitors | the first one that needs it |
+| `signIn` for a project on argus, or a demo of the console for visitors | the first one that needs it |
 | `status.vyoh.gg` as an app of our own | to be discussed |
 | `vyoh` under the same Ansible code as argus | a job of its own. Until then its files are put there by hand |
-| Which project runs which version of our packages | with the next version of the devhub |
+| Which project runs which version of our packages | with the next version of the console |

@@ -1,6 +1,6 @@
 # platform
 
-What every project on `vyoh.gg` shares. How it fits together, and what comes later, is in [`docs/starter.md`](docs/starter.md). How databases work is in [`docs/database.md`](docs/database.md), and how new versions reach every project in [`docs/updates.md`](docs/updates.md). The plan for the hub, which tells the owner when something fails, is in [`docs/hub.md`](docs/hub.md).
+What every project on `vyoh.gg` shares. How it fits together, and what comes later, is in [`docs/starter.md`](docs/starter.md). How databases work is in [`docs/database.md`](docs/database.md), and how new versions reach every project in [`docs/updates.md`](docs/updates.md). The plan for pulse, which tells the owner when something fails, is in [`docs/pulse.md`](docs/pulse.md).
 
 | Folder                                     | Holds                                                              |
 | ------------------------------------------ | ------------------------------------------------------------------ |

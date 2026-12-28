@@ -27,43 +27,45 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const LIST = { projects: [{ name: 'hello' }, { name: 'hub', server: 'vyoh-argus' }] };
+const LIST = { projects: [{ name: 'hello' }, { name: 'pulse', server: 'vyoh-argus' }] };
 const keepList = (server: string) =>
   writeFileSync(join(folder, `${server}.json`), JSON.stringify(LIST));
 
 test('any server knows where a project is', () => {
   keepList('vyoh');
   expect(findServer('hello')).toBe('vyoh');
-  expect(findServer('hub')).toBe('vyoh-argus');
+  expect(findServer('pulse')).toBe('vyoh-argus');
   expect(() => findServer('gone')).toThrow('gone is not on the list of projects.');
 });
 
 test('the second server is asked when the first cannot be reached', () => {
   keepList('vyoh-argus');
-  expect(findServer('hub')).toBe('vyoh-argus');
+  expect(findServer('pulse')).toBe('vyoh-argus');
   rmSync(join(folder, 'vyoh-argus.json'));
-  expect(() => findServer('hub')).toThrow('neither vyoh nor vyoh-argus says which of them has hub');
+  expect(() => findServer('pulse')).toThrow(
+    'neither vyoh nor vyoh-argus says which of them has pulse',
+  );
 });
 
 test.each([
   ['nothing', ''],
   ['no list', '{}'],
-  ['an option of ssh', '{"projects":[{"name":"hub","server":"-oProxyCommand=touch hacked"}]}'],
+  ['an option of ssh', '{"projects":[{"name":"pulse","server":"-oProxyCommand=touch hacked"}]}'],
 ])('a server that gives %s is passed over', (_, text) => {
   writeFileSync(join(folder, 'vyoh.json'), text);
-  expect(() => findServer('hub')).toThrow('neither vyoh nor vyoh-argus');
+  expect(() => findServer('pulse')).toThrow('neither vyoh nor vyoh-argus');
   keepList('vyoh-argus');
-  expect(findServer('hub')).toBe('vyoh-argus');
+  expect(findServer('pulse')).toBe('vyoh-argus');
 });
 
 test('after a failed deploy, not knowing the server is no failure of its own', () => {
   vi.stubEnv('CI', '');
-  expect(findServerIfPossible('hub')).toBeUndefined();
+  expect(findServerIfPossible('pulse')).toBeUndefined();
   keepList('vyoh');
-  expect(findServerIfPossible('hub')).toBe('vyoh-argus');
+  expect(findServerIfPossible('pulse')).toBe('vyoh-argus');
   // The pipeline has no key for a server, and does not try.
   rmSync(join(folder, 'asked'));
   vi.stubEnv('CI', 'true');
-  expect(findServerIfPossible('hub')).toBeUndefined();
+  expect(findServerIfPossible('pulse')).toBeUndefined();
   expect(existsSync(join(folder, 'asked'))).toBe(false);
 });

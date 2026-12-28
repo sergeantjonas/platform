@@ -2,14 +2,14 @@
 
 What the projects on `vyoh.gg` share of how they look: the names of the colours and sizes, and the parts that have rules for the keyboard or a screen reader. Each project has a look of its own on top. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md). It is being built, and is not on npm yet: `private` in its `package.json` keeps it out of a release.
 
-| File                 | Holds                                                                                |
-| -------------------- | ------------------------------------------------------------------------------------ |
-| `tokens.css`         | the names, with a value for each that follows from the 15 of a look                  |
-| `ui.css`             | the parts, as classes                                                                |
-| `mode.js`            | sets a choice for light or dark before anything is drawn                             |
-| `looks/neutral.css`  | the look that a project starts with, and the list of the 15 values                   |
-| `looks/platform.css` | the look of sign-in, the gate and the devhub, for the reasons in `looks/platform.md` |
-| `src/check-look.ts`  | the check of a look, and the list of what has to be readable                         |
+| File                 | Holds                                                                                 |
+| -------------------- | ------------------------------------------------------------------------------------- |
+| `tokens.css`         | the names, with a value for each that follows from the 15 of a look                   |
+| `ui.css`             | the parts, as classes                                                                 |
+| `mode.js`            | sets a choice for light or dark before anything is drawn                              |
+| `looks/neutral.css`  | the look that a project starts with, and the list of the 15 values                    |
+| `looks/platform.css` | the look of sign-in, the gate and the console, for the reasons in `looks/platform.md` |
+| `src/check-look.ts`  | the check of a look, and the list of what has to be readable                          |
 
 A page needs no React, and no reset of the browser's own styles:
 
