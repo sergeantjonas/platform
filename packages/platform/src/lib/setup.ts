@@ -10,6 +10,7 @@ import { CheckFailed } from './run.ts';
 export const PIPELINE = '.github/workflows/pipeline.yml';
 export const MANIFEST = 'package.json';
 const SERVER = '@vyoh/server';
+const UI = '@vyoh/ui';
 
 // From dist/lib.
 const PACKAGE = join(import.meta.dirname, '../..');
@@ -23,7 +24,7 @@ export const readVersion = (): string => readJson(join(PACKAGE, 'package.json'))
  */
 export function needSameVersion(): void {
   const own = readVersion();
-  for (const name of [SERVER, '@vyoh/ui']) {
+  for (const name of [SERVER, UI]) {
     const other = readInstalled(name);
     if (other === undefined || other.version === own) continue;
     throw new CheckFailed(

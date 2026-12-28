@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
+import { readVersion } from '../src/lib/setup.ts';
 import { newLinkedProject } from './database-project.ts';
 
 // `with-database.test.ts` has what `platform update` does about these.
@@ -55,7 +56,10 @@ test('our packages have to have the same version', () => {
   project.remove('node_modules/@vyoh/server');
   expect(check()).toMatchObject({ status: 0 });
 
-  project.write('node_modules/@vyoh/ui/package.json', '{ "version": "0.0.2" }');
+  const ui = 'node_modules/@vyoh/ui/package.json';
+  project.write(ui, JSON.stringify({ version: readVersion() }));
+  expect(check()).toMatchObject({ status: 0 });
+  project.write(ui, '{ "version": "0.0.2" }');
   expect(check()).toEqual({
     status: 1,
     output: expect.stringContaining('@vyoh/ui is 0.0.2, and they belong together'),
