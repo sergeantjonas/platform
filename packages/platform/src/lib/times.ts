@@ -1,4 +1,4 @@
-import type { Table } from './fits.ts';
+import { nameOf, type Table } from './fits.ts';
 
 // Also with a number of digits, and as a list.
 const WITHOUT_ZONE = /^timestamp(?!.*with time zone)\b/i;
@@ -11,7 +11,7 @@ const DAY = /^date\b/i;
 export function unclearTimes(tables: Table[]): string[] {
   return tables.flatMap((table) =>
     table.columns.flatMap(({ name, type, isDate }) => {
-      const at = `${table.name}.${name}`;
+      const at = `${nameOf(table)}.${name}`;
       if (WITHOUT_ZONE.test(type)) {
         return [
           `${at} is a moment without its zone. Write \`timestamp({ withTimezone: true })\`, or for a day without a time \`date()\`.`,

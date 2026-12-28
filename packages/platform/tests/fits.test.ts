@@ -229,12 +229,18 @@ test('a moment has a zone, and a day is no moment', () => {
     export const wrong = pgTable('wrong', {
       a: timestamp(), b: timestamp({ precision: 3 }), c: timestamp({ mode: 'string' }), d: timestamp().array(),
       e: words('timestamp without time zone'), f: date({ mode: 'date' }), g: date({ mode: 'date' }).array(),
-    });`);
+    });
+    export const other = pgSchema('other').table('wrong', { a: words('TIMESTAMP') });`);
   const found = unclearTimes(tables).map((text) => text.split('. ')[0]);
   const moment = (name: string) => `wrong.${name} is a moment without its zone`;
   const day = (name: string) =>
     `wrong.${name} is a day that comes back as a \`Date\`, which is the day before in another zone`;
-  expect(found).toEqual([...['a', 'b', 'c', 'd', 'e'].map(moment), day('f'), day('g')]);
+  expect(found).toEqual([
+    'other.wrong.a is a moment without its zone',
+    ...['a', 'b', 'c', 'd', 'e'].map(moment),
+    day('f'),
+    day('g'),
+  ]);
 });
 
 const IMPORTS = `

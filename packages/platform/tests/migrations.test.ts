@@ -257,6 +257,19 @@ test('a Drizzle that cannot read the schema.ts from before goes live without a m
   );
 });
 
+test('a column for a moment does not stop an update of Drizzle either', () => {
+  const file = 'src/server/db/schema.ts';
+  work('new-drizzle-old-moment', {
+    [file]: `import { relations } from 'drizzle-orm';\nvoid relations;${withTimes('at: timestamp()')}`,
+    [sql('20261202090000_at')]: 'alter table notes add at timestamp;',
+  });
+  const before = project.commit();
+  project.write(file, withTimes('at: timestamp()'));
+  const update = onGitHub(project.commit(), before);
+  expect(update.status, update.output).toBe(0);
+  expect(update.output).toContain('Nothing says which columns are new');
+});
+
 test('a column that the code always fills in can become required in two halves', () => {
   work('required', { 'src/server/db/schema.ts': schema('body: text().notNull(), title: text()') });
   project.write(sql('20261202090000_title'), 'alter table notes add title text;');

@@ -177,10 +177,7 @@ function fitsOther(
 function refuseUnclear(tables: Table[], before?: Other): void {
   const found = unclearTimes(tables);
   if (found.length === 0) return;
-  const hadTables = before && existsSync(join(before.folder, SCHEMA_FILE));
-  const known = hadTables
-    ? unclearTimes(tablesIn(before.folder, `of commit ${short(before.commit)}`))
-    : [];
+  const known = before ? unclearBefore(before, found) : [];
   const wrong = found.filter((one) => !known.includes(one));
   if (wrong.length > 0) {
     throw new CheckFailed(
@@ -188,8 +185,22 @@ function refuseUnclear(tables: Table[], before?: Other): void {
     );
   }
   console.log(
-    `These columns lose which moment or day was meant. They are on main already, so they may stay:\n  ${found.join('\n  ')}\nA day needs no migration. For a moment, add a column beside it, fill both, and remove the old one once that is live.`,
+    `These columns lose which moment or day was meant. They are on main already, so they may stay:\n  ${found.join('\n  ')}\nA day needs no migration. For a moment, add a column beside it, copy the old values into it in that migration, fill both, and remove the old one once that is live.`,
   );
+}
+
+function unclearBefore({ commit, folder }: Other, found: string[]): string[] {
+  if (!existsSync(join(folder, SCHEMA_FILE))) return [];
+  try {
+    return unclearTimes(tablesIn(folder, `of commit ${short(commit)}`));
+  } catch (error) {
+    if (!(error instanceof CheckFailed)) throw error;
+    // A new Drizzle can be the reason, and that has to be merged first.
+    console.log(
+      `Nothing says which columns are new, because ${SCHEMA_FILE} from before this change cannot be read.`,
+    );
+    return found;
+  }
 }
 
 function makeEmpty({ container, port }: Throwaway, name: string): string {

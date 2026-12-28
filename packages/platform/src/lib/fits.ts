@@ -15,6 +15,9 @@ export type Column = {
   isDate: boolean;
 };
 
+export const nameOf = ({ schema, name }: Table): string =>
+  schema === 'public' ? name : `${schema}.${name}`;
+
 /** Of a column that the code does not name. */
 export const UNKNOWN = 'has to be filled in, and that code does not know it';
 /** Of a column that the code always fills in. */
@@ -39,7 +42,7 @@ export function misfits(
 ): string[] {
   const { columns, types } = look(tables, container, database);
   return tables.flatMap((table) => {
-    const name = table.schema === 'public' ? table.name : `${table.schema}.${table.name}`;
+    const name = nameOf(table);
     const there = columns.filter((one) => one.schema === table.schema && one.table === table.name);
     if (there.length === 0) return [`the table ${name} is not there`];
     const known = table.columns.flatMap((column) => {
