@@ -87,7 +87,8 @@ What is unusual here. The README has the commands and the layout.
   merge runs `pnpm db:generate`. Read "Migrations" in the README of
   `@vyoh/platform` first.
 - **A list that can grow comes from `pageOf()`,** as in `src/server/notes.ts`, and needs
-  an index on the columns it is sorted by. The README of `@vyoh/server` says which.
+  an index on the columns it is sorted by. The README of `@vyoh/server` says which. A
+  table that someone searches gets numbered pages instead, with `numberedPageOf()`.
 - **These places are fixed:** `src/server/db/schema.ts`, which exports every
   table, `src/server/db/migrations`, and `src/server/migrate.ts`, which the
   deployer starts.

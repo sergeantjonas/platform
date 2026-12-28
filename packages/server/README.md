@@ -145,7 +145,7 @@ app.get('/notes', { schema: { querystring, response } }, ({ query: { limit, afte
 });
 ```
 
-The answer has `items`, and in `next` where the next page starts, which is `null` at the end. The page sends `next` back as `after`, and `pagesOf` does that by itself (see "With TanStack Query"). Give every list these two fields, also one that is short today: an answer that is a bare list can never get a second field.
+The answer has `items`, and in `next` where the next page starts, which is `null` at the end. The page sends `next` back as `after`, and `pagesOf` does that by itself (see "With TanStack Query"). Give every list these two fields, also one that is short today: an answer that is a bare list can never get a second field. Only a list with numbered pages has others, see below.
 
 - **The last column has to be one that is never the same twice,** such as the id. When two rows at the edge of a page are in the same place, `answer` throws, because one of them would be lost.
 - **Postgres writes the cursor.** A `Date` has only milliseconds, so with one in the cursor a list loses rows that were made in the same millisecond.
@@ -154,6 +154,51 @@ The answer has `items`, and in `next` where the next page starts, which is `null
 - **Sort by columns of the table that the list is of.** One that comes with a `leftJoin` can be empty where its table says that it cannot, and the next page is then a 400.
 - **A cursor of another order,** or one that somebody wrote by hand, is a 400. So give `answer` the query itself, and not its rows. On a request with a cursor, any value that Postgres cannot read or count with is taken for this. A fault of that kind in your own query is then a 400 too, and a 500 on the first page.
 - **`limit`** comes from the visitor, so its schema needs a most.
+
+### A page by its number
+
+```ts
+import { numberedPageOf } from '@vyoh/server/database';
+
+const querystring = z.object({
+  page: z.optional(z.coerce.number().check(z.int(), z.gte(1))),
+  q: z.optional(z.string().check(z.maxLength(100))),
+});
+
+app.get('/pages', { schema: { querystring, response } }, ({ query: { page: number, q } }) => {
+  const byTitle = { column: pages.title };
+  const page = numberedPageOf([byTitle, { column: pages.id }], 20, number);
+  const found = q ? ilike(pages.title, `%${q}%`) : undefined;
+  return page.answer(
+    db
+      .select({ id: pages.id, title: pages.title })
+      .from(pages)
+      .where(found)
+      .orderBy(...page.orderBy)
+      .limit(page.limit)
+      .offset(page.offset),
+    db.$count(pages, found),
+  );
+});
+```
+
+The answer has `items`, the `total` of all pages, and `perPage`. It has no `next`, because the page of the browser reckons that itself. A list that has `next` today can get the other two later, and the other way round.
+
+- **When to take it:** for a table that someone sorts or searches and comes back to. For what is read from new to old, take `pageOf`. The README of `@vyoh/ui`, under "Which of the two", says more, and has the links to the pages.
+- **Give the count the same `where` as the rows.** It is asked only when the rows do not tell how many there are, so a search with a few results counts nothing.
+- **The last column has to be one that is never the same twice** here too. Otherwise a row can come on two pages, and another on none. Nothing notices that.
+- **Something new on top moves each row on.** Someone who goes to the next page then sees the last row again, and after a row is removed, one is missed. Nothing can repair that: it is what numbers mean.
+- **A number past the end** is an answer without `items`, with the real `total`. One that is no page, such as 0, is a 400.
+
+What it costs, in milliseconds in Postgres 18.7 on a laptop, with 20 rows on a page:
+
+| Rows in the table | Page at three quarters, by number | The same with `pageOf` | Counting all | Counting what a search with `ilike` found |
+| ----------------- | --------------------------------- | ---------------------- | ------------ | ----------------------------------------- |
+| 1,000             | 0.04                              | 0.03                   | 0.02         | 0.6                                       |
+| 10,000            | 0.24                              | 0.03                   | 0.15         | 5.6                                       |
+| 200,000           | 5.5                               | 0.04                   | 5.0          | 149                                       |
+
+So with a few thousand rows nobody notices, and a search in many rows needs an index of its own, whichever way the pages go.
 
 ## Work that starts by itself
 
