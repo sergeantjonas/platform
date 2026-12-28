@@ -2,17 +2,18 @@
 
 What the projects on `vyoh.gg` share of how they look: the names of the colours and sizes, and the parts that have rules for the keyboard or a screen reader. Each project has a look of its own on top. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md). It is made for my own projects: there is no license to use it, and no support. The fonts in `looks/fonts` have licenses of their own, which are beside them.
 
-| Part                                  | Holds                                                                                 |
-| ------------------------------------- | ------------------------------------------------------------------------------------- |
-| `tailwind.css`                        | the two files below, and the names of the tokens for Tailwind                         |
-| `tokens.css`                          | the names, with a value for each that follows from the 15 of a look                   |
-| `ui.css`                              | the parts, as classes                                                                 |
-| `looks/neutral.css`                   | the look that a project starts with, and the list of the 15 values                    |
-| `looks/platform.css`                  | the look of sign-in, the gate and the console, for the reasons in `looks/platform.md` |
-| `button`, `disclosure`, `mode-switch` | the parts in React                                                                    |
-| `vite`                                | the plugin for Vite                                                                   |
-| `mode.js`                             | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
-| `test`                                | the check of a look                                                                   |
+| Part                                            | Holds                                                                                 |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `tailwind.css`                                  | the two files below, and the names of the tokens for Tailwind                         |
+| `tokens.css`                                    | the names, with a value for each that follows from the 15 of a look                   |
+| `ui.css`                                        | the parts, as classes                                                                 |
+| `looks/neutral.css`                             | the look that a project starts with, and the list of the 15 values                    |
+| `looks/platform.css`                            | the look of sign-in, the gate and the console, for the reasons in `looks/platform.md` |
+| `field`, `select`, `checkbox`                   | what a form asks with, in React                                                       |
+| `button`, `dialog`, `disclosure`, `mode-switch` | the other parts in React                                                              |
+| `vite`                                          | the plugin for Vite                                                                   |
+| `mode.js`                                       | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
+| `test`                                          | the check of a look                                                                   |
 
 ## In a project
 
@@ -61,15 +62,47 @@ import { ModeSwitch } from '@vyoh/ui/mode-switch';
 <ModeSwitch />
 ```
 
-Each takes what its element takes in React, such as `className`, `id` and `ref`.
+And for a form:
+
+```tsx
+import { Checkbox } from '@vyoh/ui/checkbox';
+import { Dialog } from '@vyoh/ui/dialog';
+import { Field, TextArea } from '@vyoh/ui/field';
+import { Select } from '@vyoh/ui/select';
+
+<Dialog title="New page" open={isOpen} onClose={() => setOpen(false)}>
+  <form onSubmit={save}>
+    <Field label="Title" name="title" hint="As in the list." error={errors.title} />
+    <TextArea label="What it is for" name="purpose" rows={3} />
+    <Select label="Who may see it" name="audience" defaultValue="me">
+      <option value="me">Only me</option>
+      <option value="everyone">Everyone</option>
+    </Select>
+    <Checkbox label="Keep a copy every night" name="copy" defaultChecked />
+    <div className="ui-dialog-buttons">
+      <Button variant="outline" onClick={() => setOpen(false)}>
+        Cancel
+      </Button>
+      <Button type="submit">Make it</Button>
+    </div>
+  </form>
+</Dialog>;
+```
+
+Each takes what its element takes in React, such as `className`, `id` and `ref`. None has words of its own but the switch: the app gives them.
 
 - **`Button`** is `primary` unless `variant` says `outline`, `quiet` or `danger`. While it is `busy` it ignores a click and does not send its form, and it keeps the focus, which `disabled` would take away.
+- **`Field`, `TextArea`, `Select` and `Checkbox`** are the browser's own `<input>`, `<textarea>`, `<select>` and checkbox, with a `label`, and a `hint` and an `error` when there are any. With an `error` the field gets its edge, and a screen reader reads the help and the error when it gets to the field. `className`, `style` and `hidden` are for the field with all that stands around it, and the rest is for the element.
+- **The open list of `Select`** has the look of the project in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system. It opens to the side with the most room.
+- **`Dialog`** is the browser's own `<dialog>`, above a page that waits. It opens and closes with `open`, and what is in it is only there while it is open, so a form in it starts empty each time. The first field or button gets the focus, or the one with `autoFocus`. After Escape, and after a `<form method="dialog">`, `onClose` has to set `open` to false, because the browser has closed it already. To keep it open at Escape, for a form with changes, call `preventDefault()` in `onCancel`. Chrome closes it at a second Escape anyway. A click beside it does nothing, because a form would lose what was typed. A phone has no Escape, so give it a button that closes it.
 - **`Disclosure`** is a row that opens, on the browser's own `<details>`. `open` is how it starts: the browser keeps what someone does with it, and React only touches it when `open` itself changes. `onToggle` tells when it opens or closes. Rows with the same `name` close each other, in browsers from September 2024 on. What is in a closed row is rendered too, so load what is heavy in `onToggle`. The lines between rows are the page's own. Give their frame `overflow: hidden` when it has round corners.
 - **`ModeSwitch`** has the choices system, light and dark, and keeps the choice for every site under `vyoh.gg`. Two on one page always say the same. Leave it out of a project whose look has only one mode.
 
 A test finds a choice by its role, as in `page.getByRole('radio', { name: 'Dark' }).check()`.
 
-What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, and the switch 0.36. The styles of all parts together add 0.9 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+A test that measures colours in a dialog right after it opens asks for less movement first, with `page.emulateMedia({ reducedMotion: 'reduce' })`. The dialog is still appearing otherwise, and paler.
+
+What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.23, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The styles of all parts together add 1.6 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
 
 ## Without React
 
@@ -93,6 +126,30 @@ The script stands in the head, without `defer`. A page that is only dark has `da
   <p class="ui-error" id="name-error">Fill in a name.</p>
 </div>
 
+<div class="ui-field">
+  <label class="ui-field-label" for="audience">Who may see it</label>
+  <select class="ui-input ui-select" id="audience">
+    <option>Only me</option>
+    <option>Everyone</option>
+  </select>
+</div>
+
+<div class="ui-field">
+  <label class="ui-check">
+    <input class="ui-checkbox" type="checkbox" /><span>Keep a copy every night</span>
+  </label>
+</div>
+
+<button class="ui-button ui-button-danger" type="button" id="opener">Delete hello…</button>
+<dialog class="ui-dialog" aria-labelledby="delete">
+  <h2 class="ui-dialog-title" id="delete">Delete hello?</h2>
+  <p>Its page goes offline at once.</p>
+  <form class="ui-dialog-buttons" method="dialog">
+    <button class="ui-button ui-button-outline" type="submit">Keep it</button>
+    <button class="ui-button ui-button-danger" type="submit" value="delete">Delete it</button>
+  </form>
+</dialog>
+
 <details class="ui-disclosure">
   <summary>hello, 2 minutes ago</summary>
   <div class="ui-disclosure-body">What is in the row.</div>
@@ -106,7 +163,10 @@ The script stands in the head, without `defer`. A page that is only dark has `da
 ```
 
 - **Button:** `ui-button` with `ui-button-primary`, `ui-button-outline`, `ui-button-quiet` or `ui-button-danger`, also on a link. One with only an icon gets `ui-button-icon` too, and an `aria-label`. While it is busy it has `aria-disabled="true"` and not `disabled`, so it keeps the focus. The page then has to ignore the click itself.
-- **Field:** `ui-input` is for an `input` with text and for a `textarea`. `aria-invalid="true"` gives it the edge of an error. `ui-hint` is for help below it, and `ui-error` for what is wrong. It has no part in React yet, so these classes are for a page with React too.
+- **Field:** `ui-input` is for an `input` with text and for a `textarea`. `aria-invalid="true"` gives it the edge of an error. `ui-hint` is for help below it, and `ui-error` for what is wrong. The page names both in `aria-describedby`.
+- **Select:** `ui-select` beside `ui-input`.
+- **Checkbox:** the words stand in the same `ui-check` as the box, so that a click on them counts. Help or an error comes after it, in the `ui-field`.
+- **Dialog:** a script of the page opens it with `showModal()`, because only then does the browser keep the focus inside. `ui-dialog-buttons` puts the buttons in a row on the right, in a page with React too.
 - **The switch:** the page writes the cookie itself, with the same domain as in `mode.js`. With another one it would be a second cookie.
 - **On a phone,** every part is 44 px high, whatever the look says. A field has text of at least 16 px there, because an iPhone zooms in on smaller text.
 - **Who asked for less movement gets none.** A look cannot change that.
@@ -142,7 +202,7 @@ pnpm --filter @vyoh/ui run project  # opens the small project, with the parts in
 pnpm --filter @vyoh/ui run verify   # the tests, in the engines of Chrome, Safari and Firefox
 ```
 
-The small project is in `tests/project`. Before the tests, `tests/project.ts` copies it to a folder outside this repo, installs this package there as npm would send it, and builds its page with each look and once without the plugin.
+The small project is in `tests/project`. Before the tests, `tests/project.ts` copies it to a folder outside this repo, installs this package there as npm would send it, and builds its page with each look and once without the plugin. A second page in it is drawn by a server.
 
 ### Pictures
 
@@ -160,7 +220,7 @@ When a part looks different:
    It fetches the new pictures of that run and commits them. Push that commit, and the pipeline is green. It needs `gh`, signed in to GitHub.
 
 - **Only GitHub's machines compare.** A Mac draws letters and edges in another way, so on a laptop the tests open the sheets and compare nothing. To see them there, run `project` and open `/?sheets`. Under the pointer, pressed and with the focus look as at rest there, because only the tests hold a part in such a state.
-- **A new part gets a sheet** in `tests/project/src/sheets.tsx` and its name in `tests/pictures.spec.ts`. A class of `ui.css` that is on no sheet fails. The first pictures come from the pipeline too: that run is red, and `approve` takes them over.
+- **A new part gets a sheet** in `tests/project/src/sheets.tsx` and its name in `tests/pictures.spec.ts`. The list of a select can be open in one place only, so it has a picture of its own. A class of `ui.css` that is on no sheet fails. The first pictures come from the pipeline too: that run is red, and `approve` takes them over.
 - **A part that is gone** leaves its pictures behind. A test names them, and you delete them yourself.
 - **Red without a change of ours** can come from a new version of Playwright, or of the libraries of Ubuntu that draw the letters for Safari's engine. Someone then has to look and approve. Ten machines with four kinds of processor made the same pictures to the last byte (2026-12-28), so the machine itself is not a reason.
 - **The look with the font of the system** gets our own font in its pictures, because that font is another one on each machine.
@@ -168,6 +228,12 @@ When a part looks different:
 ### Sizes
 
 Each part has a limit in `tests/sizes.spec.ts`. One above it makes the pipeline red, and `verify` on the laptop too. There a part is weighed on its own, so it is a little more than what it adds to a page: about 180 bytes for the button, where a page grows by 120. The room is a quarter. One more prop on the button takes about 10 bytes and fits. With a small library, `class-variance-authority`, it would be about 600 and not fit. A new export of the package fails until it has a limit.
+
+### Drawn on a server
+
+Each part has to survive a page that the server draws and the browser takes over. In production React repairs what differs without a word, or leaves it wrong. So `tests/server.spec.ts` does it with React for development, in the engines of Chrome, Safari and Firefox, and any warning fails it. Two parts that are wrong on purpose have to be found. A new part goes in `tests/project/src/parts.tsx`: an export of the package that is not there fails.
+
+React's strict mode is on there, which takes each part off the page once and puts it back. A dialog is tried in it too.
 
 ### The rest
 

@@ -19,12 +19,15 @@ header {
   gap: 1rem 2rem;
   margin-bottom: 1.5rem;
 }
-h1,
-h2,
-p,
-dl,
-dd {
-  margin: 0;
+/* In a layer, so that the margins of the shared parts win from it. */
+@layer base {
+  h1,
+  h2,
+  p,
+  dl,
+  dd {
+    margin: 0;
+  }
 }
 h1 {
   font: var(--weight-heading) 1.75rem / 1.25 var(--font-heading);

@@ -61,6 +61,13 @@ export default function makeProject(): () => void {
         project,
       );
     }
+    // For development, because only then does React say what a browser finds different.
+    const build = ['exec', 'vite', 'build', '--config', 'vite.server.ts', '--outDir'];
+    const env = { NODE_ENV: 'development' };
+    run('pnpm', [...build, join(folder, 'builds/from-server')], project, env);
+    run('pnpm', [...build, join(folder, 'server'), '--ssr'], project, env);
+    const drawn = run('node', [join(folder, 'server/server.js')], project, env);
+    writeFileSync(join(folder, 'builds/drawn.json'), drawn);
   } catch (error) {
     remove();
     throw error;
@@ -78,11 +85,16 @@ function change(file: string, from: string, to: string): void {
   );
 }
 
-/** What it prints is only shown when it fails. */
-function run(command: string, args: string[], cwd: string): void {
-  const { status, stdout, stderr, error } = spawnSync(command, args, { cwd, encoding: 'utf8' });
+/** Gives back what it prints. */
+function run(command: string, args: string[], cwd: string, env = {}): string {
+  const { status, stdout, stderr, error } = spawnSync(command, args, {
+    cwd,
+    encoding: 'utf8',
+    env: { ...process.env, ...env },
+  });
   if (status !== 0) {
     const said = [error?.message, stdout, stderr].filter(Boolean).join('\n');
     throw new Error(`${command} ${args.join(' ')} failed:\n${said}`);
   }
+  return stdout;
 }

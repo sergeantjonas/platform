@@ -87,6 +87,60 @@
         </div>
       </section>
 
+      <section class="card" aria-labelledby="choices">
+        <h2 id="choices">Choices</h2>
+        <div class="stack">
+          <div class="ui-field">
+            <label class="ui-field-label" for="audience">Who may see it</label>
+            <select class="ui-input ui-select" id="audience" aria-describedby="audience-hint">
+              <option value="me">Only me</option>
+              <option value="family">Family</option>
+              <option value="everyone" disabled>Everyone</option>
+            </select>
+            <p class="ui-hint" id="audience-hint">You can change this later.</p>
+          </div>
+          <div class="ui-field">
+            <label class="ui-check">
+              <input class="ui-checkbox" type="checkbox" checked />
+              <span>Keep a copy every night</span>
+            </label>
+          </div>
+          <div class="ui-field">
+            <label class="ui-check">
+              <input
+                class="ui-checkbox"
+                type="checkbox"
+                aria-invalid="true"
+                aria-describedby="agree-error"
+              />
+              <span>I know that others can read this</span>
+            </label>
+            <p class="ui-error" id="agree-error">Tick this first.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="dialogs">
+        <h2 id="dialogs">Dialog</h2>
+        <div class="buttons">
+          <button
+            class="ui-button ui-button-danger"
+            type="button"
+            onclick="document.querySelector('.ui-dialog').showModal()"
+          >
+            Delete hello…
+          </button>
+        </div>
+        <dialog class="ui-dialog" aria-labelledby="delete">
+          <h2 class="ui-dialog-title" id="delete">Delete hello?</h2>
+          <p>Its page goes offline at once. The copies of its database stay for 90 days.</p>
+          <form class="ui-dialog-buttons" method="dialog">
+            <button class="ui-button ui-button-outline" type="submit">Keep it</button>
+            <button class="ui-button ui-button-danger" type="submit">Delete it</button>
+          </form>
+        </dialog>
+      </section>
+
       <section class="card" aria-labelledby="buttons">
         <h2 id="buttons">Button</h2>
         <div class="buttons">

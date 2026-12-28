@@ -11,7 +11,7 @@ How a project is made is in [`starter.md`](starter.md), and how new versions rea
 | Shared | A project's own |
 |---|---|
 | names of the tokens | their values: colours, fonts, corners, depth, density, labels, movement |
-| parts with behaviour: button, field, dialog, rows that open, and later menu, select, tooltip and messages | cards, headings, strips of figures, navigation, and the layout |
+| parts with behaviour: button, field, select, checkbox, dialog, rows that open, and later menu, tooltip and messages | cards, headings, strips of figures, navigation, and the layout |
 | the rules that no look may break | everything above those rules |
 
 A part is shared when it has rules for the keyboard, the focus or a screen reader. In vyoh.gg and Engram those parts behave the same, while their cards and rows have only the idea in common.
@@ -99,12 +99,20 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `looks/neutral.css` | the look that a project starts with |
 | `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licences, and its brief beside it |
 | `vite` | the plugin: it puts `mode.js` in the page, holds the page in the mode of a look with only one, and has the setting for Vite |
-| `button`, `disclosure`, `mode-switch` | the first three parts in React. `disclosure` is for rows that open |
+| `button`, `field`, `select`, `checkbox`, `dialog`, `disclosure`, `mode-switch` | the parts in React. `field` has a line of text and a larger one, and `disclosure` is for rows that open |
 | `test` | the check of a look, for the page tests of a project |
 
 **The parts are styled with plain CSS classes** that read only tokens. Keycloak can pass a class name to a page and nothing else, so a variant is a class too: `ui-button ui-button-primary`. A class of Tailwind in a project wins over them.
 
-**The browser's own elements come first.** Button, field, dialog and rows that open are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, and the switch for light and dark 0.36. The CSS of all parts together adds 0.9 kB to its styles. Base UI, a library for behaviour without a look, comes in with the first menu, select, tooltip or message. For a menu and a tooltip that is 48 kB, half of the script that `hello` loads. Placing them with CSS alone works in all browsers only since 2026-12-08, which is too new.
+**The browser's own elements come first.** Button, field, select, checkbox, dialog and rows that open are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.23, and field, select and checkbox 0.42 together. The CSS of all parts together adds 1.6 kB to its styles. It stays one file: the sign-in page would save about 0.7 kB of its 49 without the parts that it does not use.
+
+**The open list of a select** has our look in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system, below a field that looks the same everywhere. A select of Base UI has its look in every browser, for 43 kB.
+
+**A part has no words of its own.** The app gives them, also for an error, so that a page can be in any language. Only the switch for light and dark has words of its own, in English.
+
+**Every part survives a page that a server draws.** The tests draw each one on a server and let a browser take it over, and any warning of React fails them.
+
+Base UI, a library for behaviour without a look, comes in with the first menu, tooltip or message. For a menu and a tooltip that is 48 kB, half of the script that `hello` loads. Placing them with CSS alone works in all browsers only since 2026-12-08, which is too new.
 
 **What is not shared** can be copied from shadcn into a project, and is the project's own from then on.
 
@@ -164,6 +172,7 @@ The first version has only the look of the platform's own pages. A project adds 
 | Height on a phone, the keyboard, and no movement for who asked for none | the tests of `@vyoh/ui` | a shared part that breaks one of those |
 | Pictures of every part in all its states, in each look, light and dark, in the engine of Chrome with a mouse and in that of Safari with a finger | the pipeline of `platform` | a part that looks different, until someone approves the new picture |
 | Size of each part | the tests of `@vyoh/ui` | a part that grows over its limit |
+| Each part drawn on a server and taken over by a browser, in the engines of Chrome, Safari and Firefox | the tests of `@vyoh/ui` | a part that is another one on the server, which React repairs without a word |
 
 **By hand** remains whether a state is also a word or a shape, and whether a project's own parts are large enough to touch.
 
@@ -222,8 +231,7 @@ Each step fits one session and is merged on its own. A release and every setting
 
 | What | When |
 |---|---|
-| Field and dialog in React | the first screen that asks something |
-| Menu, select, tooltip and messages, on Base UI | the first screen that needs one |
+| Menu, tooltip and messages, on Base UI | the first screen that needs one |
 | Pictures in a project | when an update breaks a project's own CSS rule |
 | The switch in the template | when a second project wants it |
 | Parts in Angular, or an Angular example on the public page | the first Angular project |
