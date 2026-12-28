@@ -54,7 +54,7 @@ export async function notes(app: Server): Promise<void> {
 
 A route that keeps sending, for `EventSource` in a page, answers with the type `text/event-stream`. Such an answer has no end of its own, so the server ends it when it is asked to stop. Other answers get 8 seconds to finish.
 
-- **Give it that type.** With `reply.type(…).send(…)` that is enough. When the route writes to `reply.raw` itself, the page also has to send `Accept: text/event-stream`. `EventSource` always does, and `fetch` does not.
+- **Give it that type.** With `reply.type(…).send(…)` that is enough. When the route writes to `reply.raw` itself, the page also has to send `Accept: text/event-stream`. `EventSource` always does, and `fetch` does not. An answer that such a route writes without any type is taken for a stream when the page asked for one.
 - **Stop what the route does for a stream** when `reply.raw` says `close`. That also comes when the visitor leaves.
 - **The page has to open it again itself** when its `readyState` is `EventSource.CLOSED`. A browser asks again after a stream that ended, but it gives up after a 503, which nginx answers while the next version starts.
 
