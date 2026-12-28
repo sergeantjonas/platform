@@ -19,7 +19,6 @@ export function Button({
   return (
     <button
       type="button"
-      data-trial="Only to see the pipeline stop a part that weighs too much: 7c1f9ae04b52d8e6"
       {...props}
       className={`ui-button ui-button-${variant} ${icon ? 'ui-button-icon ' : ''}${className}`.trim()}
       aria-disabled={busy || undefined}
