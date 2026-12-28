@@ -283,14 +283,21 @@ test('says nothing about a container right after its own start, or of a new vers
   // Not the one that is live, so its deploy tells what is wrong with it.
   await runAs(entry.name, 'exit 3', context, ['--label', 'gg.vyoh.deploy-number=2']);
   await keepStopping(other, entry.name);
-  const names = () => heard('gg.vyoh.container').map(({ subject }) => subject);
+  // Between two crashes they run for a moment, and looks this close to each other can all
+  // fall in that. Now they stand still in each look, with all their restarts.
+  await docker(['stop', other, entry.name]);
+  const its = (name: string) =>
+    heard('gg.vyoh.container').filter(({ subject }) => subject === `${name}/app`);
   const settling = start(60_000);
   for (let look = 0; look < 3; look += 1) await settling(() => {});
-  expect(names()).toEqual([]);
+  expect(heard('gg.vyoh.container')).toEqual([]);
   const settled = start();
   for (let look = 0; look < 3; look += 1) await settled(() => {});
-  expect(names()).toContain(`${other}/app`);
-  expect(names()).not.toContain(`${entry.name}/app`);
+  // Not for its restarts: those were before.
+  expect(its(other).map(({ data }) => data.text)).toEqual([
+    expect.stringMatching(/^it stopped with exit code \d+$/),
+  ]);
+  expect(its(entry.name)).toEqual([]);
 });
 
 test('tells of a container that keeps stopping, and when that is over', async (context) => {
