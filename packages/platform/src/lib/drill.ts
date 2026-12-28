@@ -10,10 +10,12 @@ import {
 } from 'node:fs';
 import { constants, homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import * as z from 'zod';
 import { needAge } from './age.ts';
 import { openBucket } from './backblaze.ts';
 import { ask, startThrowaway } from './postgres.ts';
+import { type Fact, send } from './pulse.ts';
 import { CheckFailed, kB, MB, needDocker } from './run.ts';
 
 const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
@@ -29,16 +31,52 @@ const settingsSchema = z.strictObject({
   /** Of Backblaze's API. Only the tests give another one. */
   address: z.string().optional(),
 });
+type Settings = z.infer<typeof settingsSchema>;
+
+/** Not in the other file: a version from before this one refuses that with one field more. */
+const PULSE = '.config/vyoh/pulse.json';
+const pulseSchema = z.strictObject({
+  /** One word, or `fetch` would name all of it in its error. */
+  key: z.string().regex(/^[\x21-\x7e]+$/),
+  /** Only the tests give another one. */
+  address: z.string().default('https://pulse.vyoh.gg'),
+});
+
+/** The drill is done every 3 months. After this, pulse says that it is late. */
+const NEXT_WITHIN_DAYS = 95;
+const TRIES = 3;
+const TRY_AGAIN_MS = 5_000;
+
+type Copy = { name: string; copy: string; bytes: number; tables: number; rows: number };
+type Tested = {
+  copies: Copy[];
+  /** Why the others are of no use. */
+  faults: string[];
+};
 
 /**
  * Tests that the copies at Backblaze can be used: gets the newest one of every
  * project, or of one, opens it with the private key and restores it in a
- * Postgres of its own. Nothing of it stays.
+ * Postgres of its own. Nothing of it stays. Pulse hears how that of all of them went.
  */
 export async function drill(project?: string): Promise<void> {
   const settings = readSettings();
+  // One good copy says nothing about the others, and would close what pulse says of them.
+  const pulse = project === undefined ? readPulse() : undefined;
   needAge();
   needDocker();
+  const tested = await testCopies(settings, project);
+  const untold = pulse && (await tellPulse(pulse, tested));
+  if (tested.faults.length > 0) {
+    const faults = [...tested.faults, ...(untold ? [untold] : [])];
+    throw new CheckFailed(`the copies cannot all be used:\n  ${faults.join('\n  ')}`);
+  }
+  console.log('\nEvery copy could be opened and restored, and nothing of them is left here.');
+  if (untold) throw new CheckFailed(untold);
+}
+
+/** Throws when it could not look, which says nothing about the copies. */
+async function testCopies(settings: Settings, project: string | undefined): Promise<Tested> {
   const folder = mkdtempSync(join(tmpdir(), 'drill-'));
   const remove = () => rmSync(folder, { recursive: true, force: true });
   // Someone's data is in there, in plain.
@@ -51,25 +89,60 @@ export async function drill(project?: string): Promise<void> {
     const bucket = await openBucket(settings);
     const folders =
       project === undefined ? await bucket.list('', { folders: true }) : [`${project}/`];
-    if (folders.length === 0) throw new CheckFailed(`there are no copies in ${settings.bucket}.`);
-    const failed: string[] = [];
+    const tested: Tested = { copies: [], faults: [] };
+    if (folders.length === 0) tested.faults.push(`there are no copies in ${settings.bucket}.`);
     for (const from of folders) {
       try {
-        console.log(`✓ ${await testNewest(bucket, from, settings.identity, folder)}`);
+        const copy = await testNewest(bucket, from, settings.identity, folder);
+        const { bytes, tables, rows } = copy;
+        const size = bytes < 1_000_000 ? kB(bytes) : MB(bytes);
+        console.log(`✓ ${copy.copy}: ${size}, tables: ${tables}, rows: ${rows}`);
+        tested.copies.push(copy);
       } catch (error) {
         if (!(error instanceof CheckFailed)) throw error;
         // The others can still be good, and this is only done every few months.
         console.log(`✗ ${from.slice(0, -1)}`);
-        failed.push(error.message);
+        tested.faults.push(error.message);
       }
     }
-    if (failed.length > 0) {
-      throw new CheckFailed(`these copies are of no use:\n  ${failed.join('\n  ')}`);
-    }
-    console.log('\nEvery copy could be opened and restored, and nothing of them is left here.');
+    return tested;
   } finally {
     remove();
     for (const signal of SIGNALS) process.off(signal, interrupted);
+  }
+}
+
+/** Returns why pulse did not take it. */
+async function tellPulse(
+  { address, key }: z.infer<typeof pulseSchema>,
+  { copies, faults }: Tested,
+): Promise<string | undefined> {
+  const now = new Date();
+  const time = now.toISOString();
+  // What Postgres says comes on the lines after the first, and can have a row in it.
+  const reasons = faults.map((fault) => fault.split('\n')[0]?.replace(/[.:]$/, ''));
+  const fact: Fact = {
+    id: `drill/${time}`,
+    type: 'gg.vyoh.drill',
+    subject: 'Backblaze',
+    time,
+    data: {
+      outcome: faults.length === 0 ? 'ok' : 'failed',
+      ...(faults.length === 0 ? {} : { text: reasons.join('; ') }),
+      nextBefore: new Date(now.getTime() + NEXT_WITHIN_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+      copies,
+    },
+  };
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      const { refused } = await send({ address, key, source: 'drill' }, fact);
+      return refused && `pulse refused the result of this drill: ${refused}`;
+    } catch (error) {
+      if (attempt === TRIES) {
+        return `pulse does not know of this drill, so do it again later: ${(error as Error).message}`;
+      }
+      await sleep(TRY_AGAIN_MS);
+    }
   }
 }
 
@@ -79,18 +152,18 @@ async function testNewest(
   from: string,
   identity: string,
   folder: string,
-): Promise<string> {
+): Promise<Copy> {
   // The time is in the name, so the last one is the newest.
   const newest = (await bucket.list(`${from}nightly-`)).at(-1);
-  if (newest === undefined) throw new CheckFailed(`there is no copy of ${from.slice(0, -1)}.`);
+  const name = from.slice(0, -1);
+  if (newest === undefined) throw new CheckFailed(`there is no copy of ${name}.`);
   const own = mkdtempSync(join(folder, 'copy-'));
   const [sealed, dump] = [join(own, 'copy.age'), join(own, 'copy.dump')];
   try {
     await bucket.download(newest, sealed);
     open(identity, sealed, dump);
-    const { tables, rows } = await restoreCopy(dump);
-    const { size } = statSync(dump);
-    return `${newest}: ${size < 1_000_000 ? kB(size) : MB(size)}, tables: ${tables}, rows: ${rows}`;
+    const found = await restoreCopy(dump);
+    return { name, copy: newest, bytes: statSync(dump).size, ...found };
   } catch (error) {
     if (!(error instanceof CheckFailed)) throw error;
     throw new CheckFailed(`${newest}: ${error.message}`);
@@ -99,31 +172,48 @@ async function testNewest(
   }
 }
 
-function readSettings(): z.infer<typeof settingsSchema> {
-  const path = join(homedir(), SETTINGS);
+function readSettings(): Settings {
   const form =
     '{ "bucket": "…", "keyId": "…", "key": "…", "identity": "<the file with the private key>" }';
-  if (!existsSync(path)) {
+  const settings = readPrivate(SETTINGS, settingsSchema, form);
+  if (settings === undefined) {
     throw new CheckFailed(
       `there is no ~/${SETTINGS}. It has to hold a key for Backblaze that may only list and read the files of the bucket:\n  ${form}`,
     );
   }
-  if ((statSync(path).mode & 0o077) !== 0) {
-    throw new CheckFailed(`others can read ~/${SETTINGS}. Run \`chmod 600 ~/${SETTINGS}\`.`);
+  return { ...settings, identity: settings.identity.replace(/^~(?=\/)/, homedir()) };
+}
+
+function readPulse(): z.infer<typeof pulseSchema> | undefined {
+  const form = '{ "key": "…" }';
+  const pulse = readPrivate(PULSE, pulseSchema, form);
+  if (pulse === undefined) {
+    console.log(`Pulse does not hear of this drill: its key is not in ~/${PULSE}, as ${form}.\n`);
   }
-  let settings: unknown;
+  return pulse;
+}
+
+/** A file with a key, or `undefined` when it is not there. Never says what is in it. */
+function readPrivate<Schema extends z.ZodType>(
+  file: string,
+  schema: Schema,
+  form: string,
+): z.infer<Schema> | undefined {
+  const path = join(homedir(), file);
+  if (!existsSync(path)) return undefined;
+  if ((statSync(path).mode & 0o077) !== 0) {
+    throw new CheckFailed(`others can read ~/${file}. Run \`chmod 600 ~/${file}\`.`);
+  }
+  let content: unknown;
   try {
-    settings = JSON.parse(readFileSync(path, 'utf8'));
+    content = JSON.parse(readFileSync(path, 'utf8'));
   } catch {
     // The parser would quote a part of it, and that can be the key.
-    throw new CheckFailed(`~/${SETTINGS} is not valid JSON.`);
+    throw new CheckFailed(`~/${file} is not valid JSON.`);
   }
-  const result = settingsSchema.safeParse(settings);
-  if (!result.success) {
-    throw new CheckFailed(`~/${SETTINGS} has to look like this:\n  ${form}`);
-  }
-  const { identity } = result.data;
-  return { ...result.data, identity: identity.replace(/^~(?=\/)/, homedir()) };
+  const result = schema.safeParse(content);
+  if (!result.success) throw new CheckFailed(`~/${file} has to look like this:\n  ${form}`);
+  return result.data;
 }
 
 /** With the terminal, because the private key can have a password. */

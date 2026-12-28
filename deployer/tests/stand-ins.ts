@@ -4,9 +4,9 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { inject, type TestContext, vi } from 'vitest';
+import type { Fact } from '../../packages/platform/src/lib/pulse.ts';
 import type { Server } from '../src/backup/places.ts';
 import { docker, dockerOutput } from '../src/docker.ts';
-import type { Fact } from '../src/pulse/send.ts';
 import { RECEIVER } from './versions.ts';
 
 export type Fault =

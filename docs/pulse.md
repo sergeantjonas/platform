@@ -98,7 +98,7 @@ A sender posts a fact to `https://pulse.vyoh.gg/api/facts`, as a [CloudEvent](ht
     "outcome": "ok",
     "nextBefore": "2026-12-28T05:30:00Z",
     "databases": [
-      { "name": "hello", "bytes": 1258291, "tested": true, "places": ["vyoh-argus", "backblaze"] }
+      { "name": "hello", "bytes": 1258291, "tested": true, "places": ["vyoh-argus", "Backblaze"] }
     ]
   }
 }
@@ -121,13 +121,14 @@ In these types pulse also reads what the rules below need. Any other field is we
 | `gg.vyoh.deploy` | the project | |
 | `gg.vyoh.restore` | the project whose database was restored | `dumpedAt`, when the dump was made |
 | `gg.vyoh.backups` | the server | `databases` with `name` |
+| `gg.vyoh.drill` | `Backblaze`, where the copies are that were tested | |
 | `gg.vyoh.way-out` | `Discord` or `healthchecks.io`, for who tells the owner beside pulse | |
 
 The exact form is in the `contract.json` of pulse. A new type or field can be added at any time, and each step that brings a sender adds what it needs.
 
 - **Doubles.** The standard says that `source` and `id` together are unique. A sender can therefore send the same fact again without harm. The id of a night holds the time at which its round ended, so a night that is done again is a new fact.
 - **Senders are a list in pulse's code.** It says for each one on which server it runs, which types it sends, and whether `nextBefore` has to be there. It also has the hash of its key. The keys are random and long, so the hash may be public. A new sender is a pull request in pulse, and no secret travels to it.
-- **A sender keeps a fact until pulse says that it has it.** For a state, such as "the server is alive", only the newest counts. For deploys, the history file of the deployer is the queue. It has the reason of a failure, and a line when a version waits for a secret or a site cannot be brought back. The other programs on the servers keep their last report and try again every five minutes. The bot and the drill try three times and then end with an error.
+- **A sender keeps a fact until pulse says that it has it.** For a state, such as "the server is alive", only the newest counts. For deploys, the history file of the deployer is the queue. It has the reason of a failure, and a line when a version waits for a secret or a site cannot be brought back. The other programs on the servers keep their last report, also when they start again, and try every five minutes. The bot and the drill try three times and then end with an error.
 - **How long.** Of the reports and checks that come every minute, pulse keeps the newest and each change of state. It keeps all other facts for 180 days.
 - **A report names everything** that its server has, also a container that does not run. What the newest one leaves out no longer exists for pulse, and neither do its problems. So a deployer that cannot read its containers sends no report.
 - **Between projects.** A fact such as "episode ready" fits the same envelope and address. Pulse passes nothing on until the first project listens.
@@ -204,10 +205,11 @@ Grafana sends no warnings, so there is no second message about the same thing.
 | Copies on argus | for each project that sends its backups there, the newest copy | nothing new in 24 hours | the next morning at 07:00 UTC |
 | System updates, on both, every morning | last good update, waiting restart | no good update for 3 days, or a restart that waits for 7 | the next morning |
 | Update bot | its run | it failed | 3 hours after its next planned run |
-| `platform backup drill`, on the laptop | the copy at Backblaze opened | it did not open | 95 days |
+| `platform backup drill` of all projects, on the laptop | the newest copy of each at Backblaze, opened and restored | one of them could not be used, or there are none | 95 days |
 | Engram | each of its nightly jobs | the job ended with an error | 26 hours |
 
 - **A round of backups is one signal,** because an outage at Backblaze fails every database at once. A night can take more than its first hour: each place gets three tries.
+- **A drill of one project** is not reported, because a good one would close what is wrong with another. Neither is one that could not look, for example without a network: that says nothing about the copies.
 - **A container that someone stops by hand** counts too, because Docker does not tell the difference. One that stops by itself when it is done, such as a migration, has no restart rule and does not count. The logs and pulse itself are containers too, so this also covers them.
 - **The numbers per container** come from Docker, through the deployer. The collector could not give them: cAdvisor, which is in it, finds no container by name with the image store that both servers use.
 

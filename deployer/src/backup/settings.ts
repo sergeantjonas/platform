@@ -4,8 +4,8 @@ export type Settings = {
   /** Who can open the copies that are sent away: the public key, for `age`. */
   recipient: string;
   places: Place[];
-  /** The address of the check at healthchecks.io. */
-  reportTo: string;
+  /** The address of a check at healthchecks.io, for as long as there is one. */
+  reportTo?: string | undefined;
 };
 
 const MISTAKE = 'The settings of the backups are wrong';
@@ -26,7 +26,7 @@ export function parseSettings(text: string): Settings {
   if (!Array.isArray(places) || places.length === 0) {
     throw new Error(`${MISTAKE}: "places" names no place for the copies.`);
   }
-  if (typeof reportTo !== 'string' || !URL.canParse(reportTo)) {
+  if (reportTo !== undefined && !URL.canParse(reportTo)) {
     throw new Error(`${MISTAKE}: "reportTo" is not an address.`);
   }
   return { recipient, places: places.map(placeOf), reportTo };

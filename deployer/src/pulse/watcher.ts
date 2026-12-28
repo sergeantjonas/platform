@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { Answer, Fact, Waiting } from '../../../packages/platform/src/lib/pulse.ts';
 import { keepCopy } from '../files.ts';
-import type { Answer, Fact, Waiting } from './send.ts';
 import { type Discord, type Places, readWaysOut, type WayOut } from './ways-out.ts';
 import { aboutEnd, aboutSilence, aboutWaiting, inBrussels, showDuration, TITLES } from './words.ts';
 

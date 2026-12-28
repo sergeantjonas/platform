@@ -24,7 +24,25 @@ export type Options = {
   log: (message: string) => void;
 };
 
-export type Result = { ok: boolean; report: string };
+export type Result = {
+  ok: boolean;
+  /** For people: a title, and a line about each database. */
+  report: string;
+  /** Why it failed, each with what it is about. */
+  faults: string[];
+  databases: Looked[];
+};
+
+/** What came of one database. It is in the result when it failed too. */
+export type Looked = {
+  name: string;
+  /** Of its dump. */
+  bytes?: number | undefined;
+  /** Whether the dump could be restored. */
+  tested: boolean;
+  /** Where its copy went. */
+  places: string[];
+};
 
 const KEPT_MS = 14 * 24 * 60 * 60 * 1000;
 /** A dump has this behind its name until it could be restored. */
@@ -41,14 +59,16 @@ const FAILED = /^nightly-[\dTZ-]+\.dump\.untested$/;
  */
 export async function night(databases: Database[], options: Options): Promise<Result> {
   const { startedAt, log } = options;
-  let ok = true;
   const lines: string[] = [];
+  const wrong: string[] = [];
+  const looked: Looked[] = [];
   const add = (name: string, size: string | undefined, faults: string[]) => {
-    if (faults.length > 0) ok = false;
-    const parts = [size, ...faults.map((fault) => `FAILED: ${fault}`)];
-    const line = `${name}: ${parts.filter(Boolean).join(', ')}`;
-    log(line);
-    lines.push(withoutData(line));
+    const lineOf = (faults: string[]) =>
+      `${name}: ${[size, ...faults.map((fault) => `FAILED: ${fault}`)].filter(Boolean).join(', ')}`;
+    log(lineOf(faults));
+    const shown = faults.map(withoutData);
+    lines.push(lineOf(shown));
+    wrong.push(...shown.map((fault) => `${name}: ${fault}`));
   };
 
   // One at a time: the projects need the server too.
@@ -56,10 +76,15 @@ export async function night(databases: Database[], options: Options): Promise<Re
     log(`backing up ${database.project}`);
     // Their dumps would have the same name, so one would take the place of the other.
     const twice = databases.filter(({ project }) => project === database.project).length > 1;
-    const { size, faults } = twice
-      ? { faults: [`the volume ${database.volume} is not the only one with this name`] }
+    const { faults, ...rest } = twice
+      ? {
+          ...NOTHING,
+          faults: [`the volume ${database.volume} is not the only one with this name`],
+        }
       : await backUp(database, options);
-    add(database.project, size === undefined ? undefined : textOf(size), faults);
+    add(database.project, rest.bytes === undefined ? undefined : textOf(rest.bytes), faults);
+    // Its label can be empty.
+    looked.push({ name: database.project || database.volume, ...rest });
   }
   if (databases.length === 0) add('databases', 'none', []);
   // At the end, with the new dumps on it.
@@ -67,14 +92,17 @@ export async function night(databases: Database[], options: Options): Promise<Re
   add('disk', free === undefined ? undefined : `${textOf(free)} free`, fault ? [fault] : []);
 
   const title = `The backup of ${startedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
-  return { ok, report: [`${title} ${ok ? 'is done' : 'FAILED'}.`, '', ...lines].join('\n') };
+  const ok = wrong.length === 0;
+  const report = [`${title} ${ok ? 'is done' : 'FAILED'}.`, '', ...lines].join('\n');
+  return { ok, report, faults: wrong, databases: looked };
 }
 
-type BackedUp = { size?: number; faults: string[] };
+type BackedUp = Omit<Looked, 'name'> & { faults: string[] };
+const NOTHING = { tested: false, places: [] };
 
 async function backUp({ project, volume }: Database, options: Options): Promise<BackedUp> {
   const { startedAt, backupsDirectory, recipient, places, retryAfterMs, log } = options;
-  const done: BackedUp = { faults: [] };
+  const done: BackedUp = { tested: false, places: [], faults: [] };
   try {
     // It becomes a folder, and part of the name of the copy.
     if (!/^[a-z0-9][a-z0-9-]*$/.test(project)) {
@@ -91,12 +119,13 @@ async function backUp({ project, volume }: Database, options: Options): Promise<
     const untested = `${path}${UNTESTED}`;
     const container = await running(volume, options.comesBackMs);
     const needed = await dumpIt(container, untested).catch(because('it cannot be dumped'));
-    done.size = (await stat(untested)).size;
+    done.bytes = (await stat(untested)).size;
     // Not before: one that could not be restored can be all there is of a day.
     await remove(folder, FAILED, untested);
     await testRestore(`${volume}_test`, untested, needed).catch(
       because('its dump cannot be restored'),
     );
+    done.tested = true;
     await moveInPlace(untested, path);
     // Not before there is a new one that is good: otherwise the last good one
     // could go while every night fails.
@@ -111,7 +140,10 @@ async function backUp({ project, volume }: Database, options: Options): Promise<
           () => place.send(sealed, `${project}/${name}${SEALED}`),
           retryAfterMs,
           log,
-        ).catch((error) => done.faults.push(`not sent to ${place.name}: ${error.message}`));
+        ).then(
+          () => done.places.push(place.name),
+          (error) => done.faults.push(`not sent to ${place.name}: ${error.message}`),
+        );
       }
     } finally {
       await rm(sealed, { force: true });
@@ -176,9 +208,7 @@ async function roomIn({ backupsDirectory, minimumFree }: Options) {
   try {
     const { bavail, bsize } = await statfs(backupsDirectory);
     const free = bavail * bsize;
-    return free < minimumFree
-      ? { free, fault: `there should be at least ${textOf(minimumFree)}` }
-      : { free };
+    return free < minimumFree ? { free, fault: `less than ${textOf(minimumFree)} free` } : { free };
   } catch (error) {
     return { fault: `cannot see how much is free: ${(error as Error).message}` };
   }

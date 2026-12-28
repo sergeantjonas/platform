@@ -1,3 +1,8 @@
+// How a fact is sent to pulse: by the deployer and the nightly backups on each server,
+// and by the drill on the laptop.
+//
+// The deployer has no packages in its image. So this file imports none.
+
 const ANSWER_MS = 10_000;
 const MOST_TEXT = 500;
 
@@ -9,6 +14,8 @@ export type Fact = {
     | 'gg.vyoh.container'
     | 'gg.vyoh.deploy'
     | 'gg.vyoh.restore'
+    | 'gg.vyoh.backups'
+    | 'gg.vyoh.drill'
     | 'gg.vyoh.way-out';
   subject: string;
   time: string;
@@ -20,7 +27,7 @@ export type Pulse = {
   address: string;
   /** Without spaces or line breaks: `fetch` would name the whole key in its error. */
   key: string;
-  /** What pulse calls this deployer. */
+  /** What pulse calls this sender. */
   source: string;
 };
 

@@ -38,6 +38,7 @@ import {
   type ServerFault,
   standInForBackblaze,
   standInForHealthchecks,
+  standInForPulse,
   standInForServer,
 } from './stand-ins.ts';
 
@@ -111,7 +112,8 @@ describe('a night', () => {
     expect(await findDatabases()).toContainEqual(database);
 
     const { address, copies } = await standInForBackblaze(context);
-    const { ok, report } = await night([database], options({ places: [placeAt(address)] }));
+    const result = await night([database], options({ places: [placeAt(address)] }));
+    const { ok, report } = result;
     expect(report).toMatch(
       new RegExp(
         `^The backup of 2026-12-27 02:30 UTC is done\\.\n\n${project.name}: \\d\\.\\d kB\ndisk: [\\d.]+ .B free$`,
@@ -125,6 +127,10 @@ describe('a night', () => {
       DUMP,
     ]);
     const made = await readFile(join(dumps, DUMP));
+    expect(result).toMatchObject({
+      faults: [],
+      databases: [{ name: project.name, bytes: made.length, tested: true, places: ['Backblaze'] }],
+    });
     expect((await stat(join(dumps, DUMP))).mode & 0o777).toBe(0o600);
 
     expect(copies.map(({ name }) => name)).toEqual([`${project.name}/${DUMP}.age`]);
@@ -166,6 +172,8 @@ describe('a night', () => {
     // The stand-in for age only sees this folder.
     const env = { ...process.env, HOME: home, TMPDIR: join(home, 'tmp') };
     const drill = (...args: string[]) => platform(['backup', 'drill', ...args], { env });
+    const pulse = await standInForPulse(context);
+    const forPulse = join(home, '.config/vyoh/pulse.json');
 
     // Of another project, whose name comes later.
     copies.push({ name: `other/${DUMP}.age`, content: copies[0]?.content ?? Buffer.alloc(0) });
@@ -174,6 +182,33 @@ describe('a night', () => {
     expect(good.output).toMatch(new RegExp(`✓ ${newest}: .* kB, tables: 1, rows: 2\n✓ other/`));
 
     expect(good.output).not.toContain(READER.key);
+    expect(good.output).toContain('Pulse does not hear of this drill');
+
+    await writeFile(forPulse, JSON.stringify({ key: pulse.key, address: pulse.address }));
+    await chmod(forPulse, 0o644);
+    expect((await drill()).output).toContain('others can read ~/.config/vyoh/pulse.json');
+    await chmod(forPulse, 0o600);
+    // One project says nothing about the others.
+    expect((await drill('other')).status).toBe(0);
+    expect(pulse.facts).toEqual([]);
+    expect((await drill()).status).toBe(0);
+    const copy = { name: project.name, copy: newest, tables: 1, rows: 2 };
+    expect(pulse.facts.pop()).toMatchObject({
+      source: 'drill',
+      fact: {
+        type: 'gg.vyoh.drill',
+        subject: 'Backblaze',
+        data: { outcome: 'ok', copies: [copy, { name: 'other' }] },
+      },
+    });
+    pulse.isAway = true;
+    const untold = await drill();
+    expect(untold.status).toBe(1);
+    expect(untold.output).toMatch(
+      /Every copy could be opened.*\n.*\n?.*pulse does not know of this drill/,
+    );
+    expect(untold.output).not.toContain(pulse.key);
+    pulse.isAway = false;
 
     copies.push({ name: `broken/${DUMP}.age`, content });
     copies.push({ name: `changed/${DUMP}.age`, content, sha1: 'of something else' });
@@ -183,6 +218,11 @@ describe('a night', () => {
     expect(broken.output).toMatch(/broken\/.*age could not open the copy/);
     expect(broken.output).toMatch(/changed\/.*is not what was uploaded/);
     expect(broken.output).not.toContain(READER.key);
+    const { data } = pulse.facts.pop()?.fact ?? {};
+    expect(data).toMatchObject({ outcome: 'failed', copies: [{}, {}] });
+    expect(data?.text).toMatch(
+      /^broken\/.*age could not open the copy with this private key; changed\/.*another checksum$/,
+    );
 
     // While the dump is there in plain.
     const slow = join(home, 'slow');
@@ -202,10 +242,13 @@ echo plain >"$(echo "$from" | sed s/age$/dump/)"; sleep 60\n`;
     expect((await drill('nobody')).output).toContain('there is no copy of nobody');
     copies.length = 0;
     expect((await drill()).output).toContain('there are no copies in');
+    expect(pulse.facts.pop()?.fact.data.text).toBe(`there are no copies in ${BUCKET}`);
     await writeFile(settings, JSON.stringify({ ...file, ...REMOVER }));
     const harmful = await drill();
     expect(harmful.output).toContain('without a right to write or delete');
     expect(harmful.output).not.toContain(REMOVER.key);
+    // It could not look, which says nothing about the copies.
+    expect(pulse.facts).toEqual([]);
     await chmod(settings, 0o644);
     expect((await drill()).output).toContain('others can read ~/.config/vyoh/backups.json');
 
@@ -232,7 +275,12 @@ echo plain >"$(echo "$from" | sed s/age$/dump/)"; sleep 60\n`;
     const databases = [stopped, foreign, good].map(({ database }) => database);
     const nonsense = { project: '../elsewhere', volume: 'some-volume' };
     const twice = ['one', 'two'].map((volume) => ({ project: 'twice', volume }));
-    const { ok, report } = await night(
+    const {
+      ok,
+      report,
+      faults,
+      databases: looked,
+    } = await night(
       [nonsense, ...databases, ...twice],
       options({ places: [placeAt(address)], minimumFree: Number.MAX_SAFE_INTEGER }),
     );
@@ -250,7 +298,18 @@ echo plain >"$(echo "$from" | sed s/age$/dump/)"; sleep 60\n`;
     expect(lines[5]).toMatch(new RegExp(`^${good.project.name}: \\d\\.\\d kB$`));
     expect(lines[6]).toBe('twice: FAILED: the volume one is not the only one with this name');
     expect(lines[7]).toBe('twice: FAILED: the volume two is not the only one with this name');
-    expect(lines[8]).toMatch(/ free, FAILED: there should be at least 9007199\.3 GB$/);
+    expect(lines[8]).toMatch(/ free, FAILED: less than 9007199\.3 GB free$/);
+    expect(faults).toHaveLength(6);
+    expect(faults[1]).toBe(`${stopped.project.name}: it does not run`);
+    expect(faults[5]).toBe('disk: less than 9007199.3 GB free');
+    expect(looked.map(({ name, tested, places }) => [name, tested, places.length])).toEqual([
+      ['../elsewhere', false, 0],
+      [stopped.project.name, false, 0],
+      [foreign.project.name, false, 0],
+      [good.project.name, true, 1],
+      ['twice', false, 0],
+      ['twice', false, 0],
+    ]);
     expect(copies.map(({ name }) => name)).toEqual([`${good.project.name}/${DUMP}.age`]);
     // Neither good nor replaced, but all there is.
     expect(await readdir(stopped.dumps)).toEqual(['nightly-2026-12-26T02-30-00Z.dump.untested']);
@@ -457,6 +516,7 @@ test('the settings are refused without saying what is in them', ({ expect }) => 
   };
   const both = parseSettings(JSON.stringify({ ...good, places: [second, place] }));
   expect(both.places.map(({ name }) => name)).toEqual(['second-server', 'Backblaze']);
+  expect(parseSettings(JSON.stringify({ ...good, reportTo: undefined })).reportTo).toBe(undefined);
   const wrong: [object, string][] = [
     [{ recipient: 'AGE-SECRET-KEY-1' }, '"recipient" is not a public key of age.'],
     [{ places: [] }, '"places" names no place for the copies.'],
@@ -489,6 +549,8 @@ test('the runner does a night that was missed, once, and gives up when it keeps 
     await standInForBackblaze(context),
     await standInForHealthchecks(context),
   ];
+  const pulse = await standInForPulse(context);
+  pulse.isAway = true;
   const fromContainer = (address: string) => address.replace('localhost', 'host.docker.internal');
 
   const files = await mkdtemp(join(stateDirectory, 'runner-'));
@@ -508,6 +570,7 @@ exec /usr/local/bin/docker "$@"
   const settings = { recipient, places, reportTo: fromContainer(checks.address) };
   await writeFile(join(files, 'backups.json'), JSON.stringify(settings));
   await copyFile(second.settings.identity, join(files, 'key'));
+  await writeFile(join(files, 'pulse-key'), `${pulse.key}\n`);
 
   const container = `${project.name}-backups`;
   const inTwelveHours = new Date(Date.now() + 12 * 60 * 60 * 1000).toISOString().slice(11, 16);
@@ -516,7 +579,8 @@ exec /usr/local/bin/docker "$@"
     ...['--volume', '/var/run/docker.sock:/var/run/docker.sock'],
     ...['--volume', `${container}:/backups`, '--volume', `${files}:/settings:ro`],
     ...['--env', 'PATH=/settings:/usr/local/bin:/usr/bin:/bin'],
-    ...['--env', `BACKUP_AT=${inTwelveHours}`],
+    ...['--env', `BACKUP_AT=${inTwelveHours}`, '--env', 'SERVER=vyoh'],
+    ...['--env', `PULSE=${fromContainer(pulse.address)}`, '--env', 'PULSE_KEY=/settings/pulse-key'],
     ...[image, 'node', 'src/backup/main.ts'],
   ]);
   onTestFinished(async () => {
@@ -540,9 +604,36 @@ exec /usr/local/bin/docker "$@"
   expect(copies.copies).toHaveLength(1);
   const sent = `store ${copies.copies[0]?.name} `;
   expect(await second.calls()).toEqual([expect.stringContaining(sent)]);
+  await says('trying again every 5 minutes: pulse does not take it: 502', 1);
+  expect(pulse.facts).toEqual([]);
+  pulse.isAway = false;
   await docker(['restart', container]);
   await says('the next night begins at ', 2);
   await says('backing up', 1);
+  // Of the night before the restart, and 27 hours after the start of that.
+  const lastNight = Date.parse(lastDue(new Date(), inTwelveHours));
+  const nextBefore = new Date(lastNight + 27 * 60 * 60 * 1000).toISOString();
+  expect(pulse.facts).toEqual([
+    {
+      source: 'backups.vyoh',
+      fact: expect.objectContaining({
+        type: 'gg.vyoh.backups',
+        subject: 'vyoh',
+        data: {
+          outcome: 'ok',
+          nextBefore,
+          databases: [
+            {
+              name: project.name,
+              bytes: expect.any(Number),
+              tested: true,
+              places: ['second-server', 'Backblaze'],
+            },
+          ],
+        },
+      }),
+    },
+  ]);
 
   await docker(['exec', container, 'rm', '/backups/last-night.json']);
   // The dump waits for this table, so every try can be cut off in the middle.
@@ -560,6 +651,8 @@ exec /usr/local/bin/docker "$@"
   await says('backing up', 4);
   expect(checks.reports).toHaveLength(2);
   expect(checks.reports[1]?.ok).toBe(false);
+  expect(pulse.facts).toHaveLength(2);
+  expect(pulse.facts[1]?.fact.data).toMatchObject({ outcome: 'failed', text: 'cut off 3 times' });
 
   // What goes wrong before the first database is reported as well.
   await writeFile(join(files, 'broken'), '');
@@ -568,6 +661,8 @@ exec /usr/local/bin/docker "$@"
   await says('the next night begins at ', 4);
   expect(checks.reports).toHaveLength(3);
   expect(checks.reports[2]).toMatchObject({ ok: false, text: expect.stringMatching(/away$/) });
+  expect(pulse.facts).toHaveLength(3);
+  expect(pulse.facts[2]?.fact.data).toMatchObject({ outcome: 'failed', text: 'Docker is away' });
   const end = "select pg_terminate_backend(pid) from pg_stat_activity where query like '%lock%'";
   await query(project, `${end} and pid <> pg_backend_pid()`);
   await lock;

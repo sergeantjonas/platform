@@ -177,6 +177,8 @@ ssh vyoh 'docker exec --interactive platform_deployer-deployer-1 sh -c "umask 07
 }
 ```
 
+Without the name of a project it also tells [pulse](https://github.com/sergeantjonas/pulse) how it went, and pulse says so when there is no next one within 95 days. That needs a key in `~/.config/vyoh/pulse.json`, with mode 600 too: `{ "key": "…" }`. Without that file it says that pulse does not hear of it. A drill that could not look, for example because Backblaze does not answer, tells pulse nothing. When pulse does not take the result after three tries, the command ends with an error, also when every copy is good.
+
 ## Going online
 
 `launch` puts a project on GitHub and on the server. It needs `gh` with a sign-in, and `ssh vyoh`. With `--server vyoh-argus` the project goes there, which needs `ssh vyoh-argus`, and every other command then finds it by the list. A project that is on the list already stays where it is. It takes two runs, because someone has to merge the change to the server's list in between.

@@ -243,13 +243,16 @@ docker compose --project-name <name>_database logs --tail 50
 
 `src/backup/main.ts` runs in a container of its own, with the command `node src/backup/main.ts`. It needs Docker's socket, the same folder on `/backups` as the deployer, and a file with its settings. Only one may run at a time. It can be stopped at any point.
 
-| Variable            | Holds                                   | Without it               |
-| ------------------- | --------------------------------------- | ------------------------ |
-| `BACKUP_AT`         | the time of every night's round, in UTC | `02:30`                  |
-| `BACKUPS_DIRECTORY` | where the dumps go                      | `/backups`               |
-| `SETTINGS_FILE`     | where the file with the settings is     | `/settings/backups.json` |
+| Variable            | Holds                                        | Without it                       |
+| ------------------- | -------------------------------------------- | -------------------------------- |
+| `BACKUP_AT`         | the time of every night's round, in UTC      | `02:30`                          |
+| `BACKUPS_DIRECTORY` | where the dumps go                           | `/backups`                       |
+| `SETTINGS_FILE`     | where the file with the settings is          | `/settings/backups.json`         |
+| `PULSE`             | the address of [pulse](#what-it-tells-pulse) | it reports nothing there         |
+| `PULSE_KEY`         | the file with its key for pulse              | `/run/secrets/pulse-backups-key` |
+| `SERVER`            | the server it runs on, for pulse             | it does not start with `PULSE`   |
 
-```json
+```jsonc
 {
   "recipient": "age1…",
   "places": [
@@ -262,7 +265,7 @@ docker compose --project-name <name>_database logs --tail 50
     },
     { "kind": "backblaze", "bucket": "<name>", "keyId": "…", "key": "…" }
   ],
-  "reportTo": "https://hc-ping.com/<the check>"
+  "reportTo": "https://hc-ping.com/<the check>" // may be left out
 }
 ```
 
@@ -271,7 +274,7 @@ docker compose --project-name <name>_database logs --tail 50
 - **`backblaze`** is a bucket there. Its key has to have `writeFiles` for that one bucket and nothing else, or the copy is not sent.
 - **`server`** is a server of our own that takes copies over SSH. `hostKey` is that server's own ed25519 key. With any other key nothing is sent, because someone in between could answer that a copy is stored. `identity` is a file in the container with the private key that signs in there, which only its owner may read. What that server has to do is below.
 
-**Every night** it takes each volume with the label `gg.vyoh.database-of`, one after the other. It dumps the database to `/backups/<name>/nightly-<time>.dump`, restores that in a Postgres of its own, and sends a sealed copy to every place as `<name>/nightly-<time>.dump.age`. The report goes to healthchecks.io and into the log:
+**Every night** it takes each volume with the label `gg.vyoh.database-of`, one after the other. It dumps the database to `/backups/<name>/nightly-<time>.dump`, restores that in a Postgres of its own, and sends a sealed copy to every place as `<name>/nightly-<time>.dump.age`. The log says how that went, and so does the check at healthchecks.io when the settings have one:
 
 ```
 The backup of 2026-12-27 02:30 UTC FAILED.
@@ -283,6 +286,7 @@ disk: 41.3 GB free
 
 - **Dumps stay 14 days.** Old ones go only when there is a new one that could be restored, so a database that fails every night keeps its last good dumps. A dump that could not be restored ends in `.untested`, and stays until there is a newer one.
 - **A night that was missed or cut off** is done as soon as the program runs again. After it was cut off three times, it reports that and waits for the next night.
+- **Pulse hears of every night,** as `backups.<server>` and with a key of its own: the fact `gg.vyoh.backups`, with for each database the size of its dump, whether that could be restored, and where the copy went. It has to hear of the next one within 3 hours after that begins. When pulse does not take it, it goes again every 5 minutes, also after a restart, until the next night takes its place. When pulse says that it is wrong, with a 400, the log says why and it does not go again. The night is then late for pulse the next morning.
 - **To do a night right away,** remove `/backups/last-night.json` and restart the container.
 - **What only the administrator can make,** such as the extension `pg_stat_statements`, fails the test of that database, and then no copy of it is sent. A project cannot make such a thing itself, so someone did it by hand.
 - **What Postgres says about a row** that it cannot restore is only in the log, and not in the report.

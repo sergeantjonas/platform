@@ -1,10 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { type Fact, type Pulse, send } from '../../../packages/platform/src/lib/pulse.ts';
 import { keepCopy } from '../files.ts';
 import { readHistory } from '../history.ts';
 import { RESULT } from '../restore.ts';
 import { factsIn } from './deploys.ts';
-import { type Fact, type Pulse, send } from './send.ts';
+import { readKey } from './key.ts';
 import { type Listed, reporter } from './server.ts';
 import type { Watcher } from './watcher.ts';
 
@@ -42,12 +43,11 @@ export function teller(settings: Settings) {
   let clearedAt = Date.now();
 
   return async (say: (message: string) => void): Promise<'go on'> => {
-    const secret = (await readFile(key, 'utf8').catch(() => '')).trim();
-    if (secret === '') {
+    const secret = await readKey(key);
+    if (secret === undefined) {
       say(`pulse hears nothing, because there is no key in ${key}`);
       return 'go on';
     }
-    if (!/^[\x21-\x7e]+$/.test(secret)) throw new Error(`what is in ${key} is not one key`);
     const listed = projects();
     if (!listed) throw new Error('no report before the list is known');
     const pulse: Pulse = { address, key: secret, source: `deployer.${server}` };

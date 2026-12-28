@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inject, type TestContext, test, vi } from 'vitest';
-import { send } from '../src/pulse/send.ts';
+import { send } from '../../packages/platform/src/lib/pulse.ts';
 import { openWatcher } from '../src/pulse/watcher.ts';
 import { readWaysOut } from '../src/pulse/ways-out.ts';
 import { standInForDiscord, standInForHealthchecks, standInForPulse } from './stand-ins.ts';
