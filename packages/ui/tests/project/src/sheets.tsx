@@ -125,6 +125,7 @@ export function Sheets() {
           label="With an error, and with so many words that they do not fit beside the box on one line"
           error="Tick this first."
         />
+        <Checkbox label="With both" hint="Every night, for 90 days." error="Tick this first." />
         <Checkbox label="Disabled" disabled />
         <Checkbox label="Ticked and disabled" defaultChecked disabled />
       </Sheet>

@@ -60,18 +60,34 @@ for (const look of ['neutral', 'platform']) {
 
 test('is gone with `hidden`, also without a reset', async ({ page }) => {
   await openPage(page);
-  const button = page.getByRole('button', { name: 'Cancel' });
-  await expect(button).toBeVisible();
+  await page.getByRole('button', { name: 'Delete hello…' }).click();
+  const parts = page.locator(
+    '.ui-button, .ui-field, .ui-check, .ui-checkbox, .ui-dialog-buttons, .ui-mode-switch',
+  );
+  const shown = () =>
+    parts.evaluateAll((all) =>
+      all.filter((part) => getComputedStyle(part).display !== 'none').map((part) => part.className),
+    );
+  expect((await shown()).length).toBeGreaterThan(20);
 
-  await page.evaluate(() => {
-    for (const part of document.querySelectorAll('.ui-button, .ui-field, .ui-mode-switch')) {
-      part.toggleAttribute('hidden', true);
-    }
+  await parts.evaluateAll((all) => {
+    for (const part of all) part.toggleAttribute('hidden', true);
   });
+  expect(await shown()).toEqual([]);
+});
 
-  await expect(
-    page.locator('.ui-button:visible, .ui-field:visible, .ui-mode-switch:visible'),
-  ).toHaveCount(0);
+test('puts help and an error of a checkbox below each other', async ({ page }) => {
+  await openPage(page);
+  const error = page.locator('#agree-error');
+  await error.evaluate((error) => {
+    const hint = document.createElement('p');
+    hint.className = 'ui-hint';
+    hint.textContent = 'Help.';
+    error.before(hint);
+  });
+  const hint = await page.getByText('Help.').boundingBox();
+  const below = await error.boundingBox();
+  expect(below?.y).toBeGreaterThanOrEqual((hint?.y ?? 0) + (hint?.height ?? Infinity));
 });
 
 test('a dialog that is higher than the window scrolls, up to its buttons', async ({ page }) => {
@@ -157,6 +173,23 @@ test('moves what is in a row only when someone opens it', async ({ page }) => {
   await expect(row.getByText('Went live today')).toBeVisible();
 });
 
+test('a dialog appears over a darker page, and at once for who asked for less', async ({
+  page,
+}) => {
+  const open = async () => {
+    await openPage(page);
+    await page.addStyleTag({ content: ':root { --duration: 60s; --enter: translateY(9px); }' });
+    await page.getByRole('button', { name: 'Delete hello…' }).click();
+    return page.locator('.ui-dialog').evaluate((dialog) => ({
+      moves: dialog.getAnimations().length,
+      scrim: getComputedStyle(dialog, '::backdrop').backgroundColor,
+    }));
+  };
+  expect(await open()).toEqual({ moves: 2, scrim: 'rgba(0, 0, 0, 0.5)' });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  expect((await open()).moves).toBe(0);
+});
+
 test('has another colour under the pointer and while pressed, except when busy', async ({
   page,
   isMobile,
@@ -203,9 +236,11 @@ test('names the open list of a select only in a rule of its own', () => {
   expect(rules.map((rule) => rule.trim())).toEqual(['.ui-select::picker(select) {']);
 });
 
-test('shows a tick to who has a few colours of their own', async ({ page }) => {
+test('shows one tick to who has a few colours of their own', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await openPage(page);
   // Then the browser draws the box, with those colours.
-  await expect(page.getByLabel('Keep a copy every night')).toHaveCSS('appearance', 'auto');
+  const box = page.getByLabel('Keep a copy every night');
+  await expect(box).toHaveCSS('appearance', 'auto');
+  expect(await box.evaluate((box) => getComputedStyle(box, '::before').content)).toBe('none');
 });

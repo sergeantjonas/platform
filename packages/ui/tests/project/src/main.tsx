@@ -55,6 +55,15 @@ function Page() {
         }}
       >
         <Field label="Name" autoComplete="off" className="max-w-sm" />
+        <Field
+          label="Not shown"
+          id="own"
+          aria-describedby="elsewhere"
+          hint="Help."
+          error="Wrong."
+          style={{ order: 1 }}
+          hidden
+        />
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" busy={busy}>
             {busy ? 'Saving…' : 'Save'}

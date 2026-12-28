@@ -106,9 +106,9 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 
 **The browser's own elements come first.** Button, field, select, checkbox, dialog and rows that open are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.23, and field, select and checkbox 0.42 together. The CSS of all parts together adds 1.6 kB to its styles. It stays one file: the sign-in page would save about 0.7 kB of its 49 without the parts that it does not use.
 
-**The open list of a select** has our look in Chrome, and in Safari from 27 on. Firefox and older versions show the list of the system, below a field that looks the same everywhere. A select of Base UI has its look in every browser, for 43 kB.
+**The open list of a select** has our look in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system, below a field that looks the same everywhere. A select of Base UI has its look in every browser, for 43 kB.
 
-**A part has no words of its own.** The app gives them, also for an error, so that a page can be in any language. Only the switch for light and dark has three words in English.
+**A part has no words of its own.** The app gives them, also for an error, so that a page can be in any language. Only the switch for light and dark has words of its own, in English.
 
 **Every part survives a page that a server draws.** The tests draw each one on a server and let a browser take it over, and any warning of React fails them.
 

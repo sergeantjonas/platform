@@ -92,6 +92,19 @@ test.describe('a field', () => {
     await expect(page.locator('.max-w-sm', { hasText: 'Name' })).toHaveClass('ui-field max-w-sm');
     await expect(page.getByLabel('Name', { exact: true })).toHaveClass('ui-input');
   });
+
+  test('keeps an id and a description of the app, and hides with its name', async ({ page }) => {
+    await openProject(page, 'platform');
+    const field = page.locator('#own');
+    await expect(field).toHaveAttribute('aria-describedby', 'elsewhere own-hint own-error');
+    await expect(page.locator('#own-hint')).toHaveText('Help.');
+    await expect(page.locator('#own-error')).toHaveText('Wrong.');
+    await expect(page.getByText('Not shown')).toBeHidden();
+    const around = page.locator('.ui-field', { has: field });
+    await expect(around).toHaveAttribute('hidden');
+    await expect(around).toHaveCSS('order', '1');
+    await expect(field).not.toHaveAttribute('hidden');
+  });
 });
 
 test.describe('a list to choose from', () => {

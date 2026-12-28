@@ -223,6 +223,9 @@
     /* Someone's own few colours leave out the tick, which the browser then draws itself. */
     @media (forced-colors: active) {
       appearance: auto;
+      &:checked::before {
+        content: none;
+      }
     }
   }
 
@@ -280,7 +283,11 @@
   }
   /* `aria-disabled` is for a button that is busy: it keeps the focus. */
   .ui-button:is(:disabled, [aria-disabled="true"]),
-  .ui-input:disabled,
+  .ui-input:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+  /* Alone, for the browsers from before `:has()` that the sign-in page still serves. */
   .ui-check:has(:disabled) {
     opacity: 0.6;
     cursor: default;
@@ -429,6 +436,9 @@
   /* `display` above would win from what the browser does with `hidden`. */
   .ui-button[hidden],
   .ui-field[hidden],
+  .ui-check[hidden],
+  .ui-checkbox[hidden],
+  .ui-dialog-buttons[hidden],
   .ui-mode-switch[hidden] {
     display: none;
   }
@@ -446,6 +456,8 @@
   /* Below the words, and not below the box. */
   .ui-check ~ :is(.ui-hint, .ui-error) {
     margin-left: 1.75rem;
+  }
+  .ui-check + :is(.ui-hint, .ui-error) {
     @media not (pointer: fine) {
       margin-top: -0.625rem;
     }
