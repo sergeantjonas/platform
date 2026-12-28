@@ -71,6 +71,20 @@ test('shows what the API answers', async ({ page, request }) => {
   await expect(running(page).locator('time')).toHaveAttribute('datetime', hello.startedAt);
 });
 
+test.describe('in Tokyo', () => {
+  test.use({ timezoneId: 'Asia/Tokyo' });
+
+  test('shows the time as it is there', async ({ page }) => {
+    const startedAt = '2026-09-03T17:56:00Z';
+    await page.route('**/api/hello', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), startedAt } });
+    });
+    await page.goto('/');
+    await expect(running(page).locator('time')).toHaveText('4 Sept 2026, 02:56');
+  });
+});
+
 test('shows an error when the API fails, and the data after a retry', async ({ page }) => {
   let failing = true;
   await page.route('**/api/hello', (route) =>

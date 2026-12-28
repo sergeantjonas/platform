@@ -268,12 +268,13 @@ duration(7_859_000, en); // 2 h 10 min
 size(98_700, en); // 98.7 kB
 ```
 
-For the server and for the page, and it loads nothing of either. The texts are the same in every browser and in Node. `Intl` does not promise that: Safari writes "3 Sep 2026 at 19:56" for the first one. React then draws a page again that the server had drawn already.
+For the server and for the page, and it loads nothing of either. The texts are the same in every browser and in Node. `Intl` does not promise that: Safari writes "3 Sep 2026 at 19:56" for the first one.
 
-- **A moment and a day are two things.** A moment has a time and a zone: `z.iso.datetime()` in a contract, and `timestamptz` in the database. A day has neither: `z.iso.date()` and `date`. Each function throws on the one in the place of the other, and on a moment without a zone. A day that is read as a moment is midnight in London, which is the day before in New York.
-- **The zone has no default,** because a server and a browser would each fill in their own. A tool for the owner names its zone in its code. For others, the page takes the zone of the visitor: `Intl.DateTimeFormat().resolvedOptions().timeZone`.
-- **The words come from the project,** `en` and `nl` are here. Another language is an object of the type `Words`, of about twenty words.
+- **A moment and a day are two things.** A moment has a time and a zone: `z.iso.datetime()` in a contract, and `timestamptz` in the database, which Drizzle gives as a `Date`. The text that Postgres itself writes, with a space in it, is refused. A day has neither: `z.iso.date()` and `date`. Each function throws on the one in the place of the other, and on a moment without a zone. A day that is read as a moment is midnight in London, which is the day before in New York.
+- **The zone has no default,** because a server and a browser would each fill in their own. A tool for the owner names its zone in its code. For others, the page takes the zone of the visitor: `dates(zoneOfVisitor(), en)`. That is UTC when a browser does not know its own.
+- **The project chooses the words:** `en` or `nl`. Another language is an object of the type `Words`, of about twenty words.
 - **`ago`** also says after how many milliseconds its text changes, a day at most. It is for what is over: a moment that is still to come is "just now".
+- **A moment after the year 9999** throws, so leave out a date that stands for "never".
 - **`duration`** takes milliseconds and has two units at most. **`size`** counts in thousands, as a disk and npm do. The 256 MB of memory that a container may have are 268 MB this way, because Docker counts in 1024.
 - **Other numbers** are the same in every browser with `Intl.NumberFormat`, as long as it gets a language.
 

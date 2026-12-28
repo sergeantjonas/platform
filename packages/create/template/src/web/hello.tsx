@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { dates, en } from '@vyoh/server/dates';
+import { dates, en, zoneOfVisitor } from '@vyoh/server/dates';
 import { from } from '@vyoh/server/query';
 import { Button } from '@vyoh/ui/button';
 import { useRef } from 'react';
@@ -10,7 +10,7 @@ import { helloSchema } from '../contract/hello.ts';
 export const helloQuery = from('/api/hello', helloSchema);
 
 // In the zone of the visitor. A page for the owner alone can name its own.
-const { moment } = dates(Intl.DateTimeFormat().resolvedOptions().timeZone, en);
+const { moment } = dates(zoneOfVisitor(), en);
 
 export function HelloPage() {
   const { data, isError, isFetching, errorUpdateCount, refetch } = useQuery(helloQuery);
