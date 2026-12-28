@@ -62,7 +62,7 @@ test('the job that judges has no key, and cannot keep the bot from running', () 
     /^ {2}judge:\n([\s\S]*)^ {2}renovate:\n([\s\S]*)/m.exec(readFileSync(file, 'utf8')) ?? [];
   expect(judge).toContain('node updates/judge.ts');
   expect(judge).not.toMatch(/secrets\.|environment:|permissions:/);
-  expect(renovate).toContain('needs: [node, judge]\n');
+  expect(renovate).toContain('needs: [plan, node, judge]\n');
   expect(renovate).toMatch(/if: .*!cancelled\(\)/);
 });
 

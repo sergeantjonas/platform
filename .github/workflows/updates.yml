@@ -3,19 +3,21 @@
 # may do in docs/updates.md. It also judges the ones that are open, and merges nothing.
 # Before that, it looks for a Node with a known security fault in all of them.
 name: updates
+# This is how updates/plan.ts finds the planned run of a day.
+run-name: ${{ (github.event_name == 'schedule' || (inputs.planned && !inputs.branch)) && 'updates, as planned' || 'updates' }}
 
 on:
+  # A timer on argus starts it at 5:17, with `planned`. This is the second clock, for
+  # when that one did not. It has several times, because GitHub leaves out most of them,
+  # and not on the hour, when it is busiest.
   schedule:
-    # Never right before a weekend. Not on the hour, when GitHub is busy and can
-    # leave out a run, and after the backups of the night.
-    - cron: "17 5 * * 1-4"
-      timezone: Europe/Brussels
-    # On a Friday only the job `node`, and the bot when that finds something. A fix that
-    # came out on a Thursday would otherwise wait for Monday.
-    - cron: "17 5 * * 5"
+    - cron: "47 6-11 * * 1-5"
       timezone: Europe/Brussels
   workflow_dispatch:
     inputs:
+      planned:
+        description: Only for the timer on argus, which gets at most one run a day
+        type: boolean
       early:
         description: What does not wait for its own day
         type: choice
@@ -26,13 +28,39 @@ on:
 permissions:
   contents: read
 
-# Two runs at once would push to the same branches.
-concurrency: updates
+# Two runs at once would push to the same branches. With the default queue of one, a
+# run by hand that waits is dropped when the next planned start arrives.
+concurrency:
+  group: updates
+  queue: max
 
 jobs:
+  # Says which of the others go on: all of them, only `node` and what that asks for, or
+  # none. When it fails, none does.
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # the runs of today
+      contents: read
+    outputs:
+      jobs: ${{ steps.plan.outputs.jobs }}
+      report: ${{ steps.plan.outputs.report }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: node updates/plan.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLANNED: ${{ github.event_name == 'schedule' || (inputs.planned && !inputs.branch) }}
+
   # Red when a project runs a Node with a known security fault, or when that could not
   # be found out. GitHub then mails, and the other jobs go on.
   node:
+    needs: plan
+    if: ${{ needs.plan.outputs.jobs != 'nothing' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # GitHub opens it to main only.
@@ -63,7 +91,8 @@ jobs:
   # Before the other job, because that one moves the branches. It has no key: the
   # token is GitHub's own for this run, and can only read.
   judge:
-    if: ${{ github.event.schedule != '17 5 * * 5' }}
+    needs: plan
+    if: ${{ needs.plan.outputs.jobs == 'everything' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -78,9 +107,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
 
   renovate:
-    needs: [node, judge]
-    # Also when one of those failed: the updates go on.
-    if: ${{ !cancelled() && (github.event.schedule != '17 5 * * 5' || needs.node.outputs.behind != '') }}
+    needs: [plan, node, judge]
+    # Also when one of the last two failed: the updates go on.
+    if: ${{ !cancelled() && (needs.plan.outputs.jobs == 'everything' || needs.node.outputs.behind != '') }}
     runs-on: ubuntu-24.04
     # Shorter than the hour that the token is valid.
     timeout-minutes: 45
@@ -113,3 +142,23 @@ jobs:
           EARLY: ${{ inputs.early }}
           BRANCH: ${{ inputs.branch }}
           NODE_BEHIND: ${{ needs.node.outputs.behind }}
+
+  # Tells a check at healthchecks.io that the run was there. It mails the owner when it
+  # heard nothing between 5:17 and 8:17. Also when a job failed, because GitHub mails
+  # that by itself, but not when one was stopped. In step 10 of docs/pulse.md, pulse
+  # takes the place of the check.
+  report:
+    needs: [plan, node, judge, renovate]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'cancelled') && needs.plan.outputs.report == 'true' && github.ref == 'refs/heads/main' && !inputs.branch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - run: |
+          answer=$(curl --silent --show-error --max-time 20 --retry 3 --data-raw "$RUN" "$CHECK")
+          echo "$answer"
+          # It answers 200 for a check that it does not know, with other words.
+          [ "$answer" = OK ]
+        env:
+          CHECK: ${{ secrets.UPDATES_CHECK }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
