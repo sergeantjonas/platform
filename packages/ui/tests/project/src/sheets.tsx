@@ -113,23 +113,6 @@ export function Sheets() {
         />
       </Sheet>
 
-      <Sheet part="file">
-        <Field type="file" label="Not chosen yet" />
-        <In state="hover" of="input">
-          <Field type="file" label="Under the pointer" hint="A page of HTML, up to 5 MB." />
-        </In>
-        <In state="focus-visible" of="input">
-          <Field type="file" label="With the focus" ref={choose('map.html')} />
-        </In>
-        <Field
-          type="file"
-          label="With an error"
-          ref={choose('everything-that-i-want-to-remember-about-the-summer-in-rome.html')}
-          error="This file is 6.2 MB, and the most is 5 MB."
-        />
-        <Field type="file" label="Disabled" disabled />
-      </Sheet>
-
       <Sheet part="select">
         <Audience label="Closed" />
         <In state="focus-visible" of="select">
@@ -190,6 +173,23 @@ export function Sheets() {
         <In state="focus-visible" of="input:checked">
           <ModeSwitch aria-label="With the focus" />
         </In>
+      </Sheet>
+
+      <Sheet part="file">
+        <Field type="file" label="Not chosen yet" />
+        <In state="hover" of="input">
+          <Field type="file" label="Under the pointer" hint="A page of HTML, up to 5 MB." />
+        </In>
+        <In state="focus-visible" of="input">
+          <Field type="file" label="With the focus" ref={choose('map.html')} />
+        </In>
+        <Field
+          type="file"
+          label="With an error"
+          ref={choose('everything-that-i-want-to-remember-about-the-summer-in-rome.html')}
+          error="This file is 6.2 MB, and the most is 5 MB."
+        />
+        <Field type="file" label="Disabled" disabled />
       </Sheet>
     </main>
   );

@@ -10,12 +10,12 @@ const LOOKS = ['platform', 'neutral'] as const;
 const PARTS = [
   'button',
   'field',
-  'file',
   'select',
   'checkbox',
   'dialog',
   'disclosure',
   'mode-switch',
+  'file',
 ];
 /** Parts of the test page, where the browser's own styles are still there. */
 const WITHOUT_REACT = {

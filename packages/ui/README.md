@@ -334,7 +334,7 @@ When a part looks different:
    It fetches the new pictures of that run and commits them. Push that commit, and the pipeline is green. It needs `gh`, signed in to GitHub.
 
 - **Only GitHub's machines compare.** A Mac draws letters and edges in another way, so on a laptop the tests open the sheets and compare nothing. To see them there, run `project` and open `/?sheets`. Under the pointer, pressed and with the focus look as at rest there, because only the tests hold a part in such a state.
-- **A new part gets a sheet** in `tests/project/src/sheets.tsx` and its name in `tests/pictures.spec.ts`. The list of a select can be open in one place only, so it has a picture of its own. A class of `ui.css` that is on no sheet fails. The first pictures come from the pipeline too: that run is red, and `approve` takes them over.
+- **A new part gets a sheet** at the end of `tests/project/src/sheets.tsx`, where it moves no other one, and its name in `tests/pictures.spec.ts`. The list of a select can be open in one place only, so it has a picture of its own. A class of `ui.css` that is on no sheet fails. The first pictures come from the pipeline too: that run is red, and `approve` takes them over.
 - **A part that is gone** leaves its pictures behind. A test names them, and you delete them yourself.
 - **Red without a change of ours** can come from a new version of Playwright, or of the libraries of Ubuntu that draw the letters for Safari's engine. Someone then has to look and approve. Ten machines with four kinds of processor made the same pictures to the last byte (2026-12-28), so the machine itself is not a reason.
 - **The look with the font of the system** gets our own font in its pictures, because that font is another one on each machine.
