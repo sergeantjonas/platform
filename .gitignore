@@ -25,3 +25,4 @@ CLAUDE.md
 !.vscode/setup.mjs
 # `pnpm run project` of the package puts it there, as the tests do in their copy.
 packages/ui/tests/project/src/ask.ts
+packages/ui/tests/project/src/query.ts

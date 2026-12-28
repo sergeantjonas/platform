@@ -6,10 +6,12 @@ import { Button, type ButtonProps } from '@vyoh/ui/button';
 import { Checkbox } from '@vyoh/ui/checkbox';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
+import { ListEnd } from '@vyoh/ui/list-end';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
 import { Select, type SelectProps } from '@vyoh/ui/select';
 import { SortHeading, Table } from '@vyoh/ui/table';
 import type { ReactNode } from 'react';
+import { listTexts, someList } from './list.tsx';
 
 const VARIANTS = ['primary', 'outline', 'quiet', 'danger'] as const;
 const STATES = ['hover', 'active', 'focus-visible'] as const;
@@ -310,6 +312,17 @@ export function Sheets() {
         <Bar value={9} max={8} className="text-destructive" />
         <Bars label="Backups of a week" bars={NIGHTS} />
         <Bars label="Backups of a month" bars={MANY} />
+      </Sheet>
+
+      <Sheet part="list-end">
+        <ListEnd list={someList} texts={listTexts} onlyByHand />
+        <ListEnd list={{ ...someList, isFetchingNextPage: true }} texts={listTexts} />
+        <ListEnd
+          list={{ ...someList, isError: true, isFetchNextPageError: true }}
+          texts={listTexts}
+        />
+        <ListEnd list={{ ...someList, hasNextPage: false }} texts={listTexts} />
+        <ListEnd list={{ ...someList, data: undefined, hasNextPage: false }} texts={listTexts} />
       </Sheet>
     </main>
   );

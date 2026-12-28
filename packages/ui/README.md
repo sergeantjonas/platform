@@ -13,6 +13,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `form`                                          | the hook that checks a form and sends it                                              |
 | `tooltip`, `popover`, `message`                 | what appears above the page, in React                                                 |
 | `table`, `bars`, `relative-time`                | a table that sorts, bars, and how long ago something was, in React                    |
+| `list-end`                                      | what stands below a list that comes in pages, in React                                |
 | `button`, `dialog`, `disclosure`, `mode-switch` | the other parts in React                                                              |
 | `vite`                                          | the plugin for Vite                                                                   |
 | `mode.js`                                       | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
@@ -108,7 +109,7 @@ A test finds a choice by its role, as in `page.getByRole('radio', { name: 'Dark'
 
 A test that measures colours in a dialog right after it opens asks for less movement first, with `page.emulateMedia({ reducedMotion: 'reduce' })`. The dialog is still appearing otherwise, and paler.
 
-What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.37 and the time 0.18, or 0.91 for those three together. The styles of all parts together add 2.9 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.37 and the time 0.18, or 0.91 for those three together. The end of a list adds 0.95, with the button in it. The styles of all parts together add 3.0 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
 
 ## Tooltip, popover and message
 
@@ -205,6 +206,35 @@ const link = (props: { className: string; children: ReactNode }, next: Sort) => 
 - **`RelativeTime`** stays true while the page is open. It changes when its text does, looks at the clock once a minute at most in between, and does nothing in a tab that is not in front. `ago` is that of `@vyoh/server/dates`, or any function that gives a `text` and after how many milliseconds that `changesIn`. Make it once, outside the component, or it starts to wait again at each draw. To go by the clock of the server, give `ago` another `now` in there. The moment itself is in `dateTime`, and a `title` can say it to a mouse.
 
 What each adds to the first visit is under "The parts in React".
+
+## The end of a long list
+
+`ListEnd` stands below a list that comes in pages. It asks for the next page near the end, has a button for it, and says when it did not come. It takes what `useInfiniteQuery` gives, and loads nothing of TanStack Query itself.
+
+```tsx
+import { ListEnd } from '@vyoh/ui/list-end';
+
+const list = useInfiniteQuery(pagesOf('/api/artifacts', artifactsSchema));
+
+<ListEnd
+  list={list}
+  texts={{
+    more: texts.showOlder,
+    loading: texts.asking,
+    failed: (error) => (error instanceof Refused ? error.message : texts.noAnswer),
+    again: texts.tryAgain,
+    end: texts.thatIsAll,
+    added: (count, total) => `${count} more, ${total} in all`,
+  }}
+/>;
+```
+
+- **It loads by itself** when its place is less than 600 px below the window, and goes on until it is further away. In a box of its own that scrolls, it starts once it is in view. With `onlyByHand` it waits for a click. Take that when something stands below the list, such as a footer, which would move away each time that someone gets near it.
+- **When a page did not come,** it says so, and asks again only at a click, or when the list itself was asked again and that worked. When only asking the list again failed, it says nothing, and the button is there. That also holds for the first page, so a list needs no other text for a first load that failed. While that is under way, `loading` stands there.
+- **A list with a search or an order** needs a `key` on `ListEnd` that has them in it, such as `key={sort + q}`. Otherwise an error of the last list can show for a moment below the next one.
+- **The focus stays on the button** while rows come. The button goes with the last page, and the focus then goes to the place where it was.
+- **A screen reader** hears that it is loading, and `added` when the rows are there. Put the total in it, because some read the same words only once.
+- **`end`** stands below the last row, also when there was only one page. Leave it out where that says nothing. A list without rows gets no text here: the app says that it is empty.
 
 ## A form
 

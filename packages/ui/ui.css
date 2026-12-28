@@ -717,6 +717,34 @@
     }
   }
 
+  /* Below a list that comes in pages. */
+  .ui-list-end {
+    display: grid;
+    gap: 0.75rem;
+    justify-items: center;
+    padding-block: 1rem;
+    color: var(--muted-foreground);
+    font: 400 var(--text-control) / 1.45 var(--font-sans);
+    text-align: center;
+    /* What someone looks at stays in place, and not this, when rows come above it. */
+    overflow-anchor: none;
+
+    > p {
+      margin: 0;
+    }
+    /* With nothing to see in it. It stays, for the focus. */
+    &:not(:has(> :not(.ui-only-read))) {
+      padding: 0;
+    }
+    > [role="alert"] {
+      color: var(--foreground);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+  }
+
   /* Bars have the colour of their text, so a project gives them another with `color`. */
   .ui-bar {
     --share: 0;
