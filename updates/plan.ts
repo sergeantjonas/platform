@@ -8,7 +8,7 @@ import { planJobs } from './lib/plan.ts';
 const { PLANNED, GITHUB_REPOSITORY, GITHUB_RUN_ATTEMPT, GITHUB_OUTPUT, GITHUB_STEP_SUMMARY } =
   process.env;
 
-const { jobs, report, why } = planJobs(
+const { jobs, why } = planJobs(
   { api, now: Date.now },
   {
     repo: GITHUB_REPOSITORY ?? '',
@@ -18,4 +18,4 @@ const { jobs, report, why } = planJobs(
 );
 console.log(`${jobs}: ${why}`);
 if (GITHUB_STEP_SUMMARY) appendFileSync(GITHUB_STEP_SUMMARY, `${why}\n`);
-if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `jobs=${jobs}\nreport=${report}\n`);
+if (GITHUB_OUTPUT) appendFileSync(GITHUB_OUTPUT, `jobs=${jobs}\n`);

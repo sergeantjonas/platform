@@ -1,5 +1,5 @@
 // How a fact is sent to pulse: by the deployer and the nightly backups on each server,
-// and by the drill on the laptop.
+// by the drill on the laptop, and by the update bot on GitHub.
 //
 // The deployer has no packages in its image. So this file imports none.
 
@@ -16,6 +16,7 @@ export type Fact = {
     | 'gg.vyoh.restore'
     | 'gg.vyoh.backups'
     | 'gg.vyoh.drill'
+    | 'gg.vyoh.update-bot'
     | 'gg.vyoh.way-out';
   subject: string;
   time: string;

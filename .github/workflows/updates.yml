@@ -45,7 +45,6 @@ jobs:
       contents: read
     outputs:
       jobs: ${{ steps.plan.outputs.jobs }}
-      report: ${{ steps.plan.outputs.report }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -143,18 +142,29 @@ jobs:
           BRANCH: ${{ inputs.branch }}
           NODE_BEHIND: ${{ needs.node.outputs.behind }}
 
-  # Tells a check at healthchecks.io that the run was there. It mails the owner when it
-  # heard nothing between 5:17 and 8:17. Also when a job failed, because GitHub mails
-  # that by itself, but not when one was stopped. In step 10 of docs/pulse.md, pulse
-  # takes the place of the check.
+  # Tells pulse how the run went, and when it has to hear of the next one. Not when a job
+  # was stopped, or ran out of time, which GitHub can count as the same: pulse then calls
+  # the run late. A start that found the run of today has nothing to tell.
   report:
     needs: [plan, node, judge, renovate]
-    if: ${{ !cancelled() && !contains(needs.*.result, 'cancelled') && needs.plan.outputs.report == 'true' && github.ref == 'refs/heads/main' && !inputs.branch }}
+    if: ${{ !cancelled() && !contains(needs.*.result, 'cancelled') && needs.plan.outputs.jobs != 'nothing' && github.ref == 'refs/heads/main' && !inputs.branch }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    permissions: {}
+    # GitHub opens it to main only.
+    environment: updates
     steps:
-      - run: |
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: node updates/report.ts
+        env:
+          PULSE_KEY: ${{ secrets.PULSE_KEY }}
+          PLANNED: ${{ github.event_name == 'schedule' || (inputs.planned && !inputs.branch) }}
+          JOBS: ${{ toJSON(needs) }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      # The check at healthchecks.io mails when it heard nothing between 5:17 and 8:17.
+      - if: ${{ !cancelled() }}
+        run: |
           answer=$(curl --silent --show-error --max-time 20 --retry 3 --data-raw "$RUN" "$CHECK")
           echo "$answer"
           # It answers 200 for a check that it does not know, with other words.
