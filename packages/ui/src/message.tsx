@@ -108,7 +108,10 @@ export function Messages({ close }: MessagesProps) {
   const letters = last?.text.length ?? 0;
   const [said, setSaid] = useState<number>();
   useEffect(() => {
-    if (!saying) return;
+    if (!saying) {
+      setSaid(undefined);
+      return;
+    }
     const silence = setTimeout(() => setSaid(saying), SILENCE);
     // Not at once: a dialog that closes in the meantime can cut it off.
     const reading = setTimeout(

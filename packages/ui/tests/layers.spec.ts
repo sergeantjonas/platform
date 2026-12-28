@@ -344,10 +344,13 @@ test.describe('a message', () => {
     for (let i = 0; i < 2; i++) {
       await button(page, 'Ask').click();
       await expect(page.getByRole('dialog').locator('.ui-messages')).toBeVisible();
+      // Long enough for the silence before a message.
+      await page.clock.runFor(300);
       // Safari 18.0 does not close it from a field.
       await button(page, 'Remove in it').focus();
       await page.keyboard.press('Escape');
       await expect(page.locator('main > .ui-messages')).toBeVisible();
+      await page.clock.runFor(300);
     }
     expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([
       'Page removed.',
