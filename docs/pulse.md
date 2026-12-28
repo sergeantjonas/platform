@@ -1,6 +1,6 @@
 # Pulse and the console
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1, 2, 3, 5 and 12 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. The first version after 0.6.0 can take over a contract. `vyoh-argus` answers on the web since 2026-12-28, and has no deployer yet. No project has a secret yet, none is on the second server, and nothing of pulse runs. Its code is in [`pulse`](https://github.com/sergeantjonas/pulse) since 2026-12-28.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 5 and step 12 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. The first version after 0.6.0 can take over a contract. `vyoh-argus` answers on the web since 2026-12-28, and runs projects since that day too. The first one there, `argus-trial`, is a throwaway project with a database and a secret, and stays until step 11. Nothing of pulse runs yet. Its code is in [`pulse`](https://github.com/sergeantjonas/pulse) since 2026-12-28.
 
 Every deploy, backup and server tells pulse what happened, and by when it will report again. When something fails or stays away, pulse sends one message to Discord, which changes to "solved" by itself. It replaces `notify.vyoh.gg`, which only passes on messages. The console shows the owner what runs where and what needs them. Both are projects on the second server, `vyoh-argus`. Grafana shows the logs and numbers of both servers there. Until 2026-12-28 pulse was called the hub and the console the devhub, so older pull requests and notes use those names.
 
@@ -50,22 +50,22 @@ The list in `infra` stays one file. An entry can say `"server": "vyoh-argus"`, a
 - `pnpm platform launch --server vyoh-argus` puts a project there. The other commands find the server in the list.
 - A project moves to another server by hand: its database does not go along.
 
-**argus runs the same programs as `vyoh`:** the deployer, the nightly backups, and one nginx entry for all projects. Ansible puts them there from `infra`, where `servers/` sets up argus already. Two files needed a change for that, and the first has it since step 3:
+**argus runs the same programs as `vyoh`:** the deployer, the nightly backups, and one nginx entry for all projects. Ansible puts them there from `infra`, where `servers/` sets up argus already. Two files needed a change for that:
 
 - `nginx/platform.conf` sent everything on port 80 to https. Now the folder where Let's Encrypt asks for its proof is an exception.
-- `deployer/compose.yaml` wants the key with which `vyoh` sends copies to argus. That key moves to a second file, for `vyoh` only.
+- `deployer/compose.yaml` wanted the key with which `vyoh` sends copies to argus. Now that file is the same on both servers, and a second one has what only one of them needs: the name of the server, and on `vyoh` that key. Compose adds the second file by itself.
 
 What is different on argus:
 
 - **Its certificate** names each address on argus and is proven over port 80. argus cannot get one for `*.vyoh.gg`, because only `vyoh` can answer for that name. It is called `projects` there too, so the nginx entry can stay the same.
 - **Its password** in nginx is another one than on `vyoh`.
 - **By hand, once:** ports 80 and 443 in Hetzner's firewall, the two DNS records of `argus.vyoh.gg` for IPv4 and IPv6, and the password. **By hand, per address:** a DNS record at Namecheap that leads to `argus.vyoh.gg`, because `*.vyoh.gg` points to `vyoh`. After that the name in `servers/inventory.yaml`, and the setup once more. An address that goes takes the other way around, because one name that no longer leads to argus stops the renewal for all of them. So would an nginx entry of its own on port 80 for one of them, such as `logs.vyoh.gg`.
-- **The nightly backup** of its databases is tested on argus and sent to Backblaze only. argus gets only the public key. So it still cannot open the copies that come from `vyoh`.
+- **The nightly backup** of its databases is tested on argus and sent to Backblaze only. argus has only the public key. So it still cannot open the copies that come from `vyoh`. Both servers send to the same bucket, each with a key of its own, because the names of projects are unique over both and `platform backup drill` reads one bucket.
 - Hetzner's own backups stay off. With the disk of argus, the logs, the numbers and the copies of more than 30 days old would be lost.
 
 ## Secrets
 
-Pulse needs the addresses of its Discord channels, and a project cannot get any secret yet. The project file names what it needs, each with an example:
+Pulse needs the addresses of its Discord channels, and until step 1 a project could not get any secret. The project file names what it needs, each with an example:
 
 ```jsonc
 "secrets": { "DISCORD_MUST_ACT": "https://discord.com/api/webhooks/1/example" }
@@ -226,7 +226,7 @@ Grafana sends no warnings, so there is no second message about the same thing.
 - **The ways out are tried beforehand.** Once a day the deployer on `vyoh` asks Discord whether its address still exists, which sends no message. Both read what healthchecks.io answers to a ping. When one of these is wrong, that is a problem like any other.
 - The message of the deployer changes to "solved" too.
 
-**What ends:** seven checks at healthchecks.io, the Cloudflare Worker, GitHub's schedule for the status page and its Python script. The page `status.vyoh.gg` stays on GitHub Pages, where it also opens when both servers are down, and reads its data from pulse. The data for it is open for everyone. It holds the state and the last 24 hours of the projects for `users` and the other sites, and no reasons. When it is old, the page says so.
+**What ends:** eight checks at healthchecks.io, the Cloudflare Worker, GitHub's schedule for the status page and its Python script. The page `status.vyoh.gg` stays on GitHub Pages, where it also opens when both servers are down, and reads its data from pulse. The data for it is open for everyone. It holds the state and the last 24 hours of the projects for `users` and the other sites, and no reasons. When it is old, the page says so.
 
 ## The console's first page
 
@@ -271,7 +271,7 @@ They run from a Compose file in `infra`, like Keycloak will. The images are name
 | Someone else can write in `infra` | They can read no secret. They can take a project off the list, or give one a value of their own or an older one. With another key in `secrets/keys.json` they would read the next value that someone seals, so `platform secret` shows the keys before it asks |
 | A project is taken over | Whoever did it has the secrets of that project, and of no other |
 | Someone has root on a server, or may use Docker there | They can read the secrets of every project on that server |
-| argus is broken into | The copies of backups stay closed, and so do the secrets and the passwords of `vyoh`. Whoever did it can read the logs of both servers and the repo `infra`, and silence every warning |
+| argus is broken into | The copies of backups stay closed, and so do the secrets and the passwords of `vyoh`. Whoever did it can remove the copies on argus. At Backblaze they can hide those of `vyoh` or add false ones, but the real ones stay there for 30 days. They can read the logs of both servers and the repo `infra`, and silence every warning |
 | A project on argus is taken over | It cannot reach the stores of the logs, and has no key of pulse but its own. The key of the console can also change messages once that is built |
 | Pulse's database is lost | It is restored from Backblaze. What it missed since then becomes unknown until the next fact |
 | A clock is wrong | Both servers keep theirs with NTP, and pulse compares the time in the reports of every minute with its own. Those are never sent again later, so an old time means a wrong clock |
@@ -301,7 +301,12 @@ Each step fits one session and can be merged on its own. What goes to a server, 
    - **On `vyoh`** every answer that was measured is the same as before, except that requests of 1 to 8 MB now reach the project. 648 visits to three sites, before, during and after the change, were all answered as usual. The 120 seconds were only seen in the trial, because no project on `vyoh` has an answer that slow.
    - **Without a deployer** there is no list, and nginx then knows no project. In the trial it knew them as soon as the list was there.
    - **Nothing warns yet** when a renewal on argus fails. From step 11 on, pulse warns when a quarter of the certificate's time is left. The first one is valid until 2027-03-27.
-4. **argus runs projects,** in `infra`. The role for the deployer and the backups, with their keys, and `make-backup-keys.mjs` that also makes those for argus. Done when a throwaway project with a database and a secret goes live there through `launch`, a broken version of it goes back, and its backup is opened with `platform backup drill`.
+4. **argus runs projects,** in `infra`. Done on 2026-12-28. The role for the deployer and the backups, with their keys, and `make-backup-keys.mjs` that also makes those for argus. Done when a throwaway project with a database and a secret goes live there through `launch`, a broken version of it goes back, and its backup is opened with `platform backup drill`.
+
+   - **`argus-trial`** answered visitors at `trial.vyoh.gg` with its secret, 13 seconds after argus saw the deploy. A second version passed every check and crashed once it was live. argus brought the first one back by itself, and visitors saw "Not running" for about 3 seconds. The drill opened the copy of its first night and found 2 tables and 2 rows, as it should.
+   - **On `vyoh`** nothing was replaced. Its Compose file is in two parts now, and Compose saw no difference. 120 visits to three sites meanwhile were all answered as usual, and a copy of a night right after it arrived on argus.
+   - **By hand, once:** the setup, the key for the list on GitHub, a check at healthchecks.io, and the key for the bucket. The setup makes the two keys that never leave argus.
+   - **`launch` always names the DNS record** as something left to do for a new project on argus, also when it is there. It does not look at the address before the entry is merged, and after that the address first gives the same page as without the record.
 5. **Pulse finds problems.** Done on 2026-12-28. The project `pulse`: `/api/facts`, the list of senders, the states and `GET /api/state`, with their contract. Done when the tests, with a clock of their own, cover each state and each rule for one cause. They also cover a double, a wrong key, a sender that never came, pulse being away for five minutes and for a day, and the check container. The list of senders is empty until step 6, and the tests have their own: the key of a test is public, so anyone could report with it. Steps 7, 9, 10 and 15 each add their own senders, or pulse would call them late before they exist.
 
    - **The addresses are under `/api`,** as in every project. The plan first had `/facts` and `/state`.
@@ -311,7 +316,7 @@ Each step fits one session and can be merged on its own. What goes to a server, 
 6. **Pulse tells the owner.** Discord, the table of messages, the reminder, and pulse goes live on argus. Done when a fact sent by hand becomes late, gives a message, and that message changes after the next fact. In the tests, a changed row changes the message, a good fact can send one, and a row without a message still gives a problem in `GET /api/state`. Discord that is away for a while loses nothing.
 7. **The deployers report.** The report of every minute, containers, deploys with their reason in the history, and the numbers that Prometheus will fetch. A container is named by its project and its own name, such as `vyoh-gg/api`, and a project is live when all of its containers are. Done when a failed deploy of the throwaway project, a container that keeps stopping and a deployer that is stopped each give one message, and a restart of argus gives none.
 8. **`vyoh` watches pulse.** The deployer's own message and its daily repeat, the outside check, and the daily look at both ways out. Done when `vyoh` sends a message once pulse is stopped, and also when pulse has a wrong address of Discord. With both addresses wrong, the mail comes, after about 50 minutes, and the check stays down.
-9. **The backups report,** and `platform backup drill` too. Done when a night with a database that does not run gives one message, and doing it again after the repair closes that. The check of the nightly backups at healthchecks.io goes.
+9. **The backups report,** and `platform backup drill` too. Done when a night with a database that does not run gives one message, and doing it again after the repair closes that. The two checks of the nightly backups at healthchecks.io go, one for each server.
 10. **The scripts and the bot report:** the copies, the new script for system updates on both servers, and the last job of `updates.yml`, which is there and reports to healthchecks.io until then. Done when each of them was made to fail once and gave its message. The checks of argus and of the update bot at healthchecks.io go.
 11. **Pulse checks the sites.** Done when the throwaway project is on the old list too, was stopped, and both pulse and the old Python script saw it. The rule for certificates is tested with a clock of its own, against the old script. A report may name `vyoh.gg` itself, and `api.vyoh.gg` stays on pulse's own list, because a report has one address per project. Then `status.vyoh.gg` reads from pulse, and the Worker, the schedule and the script go.
 12. **A project takes over a contract,** in `platform`. Done on 2026-12-28. The command that fetches the copy and makes the types, and its check in `verify`. Done when a field that the copy uses and the owner removed makes `verify` red.
@@ -321,7 +326,7 @@ Each step fits one session and can be merged on its own. What goes to a server, 
 13. **The console.** Steps 3 to 6 of the design system come right before it ([`design-system.md`](design-system.md)), and the design brief exists since step 1 there. The page uses the parts of `@vyoh/ui` and the look of the platform's own pages, and has the switch for light and dark. Done when it shows each state, also while pulse is stopped, at phone and desktop size, in light and dark, without errors that axe can find. A choice by hand holds after a reload.
 14. **Logs and numbers.** `monitoring/` in `platform`, the Compose files and the entry for `logs.vyoh.gg` in `infra`. Done when a line of `hello` and one of the system log are found in Grafana, and nothing is missing after argus was away for ten minutes. A request without a key cannot write, a container of a project cannot reach the stores, and the memory is measured on both servers.
 15. **The old senders move.** By then Engram and vyoh.gg run on the platform (steps 9 to 21 of the move), so their backups are in the nightly round and vyoh.gg sends nothing. What is left is `/messages` in pulse, Engram's address, and its nightly jobs. Engram keeps the last result of each job in its database, and sends it again until pulse has it. The check of the walker, the program on the media server that reads Engram's library, stays until Engram reads that library itself. Done when a message and a failed job of Engram reached pulse. Then `notify.vyoh.gg` is switched off.
-16. **The proof,** one evening with the owner. Pulse is stopped, argus is switched off, nginx on `vyoh` is stopped for four minutes, and the deployer on `vyoh` is stopped. Both servers lose their way to Discord. The throwaway project fails a deploy, and a night is done right away with a database that does not run. Done when each gives one message or mail that says what is wrong, and every message closes by itself.
+16. **The proof,** one evening with the owner. Pulse is stopped, argus is switched off, nginx on `vyoh` is stopped for four minutes, and the deployer on `vyoh` is stopped. Both servers lose their way to Discord. A throwaway project fails a deploy, and a night is done right away with a database that does not run. Done when each gives one message or mail that says what is wrong, and every message closes by itself.
 
 Between steps 14 and 15, Engram and vyoh.gg move onto the platform. Step 14 needs only step 7, and can move when that suits better. Steps 1 and 2 of sign-in only touch the new folder `keycloak/`, so they can run beside this plan. Step 7 of the updates changes `launch` and `updates.yml`, so it does not run at the same time as steps 2 and 10 here.
 
