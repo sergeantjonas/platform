@@ -79,6 +79,18 @@ test('a stop waits for what it is doing, tells it, and begins nothing after it',
   expect(log).toEqual([]);
 });
 
+test('a stop during the pause begins nothing more', async () => {
+  const work = vi.fn(async () => {});
+  const { app, listen } = make({ do: work, pause: 100 });
+  await listen();
+  await vi.waitFor(() => expect(work).toHaveBeenCalledTimes(1));
+  // Let go of the work, so that only the pause is left.
+  await wait(20);
+  await app.close();
+  await wait(200);
+  expect(work).toHaveBeenCalledTimes(1);
+});
+
 test.each([
   { where: 'in the check of a new version', env: { DEPLOY_CHECK: 'true' }, runs: [false, false] },
   { where: 'with example secrets', env: { EXAMPLE_SECRETS: 'true' }, runs: [true, false] },

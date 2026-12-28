@@ -24,6 +24,7 @@ export const repeat = (work: Work) => async (app: Server) => {
   let isFailing = false;
 
   async function next(): Promise<void> {
+    if (closing.signal.aborted) return;
     try {
       await work.do(closing.signal);
       if (isFailing) app.log.info(`${work.name} works again`);

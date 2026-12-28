@@ -83,7 +83,10 @@ export function daily(
       }
 
       const run: Run = { name, startedAt, endedAt: null, error: null, tries };
+      // Asking the database takes a moment, and the server can stop in it.
+      if (stop.aborted) return;
       await save(run);
+      if (stop.aborted) return;
       let error: string | null = null;
       try {
         await work(stop);
@@ -117,6 +120,6 @@ function reasonOf(thrown: unknown): string {
     if (name !== 'DrizzleQueryError') texts.push(message);
     error = cause;
   }
-  const text = texts.join(': ').replaceAll('\0', '').slice(0, MOST_TEXT).toWellFormed();
+  const text = texts.join(': ').replaceAll('\0', '').slice(0, MOST_TEXT);
   return text || 'It gave no reason.';
 }

@@ -197,12 +197,12 @@ app.register(
 This needs a database, which remembers the last run of each job. It starts within half a minute of the time, and `needsSecrets` and what is said above hold here too.
 
 - **What was missed is done once,** as soon as the server is back, however many nights it were. A new job has never run, so it also runs at its first start.
-- **It has to be harmless to do twice.** What a stop or a crash cut off is done again at the next start. After three starts for the same day it counts as failed, because a job that takes the server down would otherwise do so for ever.
+- **It has to be harmless to do twice.** What a stop or a crash cut off is done again at the next start, and so is a job that ended while the server stopped. After three starts for the same day it counts as failed, because a job that takes the server down would otherwise do so for ever.
 - **When the clock changes,** it still runs once that day. In spring, a time that is skipped runs when the clock jumps over it. In autumn, a time that comes twice runs the first time.
 - **To say that it failed, it throws.** It then waits for the next day, so what may work a minute later has to be tried again in the job itself. The log has the error every time.
-- **The table has one row per job:** `name`, `startedAt`, `endedAt`, `error` and `tries`. `error` is the text of what was thrown and of its causes, 500 characters at most, and empty when all went well. Of a query that failed, it leaves out the query and its values. With an empty `endedAt` it still runs, or it was cut off. Whatever tells pulse about it later reads this row.
+- **The table has one row per job:** `name`, `startedAt`, `endedAt`, `error` and `tries`. `error` is the text of what was thrown and of its causes, 500 characters at most, and empty when all went well. Of a query that failed, it leaves out the query and its values. With an empty `endedAt` it still runs, or it was cut off. The next run writes over all of it, so whatever tells pulse about a failure has to read it within the day.
 - **A job keeps its name.** Under another one it is a new job, and the old row stays.
-- **A query** still has its limit of 5 seconds (see "With a database").
+- **A query** still has its limit of 5 seconds (see "With a database"). Postgres keeps that limit itself, so when it hangs, the job waits until it is back or the server restarts. `/health` says 503 meanwhile.
 
 ## In the page
 

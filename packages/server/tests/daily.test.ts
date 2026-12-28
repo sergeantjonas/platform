@@ -36,7 +36,10 @@ const running = new Set<() => Promise<void>>();
 type Do = (stop: AbortSignal) => Promise<void>;
 
 /** Starts a server with a job at this moment, and says when the job ran. */
-async function startAt(moment: string, { at = '03:30', work = async () => {} } = {} as Options) {
+async function startAt(
+  moment: string,
+  { at = '03:30', work = async () => {}, needsSecrets }: Options = {},
+) {
   vi.setSystemTime(moment);
   const app = createServer({ name: 'test', logger: false, toJsonSchema: (of) => of });
   const db = openDatabase(app, { jobs });
@@ -45,6 +48,7 @@ async function startAt(moment: string, { at = '03:30', work = async () => {} } =
     name: 'clean up',
     at,
     zone: 'Europe/Brussels',
+    needsSecrets,
     do: async (stop: AbortSignal) => {
       ran.push(new Date().toISOString().slice(0, 16));
       await work(stop);
@@ -73,7 +77,7 @@ async function startAt(moment: string, { at = '03:30', work = async () => {} } =
     row: async () => (await db.select().from(jobs))[0],
   };
 }
-type Options = { at?: string; work?: Do };
+type Options = { at?: string; work?: Do; needsSecrets?: boolean };
 
 /** What a server that was up all the time would have left. */
 const ranAt = (moment: string) =>
@@ -110,6 +114,28 @@ test('nights that were missed are caught up once', async () => {
 test('a new job runs at the first start', async () => {
   const { ran } = await startAt('2026-12-28T15:00:00Z');
   expect(ran).toEqual(['2026-12-28T15:00']);
+});
+
+test('with example secrets, a job that calls others does not run', async () => {
+  vi.stubEnv('EXAMPLE_SECRETS', 'true');
+  const calls = await startAt('2026-12-28T15:00:00Z', { needsSecrets: true });
+  expect(calls.ran).toEqual([]);
+  expect(await calls.row()).toBeUndefined();
+  expect((await startAt('2026-12-28T15:00:00Z')).ran).toHaveLength(1);
+});
+
+test('a stop while it writes down the start does not begin the work', async () => {
+  await postgres.ask(
+    `create function slow() returns trigger language plpgsql as
+     'begin perform pg_sleep(0.5); return new; end';
+     create trigger slow before insert on jobs for each row execute function slow();`,
+    database,
+  );
+  const { ran, stop } = await startAt('2026-12-28T15:00:00Z');
+  await stop();
+  expect(ran).toEqual([]);
+  // It was written down, so it did stop halfway.
+  expect(await postgres.ask('select tries, ended_at is null from jobs', database)).toBe('1|t');
 });
 
 test('in spring, a time that is skipped runs when the clock jumps over it', async () => {
