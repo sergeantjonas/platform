@@ -1,6 +1,6 @@
 # Hub and devhub
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 and 2 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. No project has a secret yet, none is on the second server, and nothing of the hub runs.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1, 2 and 12 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. The first version after 0.6.0 can take over a contract. No project has a secret yet, none is on the second server, and nothing of the hub runs.
 
 Every deploy, backup and server tells the hub what happened, and by when it will report again. When something fails or stays away, the hub sends one message to Discord, which changes to "solved" by itself. It replaces `notify.vyoh.gg`, which only passes on messages. The devhub shows the owner what runs where and what needs them. Both are projects on the second server, `vyoh-argus`. Grafana shows the logs and numbers of both servers there.
 
@@ -222,7 +222,7 @@ From top to bottom: what needs the owner, the servers, the projects, the jobs, a
 - **When the hub does not answer,** everything on the page is unknown, with the age of the last answer.
 - **A backup is only fine** when it was made, tested and stored in every place. Until vyoh.gg and Engram have moved onto the platform, their backups are not in the devhub.
 
-The devhub has no database: everything comes from `GET /state` of the hub. That is the first contract between two projects. The devhub keeps a copy of the hub's `contract.json`, with the commit that it came from, and gets its types from it, as `starter.md` describes under "Contracts". The command for that does not exist yet.
+The devhub has no database: everything comes from `GET /state` of the hub. That is the first contract between two projects. The devhub keeps a copy of the hub's `contract.json`, with the commit that it came from, and gets its types from it. `pnpm platform contract take` writes both, as [`starter.md`](starter.md) describes under "Contracts".
 
 ## Logs and numbers
 
@@ -288,7 +288,10 @@ Each step fits one session and can be merged on its own. What goes to a server, 
 9. **The backups report,** and `platform backup drill` too. Done when a night with a database that does not run gives one message, and doing it again after the repair closes that. The check of the nightly backups at healthchecks.io goes.
 10. **The scripts and the bot report:** the copies, the new script for system updates on both servers, and a last job in `updates.yml`. Done when each of them was made to fail once and gave its message. The check of argus at healthchecks.io goes.
 11. **The hub checks the sites.** Done when the throwaway project is on the old list too, was stopped, and both the hub and the old Python script saw it. The rule for certificates is tested with a clock of its own, against the old script. A report may name `vyoh.gg` itself, and `api.vyoh.gg` stays on the hub's own list, because a report has one address per project. Then `status.vyoh.gg` reads from the hub, and the Worker, the schedule and the script go.
-12. **A project takes over a contract,** in `platform`. The command that fetches the copy and makes the types, and its check in `verify`. Done when a field that the copy uses and the owner removed makes `verify` red.
+12. **A project takes over a contract,** in `platform`. Done on 2026-12-28. The command that fetches the copy and makes the types, and its check in `verify`. Done when a field that the copy uses and the owner removed makes `verify` red.
+
+    - **Tried with the contract of `hello`** in a throwaway project. Every check passed, and its image answered with data of the live `hello`, read with the types of the copy. `hello` has not removed anything from its contract, so only the tests show a removed field.
+    - **For step 13:** the route `GET /state` of pulse has to name `console` as a user. Otherwise every route of pulse counts for the console, also those for the senders.
 13. **The devhub.** Steps 3 to 6 of the design system come right before it ([`design-system.md`](design-system.md)), and the design brief exists since step 1 there. The page uses the parts of `@vyoh/ui` and the look of the platform's own pages, and has the switch for light and dark. Done when it shows each state, also while the hub is stopped, at phone and desktop size, in light and dark, without errors that axe can find. A choice by hand holds after a reload.
 14. **Logs and numbers.** `monitoring/` in `platform`, the Compose files and the entry for `logs.vyoh.gg` in `infra`. Done when a line of `hello` and one of the system log are found in Grafana, and nothing is missing after argus was away for ten minutes. A request without a key cannot write, a container of a project cannot reach the stores, and the memory is measured on both servers.
 15. **The old senders move.** By then Engram and vyoh.gg run on the platform (steps 9 to 21 of the move), so their backups are in the nightly round and vyoh.gg sends nothing. What is left is `/messages` in the hub, Engram's address, and its nightly jobs. Engram keeps the last result of each job in its database, and sends it again until the hub has it. The check of the walker, the program on the media server that reads Engram's library, stays until Engram reads that library itself. Done when a message and a failed job of Engram reached the new hub. Then `notify.vyoh.gg` is switched off.

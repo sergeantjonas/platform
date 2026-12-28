@@ -20,6 +20,7 @@ const USAGE = `pnpm platform launch                    puts the project online, 
 pnpm platform launch --server <name>    the same, on another server than vyoh
 pnpm platform update                    makes the project fit the installed version
 pnpm platform contract                  writes contract.json from the routes
+pnpm platform contract take <repo>      takes over the contract of another project
 pnpm platform secret <NAME>             asks for a secret, and seals it for the server
 pnpm platform dev                       starts the server and the page
 pnpm platform database run <command>    runs a command with the project's database

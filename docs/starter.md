@@ -100,9 +100,9 @@ When the second run is stopped while it waits for the first deploy, the next one
 
 **`pnpm platform dev`** is what `pnpm dev` runs. It picks a free port for the server and gives it to the server and to Vite, so two projects can run at once. With a fixed port, the page of the second project showed the data of the first, without a word.
 
-**`pnpm platform update`** makes a project fit the version of `@vyoh/platform` that is installed: its pipeline, its version of Drizzle, and `contract.json` (see [`updates.md`](updates.md)).
+**`pnpm platform update`** makes a project fit the version of `@vyoh/platform` that is installed: its pipeline, its version of Drizzle, `contract.json`, and the types of the contracts that it took over (see [`updates.md`](updates.md)).
 
-**`pnpm platform contract`** writes `contract.json` from the project's routes (see Contracts).
+**`pnpm platform contract`** writes `contract.json` from the project's routes, and `pnpm platform contract take <account>/<repo>` takes over the contract of another project (see Contracts).
 
 **`pnpm platform verify`, `push` and `deploy`** are the pipeline. They also run on a laptop. Another command, `platform compress`, is for the project's own `build` script. It writes the compressed copies of the page's files.
 
@@ -142,7 +142,7 @@ When the second run is stopped while it waits for the first deploy, the next one
 
 A contract says what others can count on when they use a project's data. It has four parts: the shape of the data, who uses it, how often to expect it, and what a caller does when it is down. It lives in the project that owns the data, first in the code and then in one OpenAPI 3.1 file that is written from it. OpenAPI was chosen because it is the established standard and is not tied to a library: Fastify and NestJS both have an official module that writes it. An npm package per contract would add a release and an approval to every change. A copied TypeScript file would tie every caller to zod.
 
-All numbers and tests in this section are from 2026-12-25, on the laptop, in a copy of `hello`.
+The numbers and tests in this section are from 2026-12-25, on the laptop, in a copy of `hello`. Those about a caller are from 2026-12-28.
 
 **In the code,** a route names the schema of its answer, and of its request when it takes input. The schemas are in `src/contract`. A route that others use also says the other three parts. A sketch, from the trial:
 
@@ -179,7 +179,22 @@ Renaming or removing therefore takes two merges. The first adds the new field be
 
 "Before the change" is the first parent of the commit on GitHub, for a pull request and for a run on `main`, so the pipeline checks out two commits. On a laptop it is the last commit shared with `origin/main`, so commits that are not pushed yet are compared too. An experiment has no `origin/main` and compares with its own `main`. The newest `main` would be wrong: when a second merge has already added a field, the run of the first one would fail on it and leave no image. The check asks GitHub nothing. When there is no earlier commit, or that commit has no contract, only the fit with the routes is checked. When the earlier commit cannot be found at all, the check fails, so it cannot switch itself off. In the pipeline that is a checkout of only one commit, and on a laptop a clone without any `main`.
 
-**A caller** will commit a copy that names the commit it came from, and generate its types from that. `json-schema-to-typescript` 16.0.0 makes types from the schemas in the file, also with TypeScript 7. The two best-known generators for OpenAPI, `openapi-typescript` 7.13.0 and `@hey-api/openapi-ts` 0.99.0, crash on it. The facts that a project announces, such as "episode ready", fit in the same file, under `webhooks`. There the project sends the request, and oasdiff takes that into account: a new field is free, and a removed one is refused. Both wait for the first project that needs them (see Later).
+**A caller takes the contract over** with `pnpm platform contract take <account>/<repo>`. That writes two files in `src/contract/others`, from where the server and the page can both import. For pulse they are:
+
+- `pulse.json`, the file of pulse itself, with the repo and the commit that it came from in front.
+- `pulse.ts`, its types, in one interface with a field for each route: `Pulse['GET /api/state'][200]` is what pulse answers there. They check nothing while the project runs.
+
+Only the routes that name the caller as a user count, so a change for someone else does not stop it. When no route names it, all of them count, and the command says that the owner has to add the caller.
+
+**A field that the owner removed fails `verify` in the caller,** in a check of its own, `copies`. It compares the copy with the newest commit of the owner, using oasdiff, and took 0.3 seconds with the contract of `hello`. What the owner added passes, and the check says that there is something new. After a failure, taking the contract over again brings the new types, and the type check then names the code that still uses the field. A merge at the owner can therefore make the next run of a caller red, also when that run is for something else.
+
+- **When the owner marks a field as deprecated,** the check stays green and says which one it is. Once the field is gone, the check is red. oasdiff would allow that for a copy that was taken over after the mark, because that copy has the mark too. So the check takes the marks out on both sides before it compares.
+- **A copy or types that someone changed** fail. The check fetches the file of the commit that the copy names, and makes the types again.
+- **When GitHub does not answer** three times in a row, the check fails in the pipeline. On a laptop it passes, and says that nothing was compared. Of 800 questions from 20 of GitHub's machines at once, one failed.
+- **The owner has to be a public repo,** because the pipeline of the caller has no key for another one. The command refuses a private one, as `launch` does. The other options were a check on the laptop only, which stops no merge, and a key in the pipeline of every caller.
+- **The types come from `json-schema-to-typescript`,** which also works with TypeScript 7. The two best-known generators for OpenAPI, `openapi-typescript` 7.13.0 and `@hey-api/openapi-ts` 0.99.0, crash on it. `@vyoh/platform` names one exact version, because another one can write the same types differently. It adds 23 MB to the tools of every project, and less than a second to an install without a cache.
+
+The facts that a project announces, such as "episode ready", fit in the same file, under `webhooks`. There the project sends the request, and oasdiff takes that into account: a new field is free, and a removed one is refused. They wait for the first project that needs them (see Later).
 
 vyoh.gg can join without a rewrite. NestJS writes the same kind of file, tested with version 11 and one of its request classes. An answer that is typed with only an interface came out empty, so each route in the file needs a schema. NestJS 12 accepts Standard Schema.
 
@@ -191,10 +206,11 @@ vyoh.gg can join without a rewrite. NestJS writes the same kind of file, tested 
 2. Formatting and lint
 3. Types
 4. The contract: `contract.json` fits the routes, and breaks nothing that was in it before the change
-5. In a project with a database, the migrations: they make the tables that the code names, and the version from before can work after each of them (see [`database.md`](database.md))
-6. API tests
-7. Build of the page and the image, printing the page's compressed size as measured on the files inside the image. The image build takes the Node version from `package.json` and installs pnpm from npm, in the version `package.json` names. The page is built inside the image build, so nothing from the machine's own folders ends up in it. The Dockerfile and the list of files that Docker may read stay in `@vyoh/platform`, so a project has neither.
-8. Page tests against that image, installing the browsers first where they are missing. On GitHub they also need some 220 MB of system libraries. Those come from the mirror of GitHub's machines, and what is not there after a minute from Ubuntu's own: on 2026-12-27 the first gave a machine 100 kB per second, and GitHub stopped the job after 15 minutes. The image runs with the same limits and health check as on the server, from one definition in this repo. The check also fails when the container does not turn healthy in 30 seconds or does not stop cleanly, and it prints the memory in use.
+5. In a project that took over a contract, the copy: the owner still does what it says (see Contracts)
+6. In a project with a database, the migrations: they make the tables that the code names, and the version from before can work after each of them (see [`database.md`](database.md))
+7. API tests
+8. Build of the page and the image, printing the page's compressed size as measured on the files inside the image. The image build takes the Node version from `package.json` and installs pnpm from npm, in the version `package.json` names. The page is built inside the image build, so nothing from the machine's own folders ends up in it. The Dockerfile and the list of files that Docker may read stay in `@vyoh/platform`, so a project has neither.
+9. Page tests against that image, installing the browsers first where they are missing. On GitHub they also need some 220 MB of system libraries. Those come from the mirror of GitHub's machines, and what is not there after a minute from Ubuntu's own: on 2026-12-27 the first gave a machine 100 kB per second, and GitHub stopped the job after 15 minutes. The image runs with the same limits and health check as on the server, from one definition in this repo. The check also fails when the container does not turn healthy in 30 seconds or does not stop cleanly, and it prints the memory in use.
 
 A pull request runs `verify` and never uploads an image. It does check whether its image could be uploaded, so a fault there shows before the merge. A failure blocks the merge. After a merge, `main` runs `verify`, `push` and `deploy`, one merge at a time. Every merge waits its turn (`queue: max`): by default GitHub keeps one waiting run and drops it when the next arrives, which would leave a commit without an image to go back to. The image that goes live is the one that was just tested.
 
@@ -314,7 +330,7 @@ Each step fits one session and is merged on its own. The deploy comes first, bec
 |---|---|
 | Claude plugin, and the check that asks a reason for a library outside the default stack | any time, now that the packages are out |
 | Updates that arrive as pull requests (see [`updates.md`](updates.md)) | before the second project |
-| A caller's copy of a contract with generated types, compared with the owner's current file so that a field marked `deprecated` is noticed, and announced facts in the contract | the first project that uses another's data |
+| Announced facts in the contract | the first project that listens to another one |
 | The devhub keeps the record of what should be live, and replaces the `deploy` branches | once the devhub has a database and sign-in |
 | Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |
 | A second server, and a warning when something expected does not happen (see [`hub.md`](hub.md)) | being built |

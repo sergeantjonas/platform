@@ -1,12 +1,14 @@
 import { api } from './checks/api.ts';
 import { build } from './checks/build.ts';
 import { contract } from './checks/contract.ts';
+import { copies } from './checks/copies.ts';
 import { format } from './checks/format.ts';
 import { migrations } from './checks/migrations.ts';
 import { page } from './checks/page.ts';
 import { setup } from './checks/setup.ts';
 import { types } from './checks/types.ts';
-import { readProject } from './lib/project.ts';
+import { readOwners } from './lib/copies.ts';
+import { type Project, readProject } from './lib/project.ts';
 import { PROJECT_FILE } from './lib/project-file.ts';
 import { CheckFailed, WrongUse } from './lib/run.ts';
 
@@ -14,9 +16,14 @@ type Check = {
   name: string;
   title: string;
   run: () => void | Promise<void>;
-  /** Left out in a project without one. */
-  needsDatabase?: boolean;
+  /** Why this project does not have it, or `undefined` when it does. */
+  leftOut?: (project: Project) => string | undefined;
 };
+
+const noDatabase = ({ database }: Project) =>
+  database === undefined ? `${PROJECT_FILE} asks for no database` : undefined;
+const noCopies = () =>
+  readOwners().length === 0 ? 'this project took over no contract of another one' : undefined;
 
 const all: Check[] = [
   // First, because with another Drizzle the types fail too, and do not say why.
@@ -24,7 +31,8 @@ const all: Check[] = [
   { name: 'format', title: 'Formatting and lint', run: format },
   { name: 'types', title: 'Types', run: types },
   { name: 'contract', title: 'The contract', run: contract },
-  { name: 'migrations', title: 'Migrations', run: migrations, needsDatabase: true },
+  { name: 'copies', title: 'The contracts of others', run: copies, leftOut: noCopies },
+  { name: 'migrations', title: 'Migrations', run: migrations, leftOut: noDatabase },
   { name: 'api', title: 'API tests', run: api },
   { name: 'build', title: 'Build of the page and the image', run: build },
   { name: 'page', title: 'Page tests against the image', run: page },
@@ -41,14 +49,12 @@ export async function verify(wanted: string[]): Promise<void> {
     throw new WrongUse(`No check is called ${unknown.join(' or ')}. There are: ${names}.`);
   }
   // A mistake in the project file would otherwise show only after the first checks.
-  const { database } = readProject();
-  const checks = all.filter((check) => database !== undefined || !check.needsDatabase);
-  const missing = wanted.find((name) => !checks.some((check) => check.name === name));
-  if (missing !== undefined) {
-    throw new CheckFailed(
-      `${PROJECT_FILE} asks for no database, so there is no ${missing} to check.`,
-    );
+  const project = readProject();
+  for (const { name, leftOut } of all) {
+    const reason = wanted.includes(name) ? leftOut?.(project) : undefined;
+    if (reason !== undefined) throw new CheckFailed(`${reason}, so there is no ${name} to check.`);
   }
+  const checks = all.filter(({ leftOut }) => leftOut?.(project) === undefined);
 
   const started = Date.now();
   for (const [index, check] of checks.entries()) {

@@ -7,13 +7,29 @@ import { CheckFailed } from './run.ts';
 
 const OASDIFF = createRequire(import.meta.url).resolve('@oasdiff/oasdiff/bin/oasdiff.js');
 
-type Change = { text: string; operation: string; path: string };
+type Change = { id: string; text: string; operation: string; path: string };
+/** What oasdiff calls it when something is marked, also with an end date that has passed. */
+const MARKED = /-(deprecated|deprecated-with-sunset|sunset-date-too-small)$/;
 
 /**
  * What a caller can no longer count on. Without an earlier contract, this only
  * finds out whether oasdiff can read the new one.
  */
 export function breakingChanges(now: string, before?: string): string[] {
+  // It only warns when a request loses a field that nobody has to send. A
+  // caller that does send it would lose the value without a word.
+  return askOasdiff(['breaking', '--fail-on', 'WARN'], now, before).map(describe);
+}
+
+/** What was marked as deprecated since the earlier contract, so what can go after this. */
+export function newMarks(now: string, before: string): string[] {
+  const changes = askOasdiff(['changelog'], now, before);
+  return changes.filter(({ id }) => MARKED.test(id)).map(describe);
+}
+
+const describe = ({ operation, path, text }: Change) => `${operation} ${path}: ${text}`;
+
+function askOasdiff([command = '', ...options]: string[], now: string, before?: string): Change[] {
   // Outside the project, because oasdiff also reads settings from its folder.
   const folder = mkdtempSync(join(tmpdir(), 'contract-'));
   try {
@@ -22,12 +38,7 @@ export function breakingChanges(now: string, before?: string): string[] {
     const base = before === undefined ? 'contract.json' : 'earlier.json';
     const { status, stdout, stderr } = spawnSync(
       process.execPath,
-      [
-        ...[OASDIFF, 'breaking', base, 'contract.json', '--format', 'json'],
-        // It only warns when a request loses a field that nobody has to send. A
-        // caller that does send it would lose the value without a word.
-        ...['--fail-on', 'WARN'],
-      ],
+      [OASDIFF, command, base, 'contract.json', '--format', 'json', ...options],
       { cwd: folder, encoding: 'utf8' },
     );
     if ((status !== 0 && status !== 1) || !stdout.startsWith('[')) {
@@ -35,8 +46,7 @@ export function breakingChanges(now: string, before?: string): string[] {
         `oasdiff cannot read the contract, or not compare it with the earlier one.\n${stderr || stdout}`,
       );
     }
-    const changes: Change[] = JSON.parse(stdout);
-    return changes.map(({ operation, path, text }) => `${operation} ${path}: ${text}`);
+    return JSON.parse(stdout);
   } finally {
     rmSync(folder, { recursive: true });
   }

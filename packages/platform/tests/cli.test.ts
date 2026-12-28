@@ -38,6 +38,7 @@ test.each([
   [['launch', '--server'], 'Give it nothing, or --server and the name of a server'],
   [['launch', '--server', 'argus'], 'There is no server "argus". There are: vyoh, vyoh-argus.'],
   [['update', '0.4.0'], 'update takes nothing'],
+  [['contract', 'take'], 'Give nothing, to write contract.json from the routes, or `take'],
   [['dev', 'now'], 'dev takes nothing'],
   [['secret'], 'Give the name of one secret, and not its value'],
   [['secret', 'API_KEY', 'made-up'], 'Give the name of one secret, and not its value'],

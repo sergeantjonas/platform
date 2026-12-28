@@ -28,6 +28,7 @@ pnpm platform launch                    # puts the project online, in two runs
 pnpm platform launch --server <name>    # the same, on another server than vyoh
 pnpm platform update                    # makes the project fit the installed version
 pnpm platform contract                  # writes contract.json from the routes
+pnpm platform contract take <repo>      # takes over the contract of another project
 pnpm platform secret <NAME>             # asks for a secret, and seals it for the server
 pnpm platform dev                       # starts the server and the page
 pnpm platform database run <command>    # runs a command with the project's database
@@ -52,10 +53,11 @@ pnpm platform compress <folder>         # writes the compressed copies of a buil
 2. `format`: formatting and lint, with Biome
 3. `types`: the three parts of the project, each with its own `tsconfig` file
 4. `contract`: see below
-5. `migrations`, in a project with a database: see below
-6. `api`: the tests that Vitest finds
-7. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package. A project has none of its own.
-8. `page`: the tests that Playwright finds, against that image. It runs with the project's own limits, and otherwise with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts). When the project has a database, it first starts an empty one as the server has it, and runs the image's own `src/server/migrate.ts` on it.
+5. `copies`, in a project that took over a contract: see below
+6. `migrations`, in a project with a database: see below
+7. `api`: the tests that Vitest finds
+8. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package. A project has none of its own.
+9. `page`: the tests that Playwright finds, against that image. It runs with the project's own limits, and otherwise with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts). When the project has a database, it first starts an empty one as the server has it, and runs the image's own `src/server/migrate.ts` on it.
 
 The tools are the project's own, so it lists them in its `devDependencies`. The image build runs the project's `build` script, which is `vite build && platform compress dist/web`.
 
@@ -77,7 +79,7 @@ pnpm first installs the two, and then the command writes what the new version de
 
 - `.github/workflows/pipeline.yml`. It is the same in every project, so a change of your own in it is gone.
 - `drizzle-orm` and `drizzle-kit` in `package.json`, and the lockfile, in a project with a database that uses them. Both get the version that the installed `@vyoh/server` works with.
-- `contract.json`.
+- `contract.json`, and the types of the contracts that the project took over.
 
 It leaves `schema.ts` and the migrations alone. When `schema.ts` has to change for a new Drizzle, change it in the same pull request, without a migration: `verify` refuses one there, because it cannot read the tables of the version from before.
 
@@ -205,6 +207,27 @@ const noteSchema = z.object({
 
 A route that will go gets `deprecated: true` in its `schema`.
 
+## The contract of another project
+
+```sh
+pnpm platform contract take sergeantjonas/pulse
+```
+
+This writes `src/contract/others/pulse.json`, a copy of the `contract.json` in the newest commit of that repo, and `pulse.ts` with its types. Commit both, and change neither by hand. Once they are there, `take pulse` is enough to bring a newer one. To stop using a contract, remove its two files.
+
+```ts
+import type { Pulse } from '../contract/others/pulse.ts';
+
+type State = Pulse['GET /api/state'][200];
+type Fact = Pulse['POST /api/facts']['body'];
+```
+
+A route has its answers by their status, and `body`, `params`, `querystring` and `headers` when it takes them. The types only have the routes that name this project under `users`. When the owner names it nowhere, they have every route, and the command says so.
+
+`verify` compares the copy with the newest commit of the owner, and refuses it when something that this project uses was removed or changed. Then run `take` again: the check of the types shows the code that has to change. What the owner only added passes, and so does what it marked as deprecated, which the check names. It needs GitHub: without an answer it fails in the pipeline, and on a laptop it says that nothing was compared.
+
+The owner has to be a public repo, because the pipeline reads it without signing in.
+
 ## The shared settings
 
 ```jsonc
@@ -220,7 +243,7 @@ A route that will go gets `deprecated: true` in its `schema`.
 { "extends": ["@vyoh/platform/biome"] }
 ```
 
-A project names its own files under `include`. A list of its own in `biome.json`, under `files.includes`, is added to the shared one. So it names only what else to skip, such as `"!generated"`, and does not start with `"**"`. The shared one skips `contract.json` and the folder `db/migrations`, which commands write. This repo is checked with the same settings.
+A project names its own files under `include`. A list of its own in `biome.json`, under `files.includes`, is added to the shared one. So it names only what else to skip, such as `"!generated"`, and does not start with `"**"`. The shared one skips `contract.json` and the folders `db/migrations` and `src/contract/others`, which commands write. This repo is checked with the same settings.
 
 ## Working on it
 
