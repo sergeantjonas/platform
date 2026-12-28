@@ -114,7 +114,7 @@ It is a container that needs Docker's socket, the server's own network, a volume
 
 It needs more memory with every project, because at its start it asks Docker about all of them at once: 89 MB with 2 projects, 147 MB with 8 and 203 MB with 16, measured without a deploy. On the server it has 512 MB, and used at most 107 MB with two projects and their deploys. When it runs out of memory at its start, it does so again every time, so give it more in time.
 
-The Compose file it runs from on the server is in the private repo `infra`. That file runs the [nightly backups](#nightly-backups) too. The list is in `infra` as well, so git reads it over ssh with a key. The Compose file sets `GIT_SSH_COMMAND` for it.
+The Compose file it runs from on the server is in the private repo `infra`. That file runs the [nightly backups](#nightly-backups) too. A second file there sets `SERVER`, because each server has its own. The list is in `infra` as well, so git reads it over ssh with a key. The Compose file sets `GIT_SSH_COMMAND` for it.
 
 | Variable            | Holds                                          | Without it                 |
 | ------------------- | ---------------------------------------------- | -------------------------- |
