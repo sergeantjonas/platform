@@ -1,4 +1,12 @@
 {
   "extends": "../platform/settings/tsconfig.tools.json",
-  "include": ["src", "tests", "playwright.config.ts"]
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    "declaration": true,
+    "rewriteRelativeImportExtensions": true
+  },
+  "include": ["src"]
 }

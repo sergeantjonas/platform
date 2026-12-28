@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
-import { openPage, serveFiles } from './open.ts';
+import { openPage, openProject, serveFiles } from './open.ts';
 
 const LIGHT = 'rgb(230, 233, 239)';
 const DARK = 'rgb(17, 17, 19)';
@@ -31,26 +31,32 @@ test('follows the system until someone chooses', async ({ page }) => {
   await expect(page.locator('body')).toHaveCSS('background-color', DARK);
 });
 
-test('has the chosen mode in the first frame', async ({ page }) => {
-  await choose(page, 'dark');
-  await page.addInitScript(() => {
-    const seen: string[] = [];
-    Object.assign(window, { seen });
-    const look = () => {
-      if (document.body) seen.push(getComputedStyle(document.body).backgroundColor);
+const pages = {
+  'the test page': openPage,
+  'a page with the plugin': (page: Page) => openProject(page, 'platform'),
+};
+for (const [name, open] of Object.entries(pages)) {
+  test(`has the chosen mode in the first frame of ${name}`, async ({ page }) => {
+    await choose(page, 'dark');
+    await page.addInitScript(() => {
+      const seen: string[] = [];
+      Object.assign(window, { seen });
+      const look = () => {
+        if (document.body) seen.push(getComputedStyle(document.body).backgroundColor);
+        requestAnimationFrame(look);
+      };
       requestAnimationFrame(look);
-    };
-    requestAnimationFrame(look);
+    });
+
+    await open(page);
+
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { seen: string[] }).seen.length))
+      .toBeGreaterThan(3);
+    const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
+    expect([...new Set(seen)]).toEqual([DARK]);
   });
-
-  await openPage(page);
-
-  await expect
-    .poll(() => page.evaluate(() => (window as unknown as { seen: string[] }).seen.length))
-    .toBeGreaterThan(3);
-  const seen = await page.evaluate(() => (window as unknown as { seen: string[] }).seen);
-  expect([...new Set(seen)]).toEqual([DARK]);
-});
+}
 
 test('keeps the choice for a year, for every site under vyoh.gg', async ({ page }) => {
   const soon = Date.now() / 1000 + 60;
