@@ -88,12 +88,19 @@ describe('with a database', () => {
     const waiting = new Promise<void>((resolve) => {
       letGo = resolve;
     });
+    let hasLock = () => {};
+    const locked = new Promise<void>((resolve) => {
+      hasLock = resolve;
+    });
     const change = db.transaction(async (tx) => {
       await tx.update(schema.notes).set({ body: 'changed' }).where(eq(schema.notes.id, 1));
+      hasLock();
       await waiting;
       await tx.select().from(schema.notes);
     });
     const failed = change.catch(() => 'failed');
+    // Otherwise the one below can be first, and then nothing has to wait.
+    await Promise.race([locked, change]);
 
     // Waits for the lock on the row, for longer than a plain query may.
     await db.transaction(async (tx) => {
