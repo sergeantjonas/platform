@@ -70,7 +70,7 @@ The deployer checks the commit and the label of an image before it does anything
 
 ## In the server's code
 
-`@vyoh/server/database` has three functions, so a fix reaches every project. It uses the driver `pg` and Drizzle, as optional peer dependencies: a project with a database lists both itself, and one without installs neither. Its README says how a project uses it.
+`@vyoh/server/database` has three functions and a table, so a fix reaches every project. It uses the driver `pg` and Drizzle, as optional peer dependencies: a project with a database lists both itself, and one without installs neither. Its README says how a project uses it.
 
 **`openDatabase(app, schema)`** returns a typed Drizzle `db`.
 
@@ -91,6 +91,8 @@ The deployer checks the commit and the label of an image before it does anything
 A table that a migration changes stays locked until the last migration is done. A change that rewrites a large table therefore makes visitors wait, and the limit of the deploy is the only end to that.
 
 **`pageOf(order, limit, after)`** makes the next page of a list. It starts where the last one ended, and skips no number of rows. So a row that is added meanwhile makes none come twice, and a page far down is as fast as the first: after 150,000 of 200,000 rows it took 0.2 ms, against 3.6 ms with an `offset` (2026-12-28, on the laptop). It cannot jump to page 7, or say how many there are. Postgres writes where a page ended, because it keeps microseconds and a `Date` of JavaScript only milliseconds. With a `Date`, a list with several rows in one millisecond lost some of them.
+
+**`jobs`** is the table for `daily` of `@vyoh/server/jobs`, with the last run of each job: when it began and ended, and why it failed. A project that has such a job exports the table from its own `schema.ts`, so its migration is one like any other, and `verify` compares it with the database as it does the rest. A later version of the package can give it another column. That one may then be empty, and `verify` asks for `pnpm db:generate` in the project that takes the new version.
 
 **`/health`** answers 503 when the database does not answer, still with the commit and the deploy number. A version that cannot reach its database then never goes live, and the status page warns. Docker does not restart a container for it. The answer comes within 1.5 seconds, because the deployer counts 2 seconds without one as no answer. In a container without its database network it took 7 ms, and 0.8 seconds with a DNS server that never answered (measured on 2026-12-26). In a project with a database, `contract.json` has the 503 too. Adding or dropping it does not count as breaking.
 

@@ -157,23 +157,52 @@ The answer has `items`, and in `next` where the next page starts, which is `null
 
 ## Work that starts by itself
 
-A new version is first tested in a container beside the old one, on the same data. `app.deployment.isCheck` is true there and nowhere else, so work such as sending notifications can wait until the version is live:
-
 ```ts
-const { deployNumber, isCheck } = app.deployment;
-if (deployNumber !== null && !isCheck) sendWaitingNotifications();
+import { repeat } from '@vyoh/server/jobs';
+
+app.register(repeat({ name: 'alerts', do: deliverAlerts, pause: 15_000 }));
 ```
 
-`app.deployment` is there once the app has loaded, so read it in a plugin. The deployer says that it is a check through the variable `DEPLOY_CHECK`.
+`repeat` does something once the server listens, and again 15 seconds after it ended. So it never does the same thing twice at once.
 
-`isCheck` is false in the tests too, and when `pnpm verify` starts the app to read its routes. So the example also looks at `deployNumber`, which is `null` when nothing deployed the app. The image test of `verify` does give it a number, so such work starts there, on an empty database. Stop a timer in an `onClose` hook, or it goes on after the app is closed.
+- **It starts when the server listens,** and not when it is only ready. So a test that uses `inject`, and `pnpm verify` when it reads the routes, start nothing. A test of the work itself lets the app listen on port 0.
+- **Not in the check of a new version.** That one runs beside the old one, on the same data.
+- **`needsSecrets: true`** is for work that calls others. It then stays off where `@vyoh/platform` fills in the example secrets of `platform.jsonc`: in `verify`, also in its image test, and in `pnpm dev`. Other work does run in the image test, on an empty database.
+- **When it fails,** it goes on after the same pause. Only the first failure of a row is in the log, and a line when it works again.
+- **When the server stops,** it waits for the work, and gives up after 8 seconds. `do` gets an `AbortSignal` that says so: pass it to `fetch`, or look at `stop.aborted` between two things.
 
-**With example secrets,** calling others can only fail. `app.deployment.hasExampleSecrets` is true where `@vyoh/platform` fills in the examples from `platform.jsonc`: in `verify`, also in its image test, and in `pnpm dev`. On the server it is false:
+For anything else that starts by itself, `app.deployment` says what runs: `isCheck`, `hasExampleSecrets`, and `deployNumber`, which is `null` when nothing deployed the app. It is there once the app has loaded, so read it in a plugin.
+
+### At a time of day
 
 ```ts
-const { deployNumber, isCheck, hasExampleSecrets } = app.deployment;
-if (deployNumber !== null && !isCheck && !hasExampleSecrets) fetchMatchesEveryNight();
+// src/server/db/schema.ts, and then `pnpm db:generate`
+export { jobs } from '@vyoh/server/database';
 ```
+
+```ts
+// src/server/app.ts
+import { daily } from '@vyoh/server/jobs';
+
+app.register(
+  daily(db, schema.jobs, {
+    name: 'remove old notes',
+    at: '03:30',
+    zone: 'Europe/Brussels',
+    do: (stop) => removeOldNotes(db, stop),
+  }),
+);
+```
+
+This needs a database, which remembers the last run of each job. It starts within half a minute of the time, and `needsSecrets` and what is said above hold here too.
+
+- **What was missed is done once,** as soon as the server is back, however many nights it were. A new job has never run, so it also runs at its first start.
+- **It has to be harmless to do twice.** What a stop or a crash cut off is done again at the next start. After three starts for the same day it counts as failed, because a job that takes the server down would otherwise do so for ever.
+- **When the clock changes,** it still runs once that day. In spring, a time that is skipped runs when the clock jumps over it. In autumn, a time that comes twice runs the first time.
+- **To say that it failed, it throws.** It then waits for the next day, so what may work a minute later has to be tried again in the job itself. The log has the error every time.
+- **The table has one row per job:** `name`, `startedAt`, `endedAt`, `error` and `tries`. `error` is the text of what was thrown and of its causes, 500 characters at most, and empty when all went well. Of a query that failed, it leaves out the query and its values. With an empty `endedAt` it still runs, or it was cut off. Whatever tells pulse about it later reads this row.
+- **A job keeps its name.** Under another one it is a new job, and the old row stays.
+- **A query** still has its limit of 5 seconds (see "With a database").
 
 ## In the page
 
@@ -198,7 +227,7 @@ const made = await ask('/api/notes', noteSchema, { body: { title: 'First' } });
 
 A `File` or a `Blob` as the `body` goes along as it is, with its own type. When it has none, that is the `content-type` of the `headers`, or `application/octet-stream`. The route needs a parser for that type (`addContentTypeParser` of Fastify), and answers 415 without one.
 
-An answer has to be there in full within 15 seconds. What is sent gets a second more for every 50 kB, so a file of 5 MB has 115 seconds, because a page cannot see how far it has come. For an answer that takes longer, or one that has to be there sooner, give `ask` a `timeout` in whole milliseconds. A change that ran out of time can have happened all the same, as with any `Unreachable`.
+An answer has to be there in full within 15 seconds. What is sent gets a second more for about every 50 kB, so a file of 5 MB has 115 seconds, because a page cannot see how far it has come. For an answer that takes longer, or one that has to be there sooner, give `ask` a `timeout` in whole milliseconds. A change that ran out of time can have happened all the same, as with any `Unreachable`.
 
 An answer without content fits a schema that expects none, such as `z.undefined()`. What was cancelled with `signal` throws what `fetch` throws. The texts of these errors leave out what follows the `?` in the address, because the page can report them.
 
@@ -222,7 +251,7 @@ const rename = useMutation({
 The project installs `@tanstack/react-query` itself. `from` and `pagesOf` make options for its own hooks, so everything else in its documentation is as it says there.
 
 - **An answer stays fresh for a minute.** With 0, as TanStack Query has it, a page can ask a second time for what its loader or a hover asked just before. After that minute, coming back to the tab asks again. A query that has to be fresher sets its own `staleTime`.
-- **A query asks once more,** and only after `Unreachable`. So one that hangs is an error after about 31 seconds. For another limit, give the query a `queryFn` of its own: `{ ...from(address, schema), queryFn: ({ signal }) => ask(address, schema, { signal, timeout: 5_000 }) }`. A mutation does not, because what it asks for could then happen twice. For a client of your own, `retry` of `@vyoh/server/page` is this rule.
+- **A query asks once more,** and only after `Unreachable`. So one that hangs is an error after about 31 seconds. For another limit, give the query a `queryFn` of its own: `{ ...from(address, schema), queryFn: ({ signal }) => ask(address, schema, { signal, timeout: 5_000 }) }`. A mutation does not ask again, because what it asks for could then happen twice. For a client of your own, `retry` of `@vyoh/server/page` is this rule.
 - **The key is the address in parts,** so nobody writes one. For `setQueryData` it is `from(…).queryKey`. The third argument is what stands after the `?`, and what is `undefined` in it is left out.
 - **`meta.changes`** names the addresses that a change makes old. `/api/notes` stands for the list, each of its pages and `/api/notes/12`, and not for `/api/notes-of-others`. What is on the screen is asked again before the mutation is done, so its button stays busy until then. The rest is asked again when a page needs it. After a refusal nothing is old. After any other error it is, because the server can have done it all the same.
 - **`pagesOf`** is for an answer with `items` and `next`. Its `data` is one list of all items. After a change nobody waits for it, because its pages are asked one after another.
