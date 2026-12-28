@@ -487,7 +487,9 @@ test('listens to nothing while it is closed', async ({ page }) => {
   await page.addInitScript(() => {
     const live: string[] = [];
     Object.assign(window, { live });
-    const drop = (type: string) => live.splice(live.indexOf(type), 1);
+    const drop = (type: string) => {
+      if (live.includes(type)) live.splice(live.indexOf(type), 1);
+    };
     for (const target of [window, window.visualViewport]) {
       if (!target) continue;
       const [add, remove] = [target.addEventListener, target.removeEventListener];

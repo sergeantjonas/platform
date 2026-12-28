@@ -103,14 +103,18 @@ export function Messages({ close }: MessagesProps) {
   const last = all.find(({ id }) => id === newest);
   const says = last?.id === read.id ? read.place === here : isLast;
   const saying = says ? last?.id : undefined;
+  const letters = last?.text.length ?? 0;
   useEffect(() => {
     if (!saying) return;
-    // Not at once: a dialog that closes right after it can cut it off.
-    const timer = setTimeout(() => {
-      read = { id: saying, place: here };
-    }, 1000);
+    // Not at once: a dialog that closes in the meantime can cut it off.
+    const timer = setTimeout(
+      () => {
+        read = { id: saying, place: here };
+      },
+      Math.max(1000, letters * 70),
+    );
     return () => clearTimeout(timer);
-  }, [saying, here]);
+  }, [saying, letters, here]);
   return (
     <>
       {/* Always there, because a screen reader only hears of a change in what it knows. */}
