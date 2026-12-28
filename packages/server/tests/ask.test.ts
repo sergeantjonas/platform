@@ -143,7 +143,7 @@ test.each(['never', 'stuck'])('%s: what takes too long is no answer', async (pat
     (error) => error,
   );
   expect(late).toBeInstanceOf(Unreachable);
-  expect(late.message).toBe(`${server}/${path} did not answer within 0.1 seconds.`);
+  expect(late.message).toBe(`${server}/${path} did not answer within 0.1 s.`);
 });
 
 test('what was cancelled stays that, also with a limit', async () => {
@@ -157,9 +157,10 @@ test('what was cancelled stays that, also with a limit', async () => {
   await expect(ask(`${server}/never`, noteSchema, unused)).rejects.toThrow(Unreachable);
 });
 
-test('a larger file gets more time, unless the app says how much', async () => {
+test('what is larger gets more time, unless the app says how much', async () => {
   const limits = vi.spyOn(AbortSignal, 'timeout');
   const send = async (options: { body?: unknown; timeout?: number }) => {
+    limits.mockClear();
     // Too large for the server, which says so. Only the limit counts here.
     await ask(`${server}/file`, z.any(), options).catch(() => {});
     return limits.mock.lastCall?.[0];
@@ -167,6 +168,7 @@ test('a larger file gets more time, unless the app says how much', async () => {
   const file = new Blob([new Uint8Array(5_000_000)]);
   expect(await send({ body: file })).toBe(115_000);
   expect(await send({ body: file, timeout: 60_000 })).toBe(60_000);
+  expect(await send({ body: 'x'.repeat(500_000) })).toBe(25_000);
   expect(await send({ body: NOTE })).toBe(15_000);
   expect(await send({})).toBe(15_000);
   limits.mockRestore();

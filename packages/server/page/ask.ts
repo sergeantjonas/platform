@@ -35,14 +35,17 @@ export class UnexpectedAnswer extends Error {
 type Options = Omit<RequestInit, 'body'> & {
   /** Sent as JSON, and a file as it is. With POST unless `method` says otherwise. */
   body?: unknown;
-  /** After how many milliseconds it gives up. Left out, 15 seconds, and longer for a file. */
+  /**
+   * After how many milliseconds it gives up, a whole number above zero. Left out, that is
+   * 15 seconds, and more when much is sent.
+   */
   timeout?: number;
 };
 
-// More than the server needs for its slowest query, with the wait for a connection.
+// Well over what the server gives one query, with its wait for a connection.
 const TIME_LIMIT_MS = 15_000;
-// A slow phone sends about this much, and a page cannot see how far a file has come.
-const FILE_BYTES_PER_MS = 50;
+// A slow phone sends about this much, and a page cannot see how far it has come.
+const BYTES_PER_MS = 50;
 
 /**
  * Asks the server, and gives back what it answers once that fits the contract. Otherwise
@@ -57,12 +60,14 @@ export async function ask<Schema extends StandardSchemaV1>(
   // What comes after it can hold what someone typed, and these texts end in the log.
   const [asked] = address.split('?');
   const isFile = body instanceof Blob;
-  const limit = timeout ?? TIME_LIMIT_MS + (isFile ? Math.ceil(body.size / FILE_BYTES_PER_MS) : 0);
+  const sent = isFile ? body : JSON.stringify(body);
+  const size = sent instanceof Blob ? sent.size : (sent?.length ?? 0);
+  const limit = timeout ?? TIME_LIMIT_MS + Math.floor(size / BYTES_PER_MS);
   const outOfTime = AbortSignal.timeout(limit);
   const cancelled = options.signal;
   const lost = (error: unknown) => {
     if (cancelled?.aborted) throw error;
-    const within = outOfTime.aborted ? ` within ${limit / 1_000} seconds` : '';
+    const within = outOfTime.aborted ? ` within ${limit / 1_000} s` : '';
     throw new Unreachable(`${asked} did not answer${within}.`, { cause: error });
   };
 
@@ -73,7 +78,6 @@ export async function ask<Schema extends StandardSchemaV1>(
     headers.set('content-type', own || 'application/json');
     options = { ...options, method: options.method ?? 'POST', headers };
   }
-  const sent = isFile ? body : JSON.stringify(body);
   // Also for the content of the answer, which can stop halfway.
   const signal = cancelled ? AbortSignal.any([cancelled, outOfTime]) : outOfTime;
   const response = await fetch(address, { ...options, signal, body: sent }).catch(lost);
