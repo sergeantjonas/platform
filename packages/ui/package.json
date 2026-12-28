@@ -37,13 +37,25 @@
       "types": "./dist/form.d.ts",
       "default": "./dist/form.js"
     },
+    "./message": {
+      "types": "./dist/message.d.ts",
+      "default": "./dist/message.js"
+    },
     "./mode-switch": {
       "types": "./dist/mode-switch.d.ts",
       "default": "./dist/mode-switch.js"
     },
+    "./popover": {
+      "types": "./dist/popover.d.ts",
+      "default": "./dist/popover.js"
+    },
     "./select": {
       "types": "./dist/select.d.ts",
       "default": "./dist/select.js"
+    },
+    "./tooltip": {
+      "types": "./dist/tooltip.d.ts",
+      "default": "./dist/tooltip.js"
     },
     "./vite": {
       "types": "./dist/vite.d.ts",

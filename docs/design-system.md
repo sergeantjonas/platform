@@ -11,7 +11,7 @@ How a project is made is in [`starter.md`](starter.md), and how new versions rea
 | Shared | A project's own |
 |---|---|
 | names of the tokens | their values: colours, fonts, corners, depth, density, labels, movement |
-| parts with behaviour: button, field, select, checkbox, dialog, rows that open, and later menu, tooltip and messages | cards, headings, strips of figures, navigation, and the layout |
+| parts with behaviour: button, field, select, checkbox, dialog, rows that open, tooltip, popover, message, and later a menu | cards, headings, strips of figures, navigation, and the layout |
 | the rules that no look may break | everything above those rules |
 
 A part is shared when it has rules for the keyboard, the focus or a screen reader. In vyoh.gg and Engram those parts behave the same, while their cards and rows have only the idea in common.
@@ -100,12 +100,13 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licences, and its brief beside it |
 | `vite` | the plugin: it puts `mode.js` in the page, holds the page in the mode of a look with only one, and has the setting for Vite |
 | `button`, `field`, `select`, `checkbox`, `dialog`, `disclosure`, `mode-switch` | the parts in React. `field` has a line of text and a larger one, and `disclosure` is for rows that open |
+| `tooltip`, `popover`, `message` | what appears above the page, in React |
 | `form` | the hook that checks a form with the schema of its contract, sends it, and gives each field its error |
 | `test` | the check of a look, for the page tests of a project |
 
 **The parts are styled with plain CSS classes** that read only tokens. Keycloak can pass a class name to a page and nothing else, so a variant is a class too: `ui-button ui-button-primary`. A class of Tailwind in a project wins over them.
 
-**The browser's own elements come first.** Button, field, select, checkbox, dialog and rows that open are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.29, and field, select and checkbox 0.42 together. The CSS of all parts together adds 1.7 kB to its styles. It stays one file: the sign-in page would save about 0.7 kB of its 49 without the parts that it does not use.
+**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.29, and field, select and checkbox 0.42 together. The CSS of all parts together adds 2.0 kB to its styles. It stays one file: the sign-in page would save about 1 kB of its 49 without the parts that it does not use.
 
 **The open list of a select** has our look in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system, below a field that looks the same everywhere. A select of Base UI has its look in every browser, for 43 kB.
 
@@ -115,7 +116,12 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 
 **Every part survives a page that a server draws.** The tests draw each one on a server and let a browser take it over, and any warning of React fails them.
 
-Base UI, a library for behaviour without a look, comes in with the first menu, tooltip or message. For a menu and a tooltip that is 48 kB, half of the script that `hello` loads. Placing them with CSS alone works in all browsers only since 2026-12-08, which is too new.
+**Tooltip, popover and message are on the browser's `popover`,** which every supported browser has. It puts them above everything else, and it closes a popover at Escape and at a click beside it. The three add 1.7 kB together. Their place comes from a small script, because placing them with CSS alone works in all browsers only since 2026-12-08, which is too new. Three things that someone could count on are not there: an arrow, tooltips that show at once after the first one, and a key that jumps to a message.
+
+- **A tooltip does not show on a phone,** where nothing hovers. A screen reader reads it there too. It is never the only place for something that matters.
+- **A message goes after 8 seconds,** and one with something to do, such as "Undo", stays until someone closes it. In an open dialog the dialog shows the messages, because all that is outside it is dead.
+
+**A menu will be on Base UI,** a library for behaviour without a look, because of its arrow keys and its letters that jump. It is about 45 kB, and comes in with the first menu.
 
 **What is not shared** can be copied from shadcn into a project, and is the project's own from then on.
 
@@ -234,7 +240,7 @@ Each step fits one session and is merged on its own. A release and every setting
 
 | What | When |
 |---|---|
-| Menu, tooltip and messages, on Base UI | the first screen that needs one |
+| A menu, on Base UI | the first screen that needs one |
 | Pictures in a project | when an update breaks a project's own CSS rule |
 | The switch in the template | when a second project wants it |
 | Parts in Angular, or an Angular example on the public page | the first Angular project |

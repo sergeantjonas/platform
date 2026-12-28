@@ -302,10 +302,109 @@
     margin-top: 1rem;
   }
 
+  /*
+   * Three layers above the page. The browser decides when each is there. The place of the
+   * first two comes from a script, and until then they are where they stand on the page.
+   */
+  .ui-popover,
+  .ui-tooltip,
+  .ui-messages {
+    box-sizing: border-box;
+    position: fixed;
+    inset: auto;
+    /* Not as wide as what is left beside its button. */
+    width: max-content;
+    max-width: min(20rem, 100% - 1rem);
+    margin: 0;
+  }
+  .ui-popover,
+  .ui-tooltip,
+  .ui-message {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--popover);
+    color: var(--foreground);
+    box-shadow: var(--shadow-overlay);
+    /* What stands around its button, such as the head of a table, can have others. */
+    font: 400 var(--text-control) / 1.45 var(--font-sans);
+    letter-spacing: normal;
+    text-align: start;
+    text-transform: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    transition:
+      opacity var(--duration) var(--ease),
+      transform var(--duration) var(--ease);
+  }
+  .ui-popover {
+    padding: 0.875rem 1rem;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .ui-tooltip {
+    max-width: min(16rem, 100% - 1rem);
+    border-color: transparent;
+    border-radius: min(var(--radius), 0.5rem);
+    padding: 0.25rem 0.5rem;
+    background: var(--foreground);
+    color: var(--background);
+    font-size: calc(var(--text-control) - 0.0625rem);
+
+    /* Without its own ground it needs an edge. */
+    @media (forced-colors: active) {
+      border-color: CanvasText;
+    }
+  }
+  .ui-messages {
+    inset: auto 0 calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    max-width: min(28rem, 100% - 1rem);
+    margin-inline: auto;
+    border: 0;
+    padding: 0;
+    /* The shadow of a message falls outside. */
+    overflow: visible;
+    background: none;
+    list-style: none;
+  }
+  .ui-message {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: fit-content;
+    margin: 0.5rem auto 0;
+    padding: 0.375rem 0.375rem 0.375rem 1rem;
+
+    > span {
+      flex: 1;
+      margin-right: 0.5rem;
+    }
+    > button {
+      flex-shrink: 0;
+    }
+  }
+  @starting-style {
+    .ui-popover:popover-open,
+    .ui-tooltip:popover-open,
+    .ui-message {
+      opacity: 0;
+      transform: var(--enter);
+    }
+  }
+  /* For a screen reader only. */
+  .ui-only-read {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
   .ui-button:focus-visible,
   .ui-input:focus-visible,
   .ui-checkbox:focus-visible,
-  .ui-dialog:focus-visible {
+  .ui-dialog:focus-visible,
+  .ui-popover:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
