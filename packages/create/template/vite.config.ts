@@ -22,6 +22,8 @@ export default defineConfig({
   },
   server: {
     // In development Vite serves the page and passes the rest on to Fastify.
-    proxy: { '/api': server, '/health': server },
+    // Written out, because the short form gives the server another host than the page has.
+    // It then takes a change from a phone in the same network for one from another site.
+    proxy: { '/api': { target: server }, '/health': { target: server } },
   },
 });
