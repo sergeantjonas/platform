@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { inject, type TestContext, vi } from 'vitest';
 import type { Server } from '../src/backup/places.ts';
 import { docker, dockerOutput } from '../src/docker.ts';
+import type { Fact } from '../src/pulse/send.ts';
 import { RECEIVER } from './versions.ts';
 
 export type Fault =
@@ -211,6 +212,33 @@ export async function standInForHealthchecks(context: Context, answers: string[]
     response.end(answer);
   });
   return { address: `${address}/the-check`, reports };
+}
+
+/** Answers like pulse, to who has the key. */
+export async function standInForPulse(context: Context) {
+  const key = randomUUID();
+  const facts: { source: string; fact: Fact }[] = [];
+  const pulse = {
+    key,
+    facts,
+    /** As nginx answers when no pulse is there. */
+    isAway: false,
+    /** Of a type that it says is wrong. */
+    refuses: undefined as Fact['type'] | undefined,
+    address: '',
+  };
+  pulse.address = await listen(context, async (request, response) => {
+    const { source, ...fact } = JSON.parse(Buffer.concat(await request.toArray()).toString());
+    if (pulse.isAway) return response.writeHead(502).end('<h1>Not running</h1>');
+    if (request.headers.authorization !== `Bearer ${key}`) {
+      return json(response, 401, { message: 'This needs a key' });
+    }
+    if (fact.type === pulse.refuses) return json(response, 400, { message: 'body.data: is wrong' });
+    const duplicate = facts.some((one) => one.source === source && one.fact.id === fact.id);
+    if (!duplicate) facts.push({ source, fact });
+    json(response, 200, { duplicate, lastRoundAt: null });
+  });
+  return pulse;
 }
 
 async function listen(

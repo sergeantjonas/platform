@@ -1,10 +1,12 @@
-import { rename } from 'node:fs/promises';
+import { mkdtemp, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, inject, test } from 'vitest';
 import { docker, labelsOf } from '../src/docker.ts';
+import type { Fact } from '../src/pulse/send.ts';
 import { deployerContainer, entryOf } from './deployer.ts';
 import { publish, publishTo, removeAfterwards, versionOf } from './projects.ts';
 import { writeDeploy, writeList } from './repos.ts';
+import { standInForPulse } from './stand-ins.ts';
 import { type Fault, OWNER, PREFIX } from './versions.ts';
 import { ask } from './visitor.ts';
 
@@ -132,6 +134,91 @@ describe.concurrent("the deployer's own image", () => {
     await deployer.says('1 is back');
     expect(await ask(project.port)).toBe(1);
     expect(await deployer.history()).toEqual(['stopped 1 live', 'stopped 2 failed']);
+  });
+
+  test('reports to pulse, and loses nothing while that is away', async (context) => {
+    const { expect, onTestFinished } = context;
+    const project = entryOf('reported', 2140);
+    removeAfterwards(project, onTestFinished);
+    await publish(project, 'none', 'turns unhealthy', 'none, and newer');
+    const pulse = await standInForPulse(context);
+    const files = await mkdtemp(join(inject('stateDirectory'), 'pulse-'));
+    await writeFile(join(files, 'pulse-key'), `${pulse.key}\n`);
+    const more = [
+      ...['--add-host', 'host.docker.internal:host-gateway', '--volume', `${files}:/keys:ro`],
+      ...['--env', `PULSE=${pulse.address.replace('localhost', 'host.docker.internal')}`],
+      ...['--env', 'PULSE_KEY=/keys/pulse-key'],
+    ];
+    const deployer = await deployerContainer('reporter', inject('registry'), onTestFinished, {
+      more,
+    });
+    const { repos } = deployer;
+    writeList(repos, [project]);
+    writeDeploy(repos, project, 1, 'none');
+    await deployer.start();
+    await deployer.says(`${project.name}: 1 is live`);
+    /** What pulse heard about something, in that order. */
+    const heard = (type: Fact['type'], subject: string) =>
+      pulse.facts.filter(({ fact }) => fact.type === type && fact.subject === subject);
+    const deploys = () =>
+      heard('gg.vyoh.deploy', project.name).map(({ fact }) => {
+        const { deployNumber, outcome, text } = fact.data;
+        return `${deployNumber} ${outcome}${text ? `: ${text}` : ''}`;
+      });
+    await expect.poll(deploys, { timeout: 10_000 }).toEqual(['1 ok']);
+    const { commit } = versionOf(project, 1, 'none');
+    const report = () => heard('gg.vyoh.server', 'vyoh').at(-1);
+    await expect
+      .poll(() => report()?.fact.data.projects, { timeout: 10_000 })
+      .toEqual([
+        {
+          name: project.name,
+          address: project.address,
+          live: { deployNumber: 1, commit },
+          wanted: { deployNumber: 1, commit },
+          hold: null,
+        },
+      ]);
+    const newest = report();
+    expect(newest?.source).toBe('deployer.vyoh');
+    const data: Record<string, unknown> = newest?.fact.data ?? {};
+    const { containers, databases, disk, memory, nextBefore } = data;
+    expect(containers).toContainEqual({
+      name: `${project.name}/app`,
+      status: 'running',
+      restarts: 0,
+      memory: expect.any(Number),
+      memoryLimit: 256 * 1024 ** 2,
+      cpuSeconds: expect.any(Number),
+    });
+    expect(databases).toEqual(expect.any(Array));
+    expect(disk).toEqual({ free: expect.any(Number), total: expect.any(Number) });
+    expect(memory).toEqual({ available: expect.any(Number), total: expect.any(Number) });
+    const time = Date.parse(newest?.fact.time ?? '');
+    expect(Date.parse(String(nextBefore)) - time).toBe(5 * 60 * 1000);
+
+    // It goes on deploying without pulse, and says so once.
+    pulse.isAway = true;
+    await deployer.says('reporting: pulse does not take it: 502');
+    writeDeploy(repos, project, 2, 'turns unhealthy');
+    await deployer.says(`${project.name}: 1 is back`);
+    writeDeploy(repos, project, 3, 'none, and newer');
+    await deployer.says(`${project.name}: 3 is live`);
+    await deployer.kill();
+    await deployer.start();
+    await deployer.says('reporting: pulse does not take it: 502', 2);
+    expect(deploys()).toEqual(['1 ok']);
+    const reports = heard('gg.vyoh.server', 'vyoh').length;
+    pulse.isAway = false;
+    // The newest first, so that the one that failed is no problem any more.
+    const failed = expect.stringMatching(/^2 failed: (Docker found it|it gave no good answer)/);
+    await expect.poll(deploys, { timeout: 10_000 }).toEqual(['1 ok', '3 ok', failed]);
+    await deployer.says('reporting: the last error is over');
+    // The reports of that time are gone. The next ones say more.
+    const [first] = heard('gg.vyoh.server', 'vyoh').slice(reports);
+    expect(first?.fact.data.projects).toMatchObject([{ live: { deployNumber: 3 } }]);
+    // The version that broke was no container that does not stay up.
+    expect(heard('gg.vyoh.container', `${project.name}/app`)).toEqual([]);
   });
 
   test('does not start without the name of its server', async ({ onTestFinished }) => {

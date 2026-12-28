@@ -1,0 +1,70 @@
+const ANSWER_MS = 10_000;
+const MOST_TEXT = 500;
+
+/** The part of a CloudEvent that differs, as `contract.json` of pulse describes it. */
+export type Fact = {
+  id: string;
+  type: 'gg.vyoh.server' | 'gg.vyoh.container' | 'gg.vyoh.deploy' | 'gg.vyoh.restore';
+  subject: string;
+  time: string;
+  data: { outcome: 'ok' | 'failed'; text?: string; [more: string]: unknown };
+};
+
+export type Pulse = {
+  /** Such as `https://pulse.vyoh.gg`. */
+  address: string;
+  /** Without spaces or line breaks: `fetch` would name the whole key in its error. */
+  key: string;
+  /** What pulse calls this deployer. */
+  source: string;
+};
+
+/**
+ * Sends one fact. Returns why pulse will never take it, if so. Throws when a later try
+ * can work, also when pulse does not know the key: its list can get that later.
+ */
+export async function send(
+  { address, key, source }: Pulse,
+  { data, ...fact }: Fact,
+): Promise<string | undefined> {
+  const text = data.text === undefined ? {} : { text: cut(data.text) };
+  let status: number;
+  let answer: string;
+  try {
+    const response = await fetch(`${address}/api/facts`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${key}`, 'content-type': 'application/cloudevents+json' },
+      body: JSON.stringify({ specversion: '1.0', source, ...fact, data: { ...data, ...text } }),
+      // Another address must not get the key.
+      redirect: 'error',
+      signal: AbortSignal.timeout(ANSWER_MS),
+    });
+    status = response.status;
+    answer = await response.text();
+  } catch (error) {
+    const { message, cause } = error as Error;
+    throw new Error(`pulse gave no answer: ${cause instanceof Error ? cause.message : message}`);
+  }
+  const { duplicate, message } = parse(answer);
+  if (status === 200 && typeof duplicate === 'boolean') return undefined;
+  const why = `${status} ${typeof message === 'string' ? message : 'without a reason'}`;
+  if (status === 400) return why;
+  throw new Error(`pulse does not take it: ${why}`);
+}
+
+/** Pulse refuses a longer one, and half an emoji too. */
+export function cut(text: string): string {
+  const whole = text.replaceAll('\0', '').toWellFormed().trim() || 'without a reason';
+  if (whole.length <= MOST_TEXT) return whole;
+  // Without the first half of what was cut in two.
+  return `${whole.slice(0, MOST_TEXT - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
+}
+
+function parse(text: string): { duplicate?: unknown; message?: unknown } {
+  try {
+    return JSON.parse(text) ?? {};
+  } catch {
+    // Of nginx, when no pulse is there.
+    return {};
+  }
+}

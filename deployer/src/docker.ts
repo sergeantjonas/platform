@@ -50,22 +50,29 @@ export function dockerOutput(
   });
 }
 
-/** Runs `docker` with an open file as its input or output, for what does not fit in memory. */
+/**
+ * Runs `docker` with an open file as its input or output, for what does not fit in
+ * memory. Returns what it printed when that goes in no file.
+ */
 export function dockerWithFile(
   args: string[],
   { input, output }: { input?: number; output?: number },
   timeout: number,
-): Promise<void> {
+): Promise<string> {
   return new Promise((resolve, reject) => {
-    const stdio = [input ?? 'ignore', output ?? 'ignore', 'pipe'] as const;
+    const stdio = [input ?? 'ignore', output ?? 'pipe', 'pipe'] as const;
     const command = spawn('docker', args, { stdio: [...stdio], timeout, killSignal: 'SIGKILL' });
+    let printed = '';
+    command.stdout?.setEncoding('utf8').on('data', (data) => {
+      printed += data;
+    });
     let said = '';
     command.stderr?.on('data', (data) => {
       said += data;
     });
     command.on('error', reject);
     command.on('close', (code, signal) => {
-      if (code === 0) return resolve();
+      if (code === 0) return resolve(printed);
       if (command.killed) return reject(new TookTooLong(args));
       if (code === null) return reject(new Error(`docker ${args[0]} was stopped by ${signal}`));
       reject(new DockerRefused(said.trim().replace(/\s*\n\s*/g, ' ') || `exit code ${code}`));

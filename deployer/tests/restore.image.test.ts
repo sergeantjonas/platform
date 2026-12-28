@@ -10,7 +10,7 @@ import { dump } from '../src/dump.ts';
 import { readFacts, writeFacts } from '../src/files.ts';
 import { restoreIfAsked } from '../src/restore.ts';
 import { deployerContainer } from './deployer.ts';
-import { appsOf, killAt, liveProject, query, stateOf } from './halfway.ts';
+import { appsOf, historyOf, killAt, liveProject, query, stateOf } from './halfway.ts';
 import { platform } from './platform.ts';
 import { folders, projectOf, publish, removeAfterwards } from './projects.ts';
 import { writeDeploy, writeList } from './repos.ts';
@@ -262,8 +262,13 @@ describe('a restore', () => {
       askedAt,
       result: 'restored',
       replaced,
+      dumpedAt: expect.any(String),
       endedAt: expect.any(String),
     });
+    // By what is in the dump, in whole seconds.
+    const dumpedAt = Date.parse((await resultIn(directory)).dumpedAt);
+    expect(Date.parse(askedAt) - dumpedAt).toBeGreaterThan(0);
+    expect(Date.parse(askedAt) - dumpedAt).toBeLessThan(60_000);
     expect(await databasesOf(project)).toEqual(['app', replaced]);
     expect([await valueIn(project), await valueIn(project, replaced)]).toEqual(['42', '13']);
     expect(await ask(project.port)).toBe(1);
@@ -504,6 +509,8 @@ describe('a restore', () => {
       '1 is back',
     ]);
     await sameAsBefore(askedAt, expect.stringContaining('1 did not come back: it could not start'));
+    // The site was down for a moment, and pulse hears both.
+    expect(await historyOf(project)).toEqual(['1 down', '1 back']);
   });
 
   test('says so when it can neither go on nor back', async (context) => {

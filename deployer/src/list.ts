@@ -92,12 +92,19 @@ function mistakesInPorts({ name, port, ports, repo }: Entry): string[] {
 const outside = (port: number) =>
   port < PORTS.first || port > PORTS.last ? [`the port ${port}`] : [];
 
+/** What a project says that should be live. */
+export type Wanted = {
+  version: Version;
+  /** Since when its merges do not go live. */
+  hold: { since: string } | null;
+};
+
 /**
  * Reads the version a project wants from its `deploy.json`. That file names
  * only a digest: the image's name comes from the list, so a project cannot
  * bring another one's image live. `deploy` checks the rest.
  */
-export function parseDeploy(text: string, { name, repo }: Entry, registry: string): Version {
+export function parseDeploy(text: string, { name, repo }: Entry, registry: string): Wanted {
   const file = JSON.parse(text);
   if (file?.format !== FORMAT) {
     throw new Error(`its format is ${file?.format}, and this deployer reads format ${FORMAT}`);
@@ -110,5 +117,6 @@ export function parseDeploy(text: string, { name, repo }: Entry, registry: strin
   }
   // The registry knows names in lowercase only, and an owner may have capitals.
   const owner = repo.split('/')[0]?.toLowerCase();
-  return { deployNumber, commit, image: `${registry}/${owner}/${name}@${digest}` };
+  const version = { deployNumber, commit, image: `${registry}/${owner}/${name}@${digest}` };
+  return { version, hold: hold && { since: hold.since } };
 }

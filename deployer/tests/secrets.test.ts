@@ -5,7 +5,7 @@ import { describe, test } from 'vitest';
 import { deploy, type Project, resume } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
 import { opener } from '../src/secrets.ts';
-import { killAt, liveProject, query, stateOf } from './halfway.ts';
+import { historyOf, killAt, liveProject, query, stateOf } from './halfway.ts';
 import { folders, projectOf, publish, versionOf } from './projects.ts';
 
 const [GOOD, BREAKS] = ['none, with a secret', 'turns unhealthy, with a secret'] as const;
@@ -68,6 +68,9 @@ describe.concurrent('a version that names a secret', () => {
       running: 1,
     });
     expect(options.said).toContain(`cannot give 2 its secrets yet: ${NAME} is not there`);
+    // Pulse hears it once, and not in every round.
+    await deploy(project, next, options);
+    expect(await historyOf(project)).toEqual(['2 waits']);
     // Neither dumped nor migrated.
     expect(await readdir(folders.backupsDirectory)).not.toContain(project.name);
     expect(await query(project, "select to_regclass('migrated') is null")).toBe('t');
@@ -75,6 +78,7 @@ describe.concurrent('a version that names a secret', () => {
 
     // The same version, once the value is there.
     expect(await deploy(project, next, optionsWith('a value'))).toMatchObject({ result: 'live' });
+    expect(await historyOf(project)).toEqual(['2 waits', '2 live']);
     expect(await valueIn(project.name)).toBe('a value');
     const environmentIn = async (file: string) =>
       JSON.parse(await readFile(join(directory, file), 'utf8')).services.app.environment;

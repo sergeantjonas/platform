@@ -11,7 +11,7 @@ import {
   settle,
 } from './deploy.ts';
 import { containersOf, docker, labelsOf } from './docker.ts';
-import { nameOf, restoreDump } from './dump.ts';
+import { madeAt, nameOf, restoreDump } from './dump.ts';
 import { saveEvidence } from './evidence.ts';
 import { type Restoring, replaceFile, writeFacts } from './files.ts';
 import { migrate } from './migrate.ts';
@@ -28,11 +28,13 @@ type Request = {
 };
 
 type Result =
-  // `replaced` is what the database that was there is called now.
-  { result: 'restored'; replaced: string } | { result: 'refused' | 'failed'; reason: string };
+  // `replaced` is what the database that was there is called now. `dumpedAt` is for pulse:
+  // when this is its own database, it lost what it heard after that.
+  | { result: 'restored'; replaced: string; dumpedAt?: string }
+  | { result: 'refused' | 'failed'; reason: string };
 
 const REQUEST = 'restore.json';
-const RESULT = 'restore-result.json';
+export const RESULT = 'restore-result.json';
 /** Where a dump goes until it takes the place of `app`. */
 const RESTORED = 'app_restored';
 /** For all that comes before the swap. A deploy waits that long. */
@@ -191,10 +193,22 @@ async function restore(
   if (facts.underWay) facts.underWay = { ...facts.underWay, dumped: false };
   await writeFacts(job.directory, facts);
   log(`${dump} is restored, and what was there is now called ${replaced}`);
+  const dumpedAt = await timeOf(job, container, dump);
   return [
-    { result: 'restored', replaced },
+    { result: 'restored', replaced, ...(dumpedAt && { dumpedAt }) },
     { facts, trouble: undefined },
   ];
+}
+
+/** By now it is restored, so not knowing this stops nothing. */
+async function timeOf(job: Job, container: string, dump: string): Promise<string | undefined> {
+  const { project, backupsDirectory, log } = job;
+  try {
+    return (await madeAt(container, join(backupsDirectory, project.name, dump))).toISOString();
+  } catch (error) {
+    log(`pulse does not hear of this restore: ${(error as Error).message}`);
+    return undefined;
+  }
 }
 
 /** Counted from the first attempt, also when that was cut off. */

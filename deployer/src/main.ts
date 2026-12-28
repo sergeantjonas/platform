@@ -12,6 +12,8 @@ const {
   REPOS = 'https://github.com',
   REGISTRY = 'ghcr.io',
   INTERVAL_SECONDS = '60',
+  PULSE = '',
+  PULSE_KEY = '/run/secrets/pulse-key',
 } = process.env;
 const intervalMs = Number(INTERVAL_SECONDS) * 1000;
 // Without a usual one: a deployer that forgot which server it is on would start the
@@ -31,5 +33,6 @@ await run({
   repos: REPOS,
   registry: REGISTRY,
   intervalMs,
+  pulse: PULSE ? { address: PULSE, key: PULSE_KEY } : undefined,
   log: console.log,
 });
