@@ -28,6 +28,8 @@ test('two runs, with the work of a person in between, put a project online', asy
   ]);
   expect(state).toMatchObject({ alerts: true, scanning: 'enabled', deletesMerged: true });
   expect(state).toMatchObject({ variables: {}, deployed: [] });
+  // As in a clone.
+  expect(git('.', 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD')).toBe('origin/main');
   // The deployer refuses all of a list with one mistake.
   expect(parseList(state.branches['launch/notes'] ?? '')).toEqual([hello, notes]);
 

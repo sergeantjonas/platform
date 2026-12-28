@@ -150,6 +150,8 @@ export async function putOnline(project: Project, world: World, asked?: string):
   step('main on GitHub', onGitHub === 'main', () =>
     run('git', ['push', '--quiet', '--set-upstream', 'origin', 'main']),
   );
+  // A clone has this, and a remote that was added does not. Tools find the default branch by it.
+  read('git', ['remote', 'set-head', 'origin', 'main']);
   openToMainOnly(repo, world.api);
   giveKey(repo, world);
   protect(repo, world.api);

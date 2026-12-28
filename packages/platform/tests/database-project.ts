@@ -174,7 +174,7 @@ function leaveOutBrowsers(folder: string): void {
   renameSync(command, `${command}-itself`);
   // Both `install` and `install-deps`.
   const script =
-    '#!/bin/sh\ncase "$1" in install*) exit;; esac\nexec "$(dirname "$0")/playwright-itself" "$@"\n';
+    '#!/bin/sh\ncase "$1" in install*) echo "playwright $*"; exit;; esac\nexec "$(dirname "$0")/playwright-itself" "$@"\n';
   writeFileSync(command, script, { mode: 0o755 });
 }
 
