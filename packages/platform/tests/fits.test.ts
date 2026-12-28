@@ -6,6 +6,7 @@ import { afterAll, beforeAll, expect, test } from 'vitest';
 import { misfits } from '../src/lib/fits.ts';
 import { ask, startThrowaway, type Throwaway } from '../src/lib/postgres.ts';
 import { SCHEMA_FILE, tablesIn } from '../src/lib/source.ts';
+import { unclearTimes } from '../src/lib/times.ts';
 
 // What a version from before the change says of its database, and what the change
 // itself says of it, after the SQL of a migration.
@@ -215,6 +216,25 @@ test('every kind of column fits the table that Drizzle makes for it', () => {
     export const notATable = 5;`);
   expect(tables).toHaveLength(1);
   expect(misfits(tables, postgres.container, database, { isOwn: true })).toEqual([]);
+});
+
+test('a moment has a zone, and a day is no moment', () => {
+  const tables = tablesOf(`
+    const words = (type) => customType({ dataType: () => type })();
+    export const good = pgTable('good', {
+      a: timestamp({ withTimezone: true }), b: timestamp({ withTimezone: true, precision: 3, mode: 'string' }),
+      c: date(), d: date({ mode: 'string' }), e: time(), f: timestamp({ withTimezone: true }).array(),
+      g: words('timestamptz'), h: text('timestamp'),
+    });
+    export const wrong = pgTable('wrong', {
+      a: timestamp(), b: timestamp({ precision: 3 }), c: timestamp({ mode: 'string' }), d: timestamp().array(),
+      e: words('timestamp without time zone'), f: date({ mode: 'date' }), g: date({ mode: 'date' }).array(),
+    });`);
+  const found = unclearTimes(tables).map((text) => text.split('. ')[0]);
+  const moment = (name: string) => `wrong.${name} is a moment without its zone`;
+  const day = (name: string) =>
+    `wrong.${name} is a day that comes back as a \`Date\`, which is the day before in another zone`;
+  expect(found).toEqual([...['a', 'b', 'c', 'd', 'e'].map(moment), day('f'), day('g')]);
 });
 
 const IMPORTS = `

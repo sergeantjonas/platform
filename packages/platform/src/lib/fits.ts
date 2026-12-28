@@ -11,6 +11,8 @@ export type Column = {
   required: boolean;
   hasDefault: boolean;
   isComputed: boolean;
+  /** Whether the code gets it as a `Date`. */
+  isDate: boolean;
 };
 
 /** Of a column that the code does not name. */
@@ -18,7 +20,11 @@ export const UNKNOWN = 'has to be filled in, and that code does not know it';
 /** Of a column that the code always fills in. */
 export const OPTIONAL = 'may be empty';
 
-type There = Omit<Column, 'values'> & { schema: string; table: string; values: string[] | null };
+type There = Omit<Column, 'values' | 'isDate'> & {
+  schema: string;
+  table: string;
+  values: string[] | null;
+};
 
 /**
  * Asks the database whether code with these tables can read and write in it, and

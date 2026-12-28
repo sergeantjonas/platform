@@ -135,6 +135,7 @@ With the examples:
 
 While a migration runs, the version from before still answers visitors, and it comes back when the new one is refused. So `verify` runs the migrations on a database of its own, and refuses a change when:
 
+- `src/server/db/schema.ts` has a new `timestamp` without a zone, or a new `date` that comes back as a `Date`. A moment is `timestamp({ withTimezone: true })`, and a day is `date()`, which gives text such as `2026-12-28`. Drizzle takes a `timestamp` without a zone for UTC, while `now()` of Postgres and plain SQL take it for their own zone. A `Date` of a day is a midnight, which is the day before in another zone. One that is on `main` already is only named, because removing it takes two merges. It cannot tell this of a type that you write yourself with `customType` and that makes a `Date` of a `date`.
 - `src/server/db/schema.ts` describes something that no migration makes. Run `pnpm db:generate`, which is `drizzle-kit generate`.
 - the version from before cannot work after one of the new migrations: something it names is gone or has another type, or it can no longer add a row. A text may get more room. On GitHub that version is the commit before this one, and in a pull request also the one that is live. On a laptop it is the commit where the work left `main`.
 - a migration that is on `main` was changed or removed. It may have run on the server already, so a new one has to change it.

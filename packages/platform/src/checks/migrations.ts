@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { commitBefore } from '../lib/before.ts';
 import { short } from '../lib/deploy-branch.ts';
-import { misfits, OPTIONAL, UNKNOWN } from '../lib/fits.ts';
+import { misfits, OPTIONAL, type Table, UNKNOWN } from '../lib/fits.ts';
 import { ask, localUrl, runMigrations, startThrowaway, type Throwaway } from '../lib/postgres.ts';
 import { readProject } from '../lib/project.ts';
 import { CheckFailed, needDocker, read } from '../lib/run.ts';
@@ -16,6 +16,7 @@ import {
   tablesIn,
   takeMigrations,
 } from '../lib/source.ts';
+import { unclearTimes } from '../lib/times.ts';
 
 /** A version that has to go on with the database after the change. */
 type Other = {
@@ -26,6 +27,7 @@ type Other = {
 };
 
 /**
+ * Refuses a new column for a moment without its zone, or for a day that is a moment.
  * Runs the migrations on an empty database, and asks whether schema.ts says the
  * same as they do. Then it asks after every new one whether the version from
  * before the change can still work: that one runs while the migration does, and
@@ -46,7 +48,7 @@ export async function migrations(): Promise<void> {
     };
     if (before) refuseChanged(before);
     database = await startThrowaway(name);
-    fitsItself(database, sources.now());
+    fitsItself(database, sources.now(), before || undefined);
 
     if (before) fitsOther(database, before, before, sources.now());
     const live = await liveVersion(address);
@@ -88,15 +90,15 @@ function refuseChanged({ commit, folder: before }: Other): void {
 }
 
 /** Whether somebody forgot to write a migration. */
-function fitsItself(database: Throwaway, folder: string): void {
+function fitsItself(database: Throwaway, folder: string, before?: Other): void {
   const count = migrationsIn(folder).length;
   if (count === 0) {
     throw new CheckFailed(`there is no migration in ${MIGRATIONS}. Run \`pnpm db:generate\`.`);
   }
+  const tables = tablesIn(folder, 'of this change');
+  refuseUnclear(tables, before);
   runMigrations(makeEmpty(database, 'own'), folder);
-  const found = misfits(tablesIn(folder, 'of this change'), database.container, 'own', {
-    isOwn: true,
-  });
+  const found = misfits(tables, database.container, 'own', { isOwn: true });
   // The first half of making a column required: the code has to stop leaving it
   // empty before a migration can forbid it.
   const halves = found.filter((one) => one.endsWith(OPTIONAL));
@@ -166,6 +168,28 @@ function fitsOther(
     }
   }
   console.log(`C${version.slice(1)} can work after each new migration: ${added.join(', ')}`);
+}
+
+/**
+ * Only for a new column. One that is on main has to stay for a while, because the version
+ * from before uses it, and a change of something else has to get through meanwhile.
+ */
+function refuseUnclear(tables: Table[], before?: Other): void {
+  const found = unclearTimes(tables);
+  if (found.length === 0) return;
+  const hadTables = before && existsSync(join(before.folder, SCHEMA_FILE));
+  const known = hadTables
+    ? unclearTimes(tablesIn(before.folder, `of commit ${short(before.commit)}`))
+    : [];
+  const wrong = found.filter((one) => !known.includes(one));
+  if (wrong.length > 0) {
+    throw new CheckFailed(
+      `${SCHEMA_FILE} has new columns that lose which moment or day was meant:\n  ${wrong.join('\n  ')}\nAfter another type, run \`pnpm db:generate\` again.`,
+    );
+  }
+  console.log(
+    `These columns lose which moment or day was meant. They are on main already, so they may stay:\n  ${found.join('\n  ')}\nA day needs no migration. For a moment, add a column beside it, fill both, and remove the old one once that is live.`,
+  );
 }
 
 function makeEmpty({ container, port }: Throwaway, name: string): string {

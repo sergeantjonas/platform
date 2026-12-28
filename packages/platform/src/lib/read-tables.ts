@@ -33,6 +33,7 @@ function describe(column: PgColumn, keys: string[]): Column {
     // Not one that Drizzle fills in itself, with $defaultFn.
     hasDefault: column.default !== undefined || isSerial || column.generatedIdentity !== undefined,
     isComputed: column.generated !== undefined || column.generatedIdentity?.type === 'always',
+    isDate: column.dataType === 'object date',
   };
 }
 
