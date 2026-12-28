@@ -80,6 +80,20 @@ test.each([
   expect(log.map(({ msg }) => msg)).not.toContain('shutdown took too long, exiting');
 });
 
+test('so is one that has sent nothing yet', async () => {
+  const { address, stop } = await startApp();
+  const asked = ask(new Agent({ keepAlive: true }), `${address}/live-and-quiet`, LIVE);
+  await wait(200);
+
+  const [response, { code, seconds }] = await Promise.all([asked, stop()]);
+
+  // With an answer of another type, a browser does not ask again.
+  expect(response.headers['content-type']).toBe('text/event-stream');
+  expect(await text(response)).toBe('');
+  expect(code).toBe(0);
+  expect(seconds).toBeLessThan(1);
+});
+
 test('so is one that had been asked for, and begins after the signal', async () => {
   const { address, stop } = await startApp();
   const asked = ask(new Agent({ keepAlive: true }), `${address}/live-in-a-moment`, LIVE);
@@ -87,11 +101,21 @@ test('so is one that had been asked for, and begins after the signal', async () 
 
   const [response, { code, seconds }] = await Promise.all([asked, stop()]);
 
-  // With another answer than a stream, a browser does not ask again.
   expect(response.headers['content-type']).toBe('text/event-stream');
   expect(await text(response)).toContain('data: more');
   expect(code).toBe(0);
   expect(seconds).toBeLessThan(2);
+});
+
+test('an answer that is no stream stays whole, also for who asked for one', async () => {
+  const { address, stop } = await startApp();
+  const asked = ask(new Agent({ keepAlive: true }), `${address}/slow-pieces`, LIVE);
+  await wait(200);
+
+  const [response, { code }] = await Promise.all([asked.then(text), stop()]);
+
+  expect(response).toBe('first last');
+  expect(code).toBe(0);
 });
 
 test('a request that never ends is cut off before Docker kills the server', async () => {

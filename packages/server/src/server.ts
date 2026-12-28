@@ -1,4 +1,5 @@
-import Fastify, { type FastifyInstance, type FastifyReply } from 'fastify';
+import type { ServerResponse } from 'node:http';
+import Fastify, { type FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 import { makePlaceForCheck } from './database-check.ts';
 import { hideServerErrors } from './errors.ts';
@@ -75,10 +76,12 @@ const LOOK_FOR_STREAMS_MS = 100;
 /** Listens on `HOST` and `PORT`, and closes cleanly on SIGTERM or SIGINT. */
 export async function start(app: Server): Promise<void> {
   let stopping = false;
-  const streams = new Set<FastifyReply>();
-  const remember = (reply: FastifyReply): void => {
-    streams.add(reply);
-    reply.raw.once('close', () => streams.delete(reply));
+  const streams = new Set<ServerResponse>();
+  const remember = (answer: ServerResponse): void => {
+    // Whoever asked can have left already, and then `close` does not come again.
+    if (answer.destroyed) return;
+    streams.add(answer);
+    answer.once('close', () => streams.delete(answer));
   };
   const stop = (signal: NodeJS.Signals): void => {
     if (stopping) return;
@@ -100,9 +103,10 @@ export async function start(app: Server): Promise<void> {
       },
     );
   };
-  // For a route that writes to `reply.raw` itself, because `onSend` never sees it.
+  // For a route that writes to `reply.raw` itself, which `onSend` never sees.
+  // `EventSource` in a browser always asks for this type.
   app.addHook('onRequest', (request, reply, done) => {
-    if (request.headers.accept?.includes(STREAM)) remember(reply);
+    if (request.headers.accept?.includes(STREAM)) remember(reply.raw);
     done();
   });
   // A connection that is kept open would get its next request after the
@@ -110,7 +114,9 @@ export async function start(app: Server): Promise<void> {
   // this, a request in flight at the signal held the shutdown until the timeout.
   app.addHook('onSend', async (_request, reply) => {
     if (stopping) reply.header('connection', 'close');
-    if (isStream(reply)) remember(reply);
+    if (isStream(reply.getHeader('content-type'))) remember(reply.raw);
+    // Asked for as a stream, and answered with something else that has to be whole.
+    else streams.delete(reply.raw);
   });
   // An answer whose headers had left before the signal still promised to keep
   // the connection. This closes it once that answer has been written out.
@@ -128,22 +134,19 @@ export async function start(app: Server): Promise<void> {
   app.log.info({ commit, deployNumber }, 'started');
 }
 
-/** Ends the live streams that have begun. */
-function endStreams(streams: Set<FastifyReply>): void {
-  for (const reply of streams) {
-    // Before its headers it would be an empty answer of no type, and a browser does
-    // not ask again after one of those. After a stream that ends, it does.
-    if (!reply.raw.headersSent || reply.raw.writableEnded || !isStream(reply)) continue;
+/** Ends the live streams that have begun, also those that have sent nothing yet. */
+function endStreams(streams: Set<ServerResponse>): void {
+  for (const answer of streams) {
+    // Node does not tell a type that a route gave to `writeHead`. Without any, the
+    // answer has not begun: a browser does not ask again after an empty one of no
+    // type, and it does after a stream that ends.
+    const type = answer.getHeader('content-type') ?? (answer.headersSent && STREAM);
+    if (answer.writableEnded || !isStream(type)) continue;
     // What its route still writes before it hears of the end is an error, and one
     // that nobody listens to ends the process.
-    reply.raw.on('error', () => {});
-    reply.raw.end();
+    answer.on('error', () => {});
+    answer.end();
   }
 }
 
-function isStream(reply: FastifyReply): boolean {
-  // Node does not tell a type that a route gave to `reply.raw.writeHead`. What was
-  // asked for says it then: `EventSource` in a browser always asks for a stream.
-  const type = reply.getHeader('content-type') ?? reply.request.headers.accept;
-  return typeof type === 'string' && type.includes(STREAM);
-}
+const isStream = (type: unknown): boolean => typeof type === 'string' && type.includes(STREAM);
