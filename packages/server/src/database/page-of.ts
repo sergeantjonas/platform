@@ -24,12 +24,7 @@ export function pageOf(by: readonly [SortBy, ...SortBy[]], limit: number, after?
      */
     cursor: sql<string>`json_build_array(${order}::text, ${commas(texts)})::text`,
     where: after === undefined ? undefined : isAfter(by, readCursor(after, order, by)),
-    orderBy: by.map(({ column, descending }) => {
-      const direction = sql.raw(descending ? 'desc' : 'asc');
-      // Only where a value can be empty. An index has to fit these words, and the one of
-      // a primary key does not have them.
-      return column.notNull ? sql`${column} ${direction}` : sql`${column} ${direction} nulls last`;
-    }),
+    orderBy: orderOf(by),
     // One more than was asked for says whether there is a next page.
     limit: limit + 1,
     /** Waits for the query, and makes the answer of the route from its rows. */
@@ -52,6 +47,14 @@ export function pageOf(by: readonly [SortBy, ...SortBy[]], limit: number, after?
     },
   };
 }
+
+export const orderOf = (by: readonly SortBy[]): SQL[] =>
+  by.map(({ column, descending }) => {
+    const direction = sql.raw(descending ? 'desc' : 'asc');
+    // Only where a value can be empty. An index has to fit these words, and the one of
+    // a primary key does not have them.
+    return column.notNull ? sql`${column} ${direction}` : sql`${column} ${direction} nulls last`;
+  });
 
 const commas = (parts: unknown[]) =>
   sql.join(

@@ -14,6 +14,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `tooltip`, `popover`, `message`                 | what appears above the page, in React                                                 |
 | `table`, `bars`, `relative-time`                | a table that sorts, bars, and how long ago something was, in React                    |
 | `list-end`                                      | what stands below a list that comes in pages, in React                                |
+| `pages`                                         | the links to the numbered pages of a list, in React                                   |
 | `button`, `dialog`, `disclosure`, `mode-switch` | the other parts in React                                                              |
 | `vite`                                          | the plugin for Vite                                                                   |
 | `mode.js`                                       | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
@@ -109,7 +110,7 @@ A test finds a choice by its role, as in `page.getByRole('radio', { name: 'Dark'
 
 A test that measures colours in a dialog right after it opens asks for less movement first, with `page.emulateMedia({ reducedMotion: 'reduce' })`. The dialog is still appearing otherwise, and paler.
 
-What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.37 and the time 0.18, or 0.91 for those three together. The end of a list adds 0.95, with the button in it. The styles of all parts together add 3.0 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.37 and the time 0.18, or 0.91 for those three together. The end of a list adds 0.95, with the button in it, and the numbered pages 0.66. The styles of all parts together add 3.2 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
 
 ## Tooltip, popover and message
 
@@ -160,7 +161,7 @@ import type { ReactNode } from 'react';
 const { ago } = dates('Europe/Brussels', en);
 // The address of the page is checked with the same names as the request to the server.
 const link = (props: { className: string; children: ReactNode }, next: Sort) => (
-  <Link {...props} to="." search={(now) => ({ ...now, sort: next })} />
+  <Link {...props} to="." search={(now) => ({ ...now, sort: next, page: undefined })} />
 );
 
 <Table label={texts.projects}>
@@ -235,6 +236,57 @@ const list = useInfiniteQuery(pagesOf('/api/artifacts', artifactsSchema));
 - **The focus stays on the button** while rows come. The button goes with the last page, and the focus then goes to the place where it was.
 - **A screen reader** hears that it is loading, and `added` when the rows are there. Put the total in it, because some read the same words only once.
 - **`end`** stands below the last row, also when there was only one page. Leave it out where that says nothing. A list without rows gets no text here: the app says that it is empty.
+
+## Numbered pages
+
+`Pages` stands below a list with numbered pages. It says which rows are there, and has a link to the page before and after, the first, the last, and those beside this one.
+
+```tsx
+import { Pages } from '@vyoh/ui/pages';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+
+// The schema of the route has `page` as a whole number from 1 on.
+const { page = 1, sort, q } = Route.useSearch();
+const list = useQuery({
+  ...from('/api/pages', pagesSchema, { page, sort, q }),
+  // The old rows stay until the new ones are there.
+  placeholderData: keepPreviousData,
+});
+
+{
+  list.data && (
+    <Pages
+      page={page}
+      perPage={list.data.perPage}
+      total={list.data.total}
+      link={(props, page) => <Link {...props} to="." search={(now) => ({ ...now, page })} />}
+      texts={{
+        label: texts.pages,
+        previous: texts.previous,
+        next: texts.next,
+        range: (from, to, total) => `${from} to ${to} of ${total}`,
+      }}
+    />
+  );
+}
+```
+
+- **The page stands in the address,** so back, a reload and a link that someone gets all come to the same one. When the order or the search changes, leave `page` out of the new address, or someone stays on page 5 of another list.
+- **At the first and the last page** the link to the one before or after is only a quiet word. When someone with the keyboard gets there with it, the focus goes on to the number of that page.
+- **The numbers run ahead of the rows** while the next page is under way. `list.isPlaceholderData` says that the rows are still the old ones, so make them paler with it.
+- **Next stays where it is** while someone goes through the pages, because there are always seven places. Below 38rem of room there are three numbers, and the words of the two links become arrows. A screen reader still reads the words.
+- **A page past the end,** as in an old link, has no rows. The app says so, and "previous" leads to the last page there is.
+- **A screen reader** hears which rows are there after each click. The focus stays on the link, but for the ends.
+
+### Which of the two
+
+| The list                                                     | Take                                                             |
+| ------------------------------------------------------------ | ---------------------------------------------------------------- |
+| is a table that someone sorts or searches, and comes back to | numbered pages, with `numberedPageOf` of `@vyoh/server/database` |
+| is read from new to old, such as a feed or a history         | `ListEnd`, with `pageOf`                                         |
+| stays below about 100 rows                                   | neither: send all of it                                          |
+
+Numbered pages say how much there is, and lead back to the same place. For that the server counts all rows, and skips those of the pages before. When something new comes on top, one row moves on to the next page, and someone who goes there sees it twice. With `ListEnd` nothing moves, a page far down is as fast as the first, and nobody knows how much is left. The README of `@vyoh/server` has the numbers.
 
 ## A form
 

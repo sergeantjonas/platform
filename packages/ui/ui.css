@@ -10,6 +10,7 @@
   .ui-input,
   .ui-disclosure > summary,
   .ui-mode-switch label,
+  .ui-page,
   .ui-sort {
     /* What a finger touches is 44 px high, also when a look asks for less. */
     --ui-height: max(44px, var(--control));
@@ -742,6 +743,111 @@
     &:focus-visible {
       outline: 2px solid var(--ring);
       outline-offset: 2px;
+    }
+  }
+
+  /* The numbered pages of a list. How many numbers are there follows from the room. */
+  .ui-pages {
+    container-type: inline-size;
+    contain-intrinsic-inline-size: 20rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    width: 100%;
+    min-width: 0;
+    color: var(--muted-foreground);
+    font: 400 var(--text-control) / 1.4 var(--font-sans);
+    font-variant-numeric: tabular-nums;
+
+    p {
+      margin: 0;
+    }
+    ul {
+      display: flex;
+      align-items: center;
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    /* Always two rows, also for a page where one would do, so that "next" stays in place. */
+    @container (width < 30rem) {
+      > p {
+        flex-basis: 100%;
+        text-align: center;
+      }
+      > nav {
+        margin-inline: auto;
+      }
+    }
+  }
+  .ui-page {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-width: var(--ui-height);
+    padding: 0 0.375rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    color: var(--foreground);
+    text-decoration: none;
+
+    /* An edge, so that the page that is open is also a shape. */
+    &[aria-current] {
+      border-color: var(--input);
+      background: var(--card);
+      font-weight: var(--weight-control);
+    }
+    /* Quiet, and not see-through: it is still a word to read. */
+    &.ui-page-over {
+      color: var(--muted-foreground);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: -2px;
+    }
+    @media (hover: hover) {
+      &:not(.ui-page-over):hover {
+        background-color: var(--popover);
+      }
+    }
+  }
+  .ui-page-previous::before,
+  .ui-page-next::after {
+    content: "";
+    width: 0.375rem;
+    height: 0.375rem;
+    border: solid currentColor;
+    border-width: 0 0 1.5px 1.5px;
+    transform: rotate(45deg);
+  }
+  .ui-page-next::after {
+    transform: rotate(-135deg);
+  }
+  .ui-page-gap {
+    min-width: 1.5rem;
+    text-align: center;
+  }
+  .ui-page-narrow {
+    display: none;
+  }
+  @container (width < 38rem) {
+    .ui-page-narrow {
+      display: block;
+    }
+    .ui-page-wide {
+      display: none;
+    }
+    /* Only the arrow, with its words for a screen reader. */
+    .ui-page > span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   }
 

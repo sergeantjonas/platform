@@ -11,6 +11,7 @@ import { FiguresPage } from './figures.tsx';
 import { FormPage } from './form.tsx';
 import { CornersPage, LayersPage } from './layers.tsx';
 import { ListPage } from './list.tsx';
+import { NumberedPage, RoutedPage } from './pages.tsx';
 import { Alert, AlertDescription, AlertTitle } from './shadcn/alert.tsx';
 import { Textarea } from './shadcn/textarea.tsx';
 import { Sheets } from './sheets.tsx';
@@ -185,6 +186,9 @@ if (root) {
     '?list': <ListPage />,
     '?list-by-hand': <ListPage onlyByHand />,
     '?corners': <CornersPage />,
+    '?pages': <NumberedPage />,
+    '?page=1': <RoutedPage />,
+    '?page=62': <RoutedPage />,
   };
   createRoot(root).render(<StrictMode>{pages[location.search] ?? <Page />}</StrictMode>);
 }

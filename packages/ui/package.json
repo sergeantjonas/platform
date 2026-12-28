@@ -53,6 +53,10 @@
       "types": "./dist/mode-switch.d.ts",
       "default": "./dist/mode-switch.js"
     },
+    "./pages": {
+      "types": "./dist/pages.d.ts",
+      "default": "./dist/pages.js"
+    },
     "./popover": {
       "types": "./dist/popover.d.ts",
       "default": "./dist/popover.js"

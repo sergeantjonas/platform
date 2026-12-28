@@ -8,10 +8,12 @@ import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
 import { ListEnd } from '@vyoh/ui/list-end';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
+import { Pages } from '@vyoh/ui/pages';
 import { Select, type SelectProps } from '@vyoh/ui/select';
 import { SortHeading, Table } from '@vyoh/ui/table';
 import type { ReactNode } from 'react';
 import { listTexts, someList } from './list.tsx';
+import { somePages } from './pages.tsx';
 
 const VARIANTS = ['primary', 'outline', 'quiet', 'danger'] as const;
 const STATES = ['hover', 'active', 'focus-visible'] as const;
@@ -24,9 +26,11 @@ function In(props: { state: (typeof STATES)[number]; of: string; children: React
   return <div ref={hold}>{props.children}</div>;
 }
 
-function Sheet({ part, children }: { part: string; children: ReactNode }) {
+type SheetProps = { part: string; isWide?: boolean; children: ReactNode };
+
+function Sheet({ part, isWide = false, children }: SheetProps) {
   return (
-    <section aria-label={part} className="grid w-240 grid-cols-2">
+    <section aria-label={part} className={`grid ${isWide ? 'w-180' : 'w-240 grid-cols-2'}`}>
       {['light', 'dark'].map((mode) => (
         <div
           key={mode}
@@ -323,6 +327,24 @@ export function Sheets() {
         />
         <ListEnd list={{ ...someList, hasNextPage: false }} texts={listTexts} />
         <ListEnd list={{ ...someList, data: undefined, hasNextPage: false }} texts={listTexts} />
+      </Sheet>
+
+      <Sheet part="pages" isWide>
+        <Pages {...somePages} page={5} />
+        <Pages {...somePages} page={1} />
+        <Pages {...somePages} page={62} />
+        <In state="hover" of="a">
+          <Pages {...somePages} page={2} total={60} />
+        </In>
+        <In state="focus-visible" of="a">
+          <Pages {...somePages} page={3} total={100} />
+        </In>
+        <Pages {...somePages} page={1} total={7} />
+        <Pages {...somePages} page={9} total={60} />
+        {/* As narrow as a phone. */}
+        <div className="w-72">
+          <Pages {...somePages} page={5} />
+        </div>
       </Sheet>
     </main>
   );

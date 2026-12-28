@@ -1,5 +1,5 @@
 import { createServer, type Server } from '@vyoh/server';
-import { openDatabase, pageOf, type SortBy } from '@vyoh/server/database';
+import { numberedPageOf, openDatabase, pageOf, type SortBy } from '@vyoh/server/database';
 import { and, eq, lt, or, sql } from 'drizzle-orm';
 import { integer, numeric, pgEnum, pgTable, serial, timestamp, uuid } from 'drizzle-orm/pg-core';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -187,6 +187,71 @@ describe('the next page of a list', () => {
   test('an order that leaves two rows in the same place says so', async () => {
     const twice: Sort = [{ column: minutes }];
     await expect(walk(twice, 7)).rejects.toThrow('has the same value twice');
+  });
+
+  describe('by number', () => {
+    const asked: string[] = [];
+    const askNumber = (by: Sort, perPage: number, number?: number, most = COUNT) => {
+      const page = numberedPageOf(by, perPage, number);
+      const where = lt(nr, most + 1);
+      const rows = db
+        .select({ id })
+        .from(plays)
+        .where(where)
+        .orderBy(...page.orderBy)
+        .limit(page.limit)
+        .offset(page.offset);
+      const count = db.$count(plays, where);
+      // Hears of it when the count is asked.
+      const heard: PromiseLike<number> = {
+        // biome-ignore lint/suspicious/noThenProperty: it is what a query is.
+        then: (...next) => {
+          asked.push('count');
+          return count.then(...next);
+        },
+      };
+      return page.answer(rows, heard);
+    };
+
+    test.for<[string, Sort]>([
+      ['a time and an id', newest],
+      ['a column that can be empty', seen],
+    ])('a list by %s has every row once and in the same order', async ([, by]) => {
+      const got: string[] = [];
+      for (let number = 1; number <= Math.ceil(COUNT / 700); number++) {
+        const { items, total, perPage } = await askNumber(by, 700, number);
+        expect({ total, perPage }).toEqual({ total: COUNT, perPage: 700 });
+        got.push(...items.map((row) => row.id));
+      }
+      expect(got).toEqual(await inOneList(by));
+    });
+
+    test('counts only when the rows do not tell how many there are', async () => {
+      const totals = async (perPage: number, number: number | undefined, most: number) => {
+        asked.length = 0;
+        const { items, total } = await askNumber(newest, perPage, number, most);
+        return { rows: items.length, total, counts: asked.length };
+      };
+      expect(await totals(10, undefined, 0)).toEqual({ rows: 0, total: 0, counts: 0 });
+      expect(await totals(10, 1, 7)).toEqual({ rows: 7, total: 7, counts: 0 });
+      expect(await totals(10, 3, 27)).toEqual({ rows: 7, total: 27, counts: 0 });
+      expect(await totals(10, 2, 27)).toEqual({ rows: 10, total: 27, counts: 1 });
+      expect(await totals(10, 2, 20)).toEqual({ rows: 10, total: 20, counts: 1 });
+      // Past the end, as after someone removed rows.
+      expect(await totals(10, 9, 27)).toEqual({ rows: 0, total: 27, counts: 1 });
+    });
+
+    test('a number that is none is refused', () => {
+      for (const wrong of [0, -1, 1.5, Number.NaN, Infinity, 2 ** 53]) {
+        expect(() => numberedPageOf(newest, 20, wrong)).toThrow('There is no page');
+      }
+      expect(() => numberedPageOf(newest, 20, 0)).toThrow(
+        expect.objectContaining({
+          statusCode: 400,
+          issues: [expect.objectContaining({ in: 'query', path: ['page'] })],
+        }),
+      );
+    });
   });
 
   // The last one, because it adds rows.

@@ -26,6 +26,7 @@ const LIMITS: Record<string, number> = {
   'list-end': 1310,
   message: 1350,
   'mode-switch': 640,
+  pages: 960,
   popover: 1070,
   'relative-time': 415,
   select: 485,

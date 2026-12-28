@@ -9,6 +9,7 @@ import { Field, TextArea } from '@vyoh/ui/field';
 import { ListEnd } from '@vyoh/ui/list-end';
 import { Messages, tell } from '@vyoh/ui/message';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
+import { Pages } from '@vyoh/ui/pages';
 import { Popover } from '@vyoh/ui/popover';
 import { RelativeTime } from '@vyoh/ui/relative-time';
 import { Select } from '@vyoh/ui/select';
@@ -17,6 +18,7 @@ import { Tooltip } from '@vyoh/ui/tooltip';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Editor } from './form.tsx';
 import { listTexts, someList } from './list.tsx';
+import { somePages } from './pages.tsx';
 
 const isServer = typeof window === 'undefined';
 
@@ -84,6 +86,7 @@ export const parts: Record<string, ReactNode> = {
     </>
   ),
   'mode-switch': <ModeSwitch />,
+  pages: <Pages {...somePages} page={5} />,
   popover: <Popover button={(props) => <Button {...props}>Share</Button>}>Ann may look.</Popover>,
   'relative-time': <RelativeTime at="2026-12-28T17:05:00Z" ago={secondsAgo} />,
   select: (
