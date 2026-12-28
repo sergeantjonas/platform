@@ -41,7 +41,8 @@ export default class Differences implements Reporter {
     this.changed.sort((one, other) => one.name.localeCompare(other.name));
     writeFileSync(join(FOLDER, 'differences.html'), this.page());
     const names = this.changed.map(({ name }) => `  ${name}`).join('\n');
-    console.log(`\nOther than the approved pictures, or new:\n${names}\n`);
+    console.log(`\nOther than the approved pictures, or new:\n${names}`);
+    console.log('The summary of the run links to them. If they are right: pnpm run approve\n');
   }
 
   private page(): string {
