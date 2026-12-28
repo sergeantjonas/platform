@@ -10,6 +10,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `looks/neutral.css`                             | the look that a project starts with, and the list of the 15 values                    |
 | `looks/platform.css`                            | the look of sign-in, the gate and the console, for the reasons in `looks/platform.md` |
 | `field`, `select`, `checkbox`                   | what a form asks with, in React                                                       |
+| `form`                                          | the hook that checks a form and sends it                                              |
 | `button`, `dialog`, `disclosure`, `mode-switch` | the other parts in React                                                              |
 | `vite`                                          | the plugin for Vite                                                                   |
 | `mode.js`                                       | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
@@ -17,7 +18,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 
 ## In a project
 
-A new project has all of this from the start. For one from before, install it in the version of the project's other packages from here, which `pnpm verify` checks. It has no dependencies, and names the versions of React, Tailwind, Vite and Playwright that it works with.
+A new project has all of this from the start. For one from before, install it in the version of the project's other packages from here, which `pnpm verify` checks. Its one dependency holds only types. It names the versions of React, Tailwind, Vite and Playwright that it works with.
 
 ```sh
 pnpm add --save-dev @vyoh/ui
@@ -93,8 +94,9 @@ Each takes what its element takes in React, such as `className`, `id` and `ref`.
 
 - **`Button`** is `primary` unless `variant` says `outline`, `quiet` or `danger`. While it is `busy` it ignores a click and does not send its form, and it keeps the focus, which `disabled` would take away.
 - **`Field`, `TextArea`, `Select` and `Checkbox`** are the browser's own `<input>`, `<textarea>`, `<select>` and checkbox, with a `label`, and a `hint` and an `error` when there are any. With an `error` the field gets its edge, and a screen reader reads the help and the error when it gets to the field. `className`, `style` and `hidden` are for the field with all that stands around it, and the rest is for the element.
+- **A file** is a `Field` with `type="file"`. The button in it and its words are the browser's, in the language of the browser. Someone can also drop a file on it.
 - **The open list of `Select`** has the look of the project in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system. It opens to the side with the most room.
-- **`Dialog`** is the browser's own `<dialog>`, above a page that waits. It opens and closes with `open`, and what is in it is only there while it is open, so a form in it starts empty each time. The first field or button gets the focus, or the one with `autoFocus`. After Escape, and after a `<form method="dialog">`, `onClose` has to set `open` to false, because the browser has closed it already. To keep it open at Escape, for a form with changes, call `preventDefault()` in `onCancel`. Chrome closes it at a second Escape anyway. A click beside it does nothing, because a form would lose what was typed. A phone has no Escape, so give it a button that closes it.
+- **`Dialog`** is the browser's own `<dialog>`, above a page that waits. It opens and closes with `open`, and what is in it is only there while it is open, so a form in it starts empty each time. The first field or button gets the focus, or the one with `autoFocus`. After Escape, and after a `<form method="dialog">`, `onClose` has to set `open` to false, because the browser has closed it already. To keep it open at Escape, call `preventDefault()` in `onCancel`, as under "A form in a dialog". The browsers listen to that only a few times in a row, so the dialog asks them itself, in Chrome from 134, Firefox from 139 and Safari from 18.4 on. The back gesture of Android does not go through the dialog, and can still close it when it comes more than once. A click beside it does nothing, because a form would lose what was typed. A phone has no Escape, so give it a button that closes it.
 - **`Disclosure`** is a row that opens, on the browser's own `<details>`. `open` is how it starts: the browser keeps what someone does with it, and React only touches it when `open` itself changes. `onToggle` tells when it opens or closes. Rows with the same `name` close each other, in browsers from September 2024 on. What is in a closed row is rendered too, so load what is heavy in `onToggle`. The lines between rows are the page's own. Give their frame `overflow: hidden` when it has round corners.
 - **`ModeSwitch`** has the choices system, light and dark, and keeps the choice for every site under `vyoh.gg`. Two on one page always say the same. Leave it out of a project whose look has only one mode.
 
@@ -102,7 +104,116 @@ A test finds a choice by its role, as in `page.getByRole('radio', { name: 'Dark'
 
 A test that measures colours in a dialog right after it opens asks for less movement first, with `page.emulateMedia({ reducedMotion: 'reduce' })`. The dialog is still appearing otherwise, and paler.
 
-What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.23, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The styles of all parts together add 1.6 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The styles of all parts together add 1.7 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+
+## A form
+
+`useForm` checks a form with the schema of its contract, sends it, and gives each field its error. The browser keeps what is typed, so nothing is drawn while someone types.
+
+```tsx
+import { useForm } from '@vyoh/ui/form';
+
+const create = useMutation({
+  mutationFn: (page: Page) => ask('/api/pages', madeSchema, { body: page }),
+  meta: { changes: ['/api/pages'] },
+});
+const form = useForm(pageSchema, {
+  texts: { unreadable: texts.unreadable, notSent: texts.notSent },
+  send: create.mutateAsync,
+  done: ({ id }) => navigate({ to: '/pages/$id', params: { id } }),
+});
+
+<form {...form.props}>
+  {form.refusal && (
+    <p role="alert" className="ui-error whitespace-pre-line">
+      {form.refusal}
+    </p>
+  )}
+  <Field label={texts.title} {...form.field('title')} />
+  <Field label={texts.guest} {...form.field('guests.0.name')} />
+  <Button type="submit" busy={form.isSending}>
+    {texts.save}
+  </Button>
+</form>;
+```
+
+- **The schema** is any that follows Standard Schema, such as one of `zod/mini`. `send` gets what the schema made of the form. The server reads that with the same schema, so it has to be good for a second time.
+- **The name of a field is its way in the schema.** One that is not there does not compile.
+- **An error shows** when someone leaves a field that they changed, and in every field at a submit. From then on it goes as soon as the field is right. At a submit the first wrong field gets the focus, and the page goes there.
+- **What the server refuses** stands beside its field until that changes. What belongs to no field is in `form.refusal`, a line for each. So is what is wrong with a hidden field. Put it inside the `<form>` with `role="alert"`. A screen reader then reads it, and the page goes there when no field is wrong.
+- **When it was not sent,** `form.refusal` is `texts.notSent`, and everything is still there. It can have reached the server all the same, when only the answer was lost. So let the page make the `id` of a new thing, and the server add it once. An error that nobody meant goes to `window` too, where `reportErrors()` hears it.
+- **Letters in a number and half a date** get `texts.unreadable`. The browser gives both as empty, and an optional field would pass.
+- **An empty field is left out,** but plain text is `''`. A checkbox is a yes or a no, a `<select multiple>` a list, and a file a `File`. A field that is disabled does not count. Several checkboxes need a name each, such as `tags.0` and `tags.1`, because with one name only the last counts.
+- **A file goes on its own,** as in `ask(address, schema, { body: file })`. JSON has no place for it, and would send `{}`.
+- **Draw the form once its values are there.** A `defaultValue` that comes later counts as something that someone typed.
+- **`form.isSending`** stays true until `send` and `done` are both done. Meanwhile nothing is sent a second time. `done` does not run when the form is gone by then.
+- **Rows that come and go, and fields that depend on each other,** are not for this. Take TanStack Form there, for about 18 kB.
+
+### Leaving with something that is not sent
+
+The browser asks by itself when someone closes the tab, in its own words. Safari on an iPhone never asks. Inside the app, ask with the router, and in a dialog at Escape, with one question for both:
+
+```tsx
+function Leave({ open, stay, leave }: LeaveProps) {
+  return (
+    <Dialog title={texts.throwAway} open={open} onClose={stay}>
+      <div className="ui-dialog-buttons">
+        <Button variant="outline" onClick={stay}>
+          {texts.keep}
+        </Button>
+        <Button variant="danger" onClick={leave}>
+          {texts.throw}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+```
+
+**A form on a page.** Without `enableBeforeUnload: false` the router asks at every closed tab, also when nothing changed.
+
+```tsx
+const leaving = useBlocker({
+  shouldBlockFn: form.isDirty,
+  enableBeforeUnload: false,
+  withResolver: true,
+});
+
+<Leave
+  open={leaving.status === 'blocked'}
+  stay={() => leaving.reset?.()}
+  leave={() => leaving.proceed?.()}
+/>;
+```
+
+**A form in a dialog.** Call `useForm` beside the dialog and not inside it. Each time the dialog opens, the form starts again, without its errors. `Leave` comes first in the code, so that it also closes first and the focus goes back to where it was.
+
+```tsx
+const close = () => (form.isDirty() ? setAsking(true) : setOpen(false));
+
+<Leave
+  open={isAsking}
+  stay={() => setAsking(false)}
+  leave={() => {
+    setAsking(false);
+    setOpen(false);
+  }}
+/>
+<Dialog
+  title={texts.newPage}
+  open={isOpen}
+  onClose={() => setOpen(false)}
+  onCancel={(event) => {
+    event.preventDefault();
+    close();
+  }}
+>
+  <form {...form.props}>
+    …
+    <Button variant="outline" onClick={close}>{texts.cancel}</Button>
+  </form>
+</Dialog>
+```
 
 ## Without React
 
@@ -164,6 +275,7 @@ The script stands in the head, without `defer`. A page that is only dark has `da
 
 - **Button:** `ui-button` with `ui-button-primary`, `ui-button-outline`, `ui-button-quiet` or `ui-button-danger`, also on a link. One with only an icon gets `ui-button-icon` too, and an `aria-label`. While it is busy it has `aria-disabled="true"` and not `disabled`, so it keeps the focus. The page then has to ignore the click itself.
 - **Field:** `ui-input` is for an `input` with text and for a `textarea`. `aria-invalid="true"` gives it the edge of an error. `ui-hint` is for help below it, and `ui-error` for what is wrong. The page names both in `aria-describedby`.
+- **A file:** `ui-input` on an `<input type="file">`.
 - **Select:** `ui-select` beside `ui-input`.
 - **Checkbox:** the words stand in the same `ui-check` as the box, so that a click on them counts. Help or an error comes after it, in the `ui-field`.
 - **Dialog:** a script of the page opens it with `showModal()`, because only then does the browser keep the focus inside. `ui-dialog-buttons` puts the buttons in a row on the right, in a page with React too.

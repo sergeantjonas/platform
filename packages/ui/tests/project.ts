@@ -35,14 +35,23 @@ export default function makeProject(): () => void {
     cpSync(join(import.meta.dirname, 'project'), project, { recursive: true });
     cpSync(join(TEMPLATE, '_pnpm-workspace.yaml'), join(project, 'pnpm-workspace.yaml'));
     change(join(project, 'tsconfig.json'), '../../../platform/settings', SETTINGS);
-    const { devDependencies } = JSON.parse(readFileSync(join(PACKAGE, 'package.json'), 'utf8'));
+    // As the page of a project asks its server, so that a form gets a real refusal.
+    cpSync(join(PACKAGE, '../server/page/ask.ts'), join(project, 'src/ask.ts'));
+    const { dependencies, devDependencies } = JSON.parse(
+      readFileSync(join(PACKAGE, 'package.json'), 'utf8'),
+    );
     const { typescript } = JSON.parse(
       readFileSync(join(PACKAGE, '../../package.json'), 'utf8'),
     ).devDependencies;
     const manifest = {
       private: true,
       type: 'module',
-      devDependencies: { ...devDependencies, typescript, '@vyoh/ui': `file:../${packed}` },
+      devDependencies: {
+        ...dependencies,
+        ...devDependencies,
+        typescript,
+        '@vyoh/ui': `file:../${packed}`,
+      },
     };
     writeFileSync(join(project, 'package.json'), JSON.stringify(manifest));
     // Without a lockfile, as for someone who starts today. So a new version of a library

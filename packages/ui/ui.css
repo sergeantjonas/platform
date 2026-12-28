@@ -104,6 +104,32 @@
     resize: vertical;
   }
 
+  /* A file, with the button and the words of the browser. */
+  .ui-input[type="file"] {
+    padding-left: 0.25rem;
+    cursor: pointer;
+
+    &::file-selector-button {
+      box-sizing: border-box;
+      min-height: calc(var(--ui-height) - 0.5rem - 2px);
+      margin: 0 0.625rem 0 0;
+      border: 1px solid var(--border);
+      border-radius: calc(var(--radius-control) * 0.7);
+      padding: 0 calc(var(--control) * 0.32);
+      background: var(--card);
+      color: inherit;
+      font: inherit;
+      font-weight: var(--weight-control);
+      cursor: inherit;
+    }
+    @media (hover: hover) {
+      &:not(:disabled):hover::file-selector-button {
+        border-color: var(--muted-foreground);
+        background-image: linear-gradient(var(--hover), var(--hover));
+      }
+    }
+  }
+
   /* A list to choose from, beside `ui-input`. */
   .ui-select {
     /* Two halves of an arrow, because a `<select>` has no `::after` in every browser. */
