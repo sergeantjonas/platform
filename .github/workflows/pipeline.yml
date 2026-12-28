@@ -84,6 +84,29 @@ jobs:
           echo "$used"
           diff <(echo "$wanted") <(echo "$used")
       - run: ${{ matrix.run }}
+      # For who looks at a part that changed: one page with the pictures, which opens in
+      # the browser. The pictures themselves are for the command that approves them.
+      - if: failure() && matrix.part == 'ui'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: differences
+        with:
+          path: packages/ui/differences/differences.html
+          archive: false
+          if-no-files-found: ignore
+          overwrite: true # when the job is repeated
+      - if: failure() && matrix.part == 'ui'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: packages/ui/differences/new
+          if-no-files-found: ignore
+          overwrite: true # when the job is repeated
+      - if: failure() && steps.differences.outputs.artifact-url
+        run: |
+          echo "[Parts look different]($PAGE). Is that right? Then run this on the laptop, on the same commit, and push:" >> "$GITHUB_STEP_SUMMARY"
+          printf '\n```sh\npnpm --filter @vyoh/ui run approve\n```\n' >> "$GITHUB_STEP_SUMMARY"
+        env:
+          PAGE: ${{ steps.differences.outputs.artifact-url }}
 
   # The deployer's tests that use its image. After a merge, `upload` gets that
   # same image from here.

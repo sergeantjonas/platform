@@ -1,6 +1,6 @@
 # Design system
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 3 of the build steps at the end are done: the tokens, two looks, the parts as CSS, the first three in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui). The sign-in page uses its CSS. No project uses the package yet, and it is not on npm.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 4 of the build steps at the end are done: the tokens, two looks, the parts as CSS, the first three in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The sign-in page uses its CSS. No project uses the package yet, and it is not on npm.
 
 Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
 
@@ -162,12 +162,12 @@ The first version has only the look of the platform's own pages. A project adds 
 | The look file | the page tests of each project, in `verify`, like axe. `verify` fails when a project has a look file and its tests do not call this check | a missing value, a pair of colours below the floor in light or dark, also on the picture behind the page, a value for dark that does not come from `light-dark()`, and one mode without a reason. It measures in the browser, because some values are mixed there |
 | axe on every page, in light and dark | the page tests of each project, as it is now | errors in accessibility that axe can find |
 | Height on a phone, the keyboard, and no movement for who asked for none | the tests of `@vyoh/ui` | a shared part that breaks one of those |
-| Pictures of every part, in each look, light and dark, in the engines of Chrome and Safari | the pipeline of `platform` | a part that looks different, until someone approves the new picture |
-| Size of each part | the pipeline of `platform` | a part that grows over its limit |
+| Pictures of every part in all its states, in each look, light and dark, in the engine of Chrome with a mouse and in that of Safari with a finger | the pipeline of `platform` | a part that looks different, until someone approves the new picture |
+| Size of each part | the tests of `@vyoh/ui` | a part that grows over its limit |
 
 **By hand** remains whether a state is also a word or a shape, and whether a project's own parts are large enough to touch.
 
-**The pictures are the last place where someone sees a change.** New versions of our own packages merge by themselves in every project, and nothing merges by itself in `platform`. The pipeline makes the pictures, so the laptop's way of drawing letters does not matter. It cannot write in the repo, so approving is a command on the laptop: it fetches the new pictures of that run and commits them.
+**The pictures are the last place where someone sees a change.** New versions of our own packages merge by themselves in every project, and nothing merges by itself in `platform`. The pipeline makes the pictures, so the laptop's way of drawing letters does not matter. It cannot write in the repo, so approving is a command on the laptop: it fetches the new pictures of that run and commits them. The [README of the package](../packages/ui/README.md#pictures) says how.
 
 A limit on the size of a whole page waits until a few projects show what is normal, as [`starter.md`](starter.md) says.
 
@@ -200,7 +200,7 @@ Each step fits one session and is merged on its own. A release and every setting
    **Then step 2 of sign-in, the sign-in page,** which uses these files. Done on 2026-12-27 too. It added the font that stands in until ours is there, and a page that is as high as the window, so that a ground does not start again below a short one.
 
 3. **The package.** Done on 2026-12-28. The button, the rows that open and the switch in React, `tailwind.css` and the Vite plugin. Done when the tests cover the keyboard for each part, the height on a phone and less movement for the new ones, and the six combinations of system and choice, also for a look with one mode. A build without the plugin has to fail the test on `light-dark()`. A small project that installs the packed file shows a component copied from shadcn in the right look. The tests make that project themselves, from `packages/ui/tests/project`. The package is still `private`.
-4. **Pictures and sizes.** Done when one changed corner makes the pipeline red with a picture of the difference, and the command that approves it makes it green. A part above its limit makes it red too.
+4. **Pictures and sizes.** Done on 2026-12-28. The tests of `@vyoh/ui` compare 20 pictures and weigh each part. Done when one changed corner makes the pipeline red with a picture of the difference, and the command that approves it makes it green. A part above its limit makes it red too.
 5. **The release.** `private` goes, and the tests and scripts that name our three packages get the fourth. The first version goes to npm by hand, as with the other packages. Done when that version is on npm, the pipeline may offer the next one, and `private` is nowhere left.
 6. **The template and `create`.** The look file, the brief, the plugin and the look check. The template's button comes from the package. The release goes through the pipeline. `verify` gets the rule about a look file without its check. Done when a new project passes, and fails with a colour below the floor and without the call of the check. After the release, `hello` has taken it over and looks as it did. Its first visit, 98.7 kB in `starter.md`, grew by 3 kB at most.
 

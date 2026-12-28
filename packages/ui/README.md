@@ -138,4 +138,31 @@ pnpm --filter @vyoh/ui run verify   # the tests, in the engines of Chrome, Safar
 
 The small project is in `tests/project`. Before the tests, `tests/project.ts` copies it to a folder outside this repo, installs this package there as npm would send it, and builds its page with each look and once without the plugin.
 
+### Pictures
+
+The pipeline takes a picture of each part and compares it with the one that was approved, in `tests/pictures`. One pixel that differs makes the job `ui` red. A picture shows a part in all its states, in light and in dark. There is one for each look with a mouse, in the engine of Chrome, and one with a finger, in the engine of Safari. Two more show the classes on a page without React, Tailwind and a reset, as the sign-in page has them.
+
+When a part looks different:
+
+1. **Look.** The summary of the run on GitHub links to a page with each picture as it was, as it is now, and where they differ. When something moved, also a few pixels at the round corners below it can be red: Chrome draws those a little differently in another place.
+2. **If it is right, approve it.** On the laptop, with the same commit checked out:
+
+   ```sh
+   pnpm --filter @vyoh/ui run approve
+   ```
+
+   It fetches the new pictures of that run and commits them. Push that commit, and the pipeline is green. It needs `gh`, signed in to GitHub.
+
+- **Only GitHub's machines compare.** A Mac draws letters and edges in another way, so on a laptop the tests open the sheets and compare nothing. To see them there, run `project` and open `/?sheets`. Under the pointer, pressed and with the focus look as at rest there, because only the tests hold a part in such a state.
+- **A new part gets a sheet** in `tests/project/src/sheets.tsx` and its name in `tests/pictures.spec.ts`. A class of `ui.css` that is on no sheet fails. The first pictures come from the pipeline too: that run is red, and `approve` takes them over.
+- **A part that is gone** leaves its pictures behind. A test names them, and you delete them yourself.
+- **Red without a change of ours** can come from a new version of Playwright, or of the libraries of Ubuntu that draw the letters for Safari's engine. Someone then has to look and approve. Ten machines with four kinds of processor made the same pictures to the last byte (2026-12-28), so the machine itself is not a reason.
+- **The look with the font of the system** gets our own font in its pictures, because that font is another one on each machine.
+
+### Sizes
+
+Each part has a limit in `tests/sizes.spec.ts`. One above it makes the pipeline red, and `verify` on the laptop too. There a part is weighed on its own, so it is a little more than what it adds to a page: about 180 bytes for the button, where a page grows by 120. The room is a quarter. One more prop on the button takes about 10 bytes and fits. With a small library, `class-variance-authority`, it would be about 600 and not fit. A new export of the package fails until it has a limit.
+
+### The rest
+
 The fonts in `looks/fonts` are from `@fontsource-variable/hanken-grotesk` and `@fontsource-variable/jetbrains-mono`, both 6.0.0, with only the Latin letters. Another letter, such as the Ł in a name, comes from a font of the system. Until Hanken Grotesk is there, Arial or Roboto stands in for it, set to its width and height, so that no text moves. Their licences are beside them.

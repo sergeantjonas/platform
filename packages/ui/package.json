@@ -45,6 +45,7 @@
     "./mode.js"
   ],
   "scripts": {
+    "approve": "node scripts/approve.ts",
     "build": "rm -rf dist && tsc",
     "page": "vite --open /page/",
     "project": "pnpm run build && vite tests/project --open",
