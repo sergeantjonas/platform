@@ -12,6 +12,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `field`, `select`, `checkbox`                   | what a form asks with, in React                                                       |
 | `form`                                          | the hook that checks a form and sends it                                              |
 | `tooltip`, `popover`, `message`                 | what appears above the page, in React                                                 |
+| `table`, `bars`, `relative-time`                | a table that sorts, bars, and how long ago something was, in React                    |
 | `button`, `dialog`, `disclosure`, `mode-switch` | the other parts in React                                                              |
 | `vite`                                          | the plugin for Vite                                                                   |
 | `mode.js`                                       | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
@@ -91,7 +92,7 @@ import { Select } from '@vyoh/ui/select';
 </Dialog>;
 ```
 
-And what appears above the page, under "Tooltip, popover and message" below.
+And what appears above the page, under "Tooltip, popover and message" below, and what shows many things at once, under "Table, bars and time".
 
 Each takes what its element takes in React, such as `className`, `id` and `ref`. None has words of its own but the switch: the app gives them.
 
@@ -107,7 +108,7 @@ A test finds a choice by its role, as in `page.getByRole('radio', { name: 'Dark'
 
 A test that measures colours in a dialog right after it opens asks for less movement first, with `page.emulateMedia({ reducedMotion: 'reduce' })`. The dialog is still appearing otherwise, and paler.
 
-What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The styles of all parts together add 2.0 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.31 and the time 0.25, or 0.85 for those three together. The styles of all parts together add 2.8 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
 
 ## Tooltip, popover and message
 
@@ -145,6 +146,64 @@ The function draws the button, with `props` on it. Spread them, and leave their 
 - **Near an edge** a popover and a tooltip go above their button when there is more room, and always stay inside the window. A long one scrolls.
 
 A test finds a message by its text in the list, as in `page.getByRole('listitem').filter({ hasText: 'Saved.' })`. The same words stand in a `role="status"` that only a screen reader sees, so `getByText` alone finds two.
+
+## Table, bars and time
+
+```tsx
+import { Bar, Bars } from '@vyoh/ui/bars';
+import { RelativeTime } from '@vyoh/ui/relative-time';
+import { SortHeading, Table } from '@vyoh/ui/table';
+import { dates, en } from '@vyoh/server/dates';
+
+const { ago } = dates('Europe/Brussels', en);
+// The address of the page is checked with the same names as the request to the server.
+const link = (props: { className: string; children: ReactNode }, next: Sort) => (
+  <Link {...props} to="." search={(now) => ({ ...now, sort: next })} />
+);
+
+<Table label={texts.projects}>
+  <thead>
+    <tr>
+      <SortHeading by="name" sort={sort} link={link}>{texts.name}</SortHeading>
+      <SortHeading by="live" sort={sort} link={link} descendingFirst>{texts.live}</SortHeading>
+      <th scope="col" className="ui-number">{texts.memory}</th>
+    </tr>
+  </thead>
+  <tbody>
+    {projects.map(({ id, name, liveAt, used, limit }) => (
+      <tr key={id}>
+        <th scope="row">{name}</th>
+        <td><RelativeTime at={liveAt} ago={ago} /></td>
+        <td className="ui-number">
+          {megabytes(used)}
+          <Bar value={used} max={limit} />
+        </td>
+      </tr>
+    ))}
+  </tbody>
+</Table>
+
+<Bars
+  label={texts.backups}
+  bars={nights.map(({ day, bytes }) => ({
+    label: day,
+    value: bytes,
+    text: bytes === null ? texts.failed : size(bytes, en),
+    state: bytes === null ? 'danger' : undefined,
+  }))}
+/>
+```
+
+- **`Table`** is the browser's own `<table>` in a frame. Where it is too wide, as on a phone, the first column stays in view and the others scroll inside the frame, with a shade where there is more. Only then can the keyboard get to the frame. Words wrap before a table scrolls, so give a cell `white-space: nowrap` where that is ugly. `className` and `style` are for the frame, and the rest is for the table.
+- **The first cell of a row** is a `<th scope="row">`, which a screen reader says with each other cell. `ui-number` on a heading and its cells puts figures on the right, below each other.
+- **`SortHeading`** draws a link, so an order can be sent to someone, and the back button undoes it. `sort` is as it stands in the address: `name` goes up and `-name` down. `next` is what a click asks for: this column, or the other direction when it is sorted by it already. A screen reader hears the direction with the heading. The table sorts nothing itself. When the list has a next page, the server has to do it, or only the rows that are there would be sorted.
+- **`Bar`** is how much of a whole is used. It is 4 px high and as wide as its place. A screen reader passes over it, because the numbers belong beside it as text. When they are not there, give them as `label`.
+- **`Bars`** is a row of values after each other, such as the backups of seven nights. The highest bar is 4rem high. `text` is the value in words. With `value: null` there is no bar, and `text` says why. `state` gives a bar a colour and a shape, `warning` a triangle and `danger` a cross, and what is wrong has to be in `text`. It is a list, so a screen reader reads each name with its text.
+- **With more than eight bars** the words do not fit. Then only the first and the last name are there, and the highest value above a line at the top. A mouse gets the others by pointing at a bar, and a screen reader reads them all. A phone shows no more than that, so put what matters on the page too.
+- **Bars are grey** and take another colour with `color`, or a class such as `text-brand`. A line, two series and values below zero are not for this.
+- **`RelativeTime`** stays true while the page is open. It changes when its text does, looks at the clock once a minute at most in between, and does nothing in a tab that is not in front. `ago` is that of `@vyoh/server/dates`, or any function that gives a `text` and after how many milliseconds that `changesIn`. Make it once, outside the component, or it starts to wait again at each draw. To go by the clock of the server, give `ago` another `now` in there. The moment itself is in `dateTime`, and a `title` can say it to a mouse.
+
+What each adds to the first visit is under "The parts in React".
 
 ## A form
 
@@ -320,6 +379,8 @@ The script stands in the head, without `defer`. A page that is only dark has `da
 - **Checkbox:** the words stand in the same `ui-check` as the box, so that a click on them counts. Help or an error comes after it, in the `ui-field`.
 - **Dialog:** a script of the page opens it with `showModal()`, because only then does the browser keep the focus inside. `ui-dialog-buttons` puts the buttons in a row on the right, in a page with React too.
 - **Popover, tooltip and message:** `ui-popover`, `ui-tooltip`, and `ui-message` for each `<li>` in an `<ol class="ui-messages">`, all on elements with the attribute `popover`. A script of the page has to give the first two their place. Without one they stand where they are in the page.
+- **Table:** `ui-table` on the `<table>`, in a `ui-table-frame`. A frame that scrolls needs `tabindex="0"`, `role="group"` and a name, and with the `tabindex` its first column stays in view. A link that sorts is a `ui-sort` in a `<th>`, which has `aria-sort` when the table is sorted by it.
+- **Bars:** `ui-bar` with its part of the whole in `--share`, from 0 to 1. For a row, each `<li>` in a `<ul class="ui-bars" role="list">` has a `ui-bars-label`, and a `ui-bars-room` with a `ui-bars-text` and a `ui-bars-bar`. Its `--share` is that of the highest one. `ui-bars-warning` and `ui-bars-danger` are the colours, and the shape is an `<svg>` before the text. `page/index.html` has an example.
 - **For a screen reader only:** `ui-only-read`.
 - **The switch:** the page writes the cookie itself, with the same domain as in `mode.js`. With another one it would be a second cookie.
 - **On a phone,** every part is 44 px high, whatever the look says. A field has text of at least 16 px there, because an iPhone zooms in on smaller text.

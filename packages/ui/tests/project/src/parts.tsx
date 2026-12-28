@@ -1,5 +1,6 @@
 // Every part once, for `server.spec.ts`: the server draws it, and a browser takes it over.
 
+import { Bar, Bars } from '@vyoh/ui/bars';
 import { Button } from '@vyoh/ui/button';
 import { Checkbox } from '@vyoh/ui/checkbox';
 import { Dialog } from '@vyoh/ui/dialog';
@@ -8,7 +9,9 @@ import { Field, TextArea } from '@vyoh/ui/field';
 import { Messages, tell } from '@vyoh/ui/message';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
 import { Popover } from '@vyoh/ui/popover';
+import { RelativeTime } from '@vyoh/ui/relative-time';
 import { Select } from '@vyoh/ui/select';
+import { SortHeading, Table } from '@vyoh/ui/table';
 import { Tooltip } from '@vyoh/ui/tooltip';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Editor } from './form.tsx';
@@ -41,7 +44,19 @@ function OpenDialog() {
   );
 }
 
+/** Counts seconds, so that the browser always comes to another text than the server did. */
+const secondsAgo = (at: string | Date, now: Date) => {
+  const passed = now.getTime() - new Date(at).getTime();
+  return { text: `${Math.floor(passed / 1000)} s ago`, changesIn: 1000 - (passed % 1000) };
+};
+
 export const parts: Record<string, ReactNode> = {
+  bars: (
+    <>
+      <Bar value={71} max={256} label="71 of 256 MB" />
+      <Bars label="Backups" bars={[{ label: 'Mon', value: 38, text: '38 MB' }]} />
+    </>
+  ),
   button: <Button busy>Save</Button>,
   checkbox: <Checkbox label="Keep a copy" hint="Every night." error="Tick this." defaultChecked />,
   dialog: <OpenDialog />,
@@ -65,11 +80,28 @@ export const parts: Record<string, ReactNode> = {
   ),
   'mode-switch': <ModeSwitch />,
   popover: <Popover button={(props) => <Button {...props}>Share</Button>}>Ann may look.</Popover>,
+  'relative-time': <RelativeTime at="2026-12-28T17:05:00Z" ago={secondsAgo} />,
   select: (
     <Select label="Who may see it" defaultValue="family">
       <option value="me">Only me</option>
       <option value="family">Family</option>
     </Select>
+  ),
+  table: (
+    <Table label="Projects">
+      <thead>
+        <tr>
+          <SortHeading by="name" sort="-name" link={(props, next) => <a {...props} href={next} />}>
+            Name
+          </SortHeading>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <th scope="row">hello</th>
+        </tr>
+      </tbody>
+    </Table>
   ),
   tooltip: (
     // In a line of text, where a `div` would be wrong.

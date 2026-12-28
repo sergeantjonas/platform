@@ -1,12 +1,14 @@
 // One sheet for each part, with all its states, in light and in dark. The pipeline takes
 // pictures of them. `/?sheets` in the small project shows them.
 
+import { Bar, type BarOfRow, Bars } from '@vyoh/ui/bars';
 import { Button, type ButtonProps } from '@vyoh/ui/button';
 import { Checkbox } from '@vyoh/ui/checkbox';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
 import { Select, type SelectProps } from '@vyoh/ui/select';
+import { SortHeading, Table } from '@vyoh/ui/table';
 import type { ReactNode } from 'react';
 
 const VARIANTS = ['primary', 'outline', 'quiet', 'danger'] as const;
@@ -81,6 +83,58 @@ function Told({ action, children }: { action?: string; children: ReactNode }) {
         </svg>
       </Button>
     </li>
+  );
+}
+
+/** Nights of backups, with one that was late and one without. */
+const NIGHTS: BarOfRow[] = [
+  { label: 'Mon', value: 36.1, text: '36.1 MB' },
+  { label: 'Tue', value: 36.8, text: '36.8 MB' },
+  { label: 'Wed', value: 37, text: '37 MB', state: 'warning' },
+  { label: 'Thu', value: null, text: 'failed', state: 'danger' },
+  { label: 'Fri', value: 21.4, text: '21.4 MB' },
+  { label: 'Sat', value: 0, text: '0 MB' },
+  { label: 'Sun', value: 38.2, text: '38.2 MB' },
+];
+const MANY: BarOfRow[] = Array.from({ length: 30 }, (_, i) => {
+  const value = i === 12 ? null : 20 + ((i * 7) % 11);
+  return {
+    label: `${i + 1} Dec`,
+    value,
+    text: value === null ? 'failed' : `${value} MB`,
+    state: i === 12 ? 'danger' : i === 20 ? 'warning' : undefined,
+  };
+});
+
+function Projects({ sort }: { sort: string }) {
+  const link = (props: { className: string; children: ReactNode }) => <a {...props} href="#sort" />;
+  return (
+    <Table label="Projects">
+      <thead>
+        <tr>
+          <SortHeading by="name" sort={sort} link={link}>
+            Name
+          </SortHeading>
+          <th scope="col">Server</th>
+          <SortHeading by="memory" sort={sort} link={link} className="ui-number">
+            Memory
+          </SortHeading>
+        </tr>
+      </thead>
+      <tbody>
+        {[
+          ['artifacts', 'vyoh', '104 MB'],
+          ['hello', 'vyoh', '71 MB'],
+          ['status.vyoh.gg', 'argus', '18 MB'],
+        ].map(([name, server, memory]) => (
+          <tr key={name}>
+            <th scope="row">{name}</th>
+            <td>{server}</td>
+            <td className="ui-number">{memory}</td>
+          </tr>
+        ))}
+      </tbody>
+    </Table>
   );
 }
 
@@ -234,6 +288,28 @@ export function Sheets() {
           </ol>
         </div>
         <p className="ui-only-read">Nobody sees this.</p>
+      </Sheet>
+
+      <Sheet part="table">
+        <Projects sort="name" />
+        <In state="hover" of="a">
+          <Projects sort="-memory" />
+        </In>
+        <In state="focus-visible" of="a">
+          <Projects sort="" />
+        </In>
+        {/* Too narrow for it, as a phone is. */}
+        <div className="w-52">
+          <Projects sort="-memory" />
+        </div>
+      </Sheet>
+
+      <Sheet part="bars">
+        <Bar value={71} max={256} />
+        <Bar value={1} max={5000} />
+        <Bar value={9} max={8} className="text-destructive" />
+        <Bars label="Backups of a week" bars={NIGHTS} />
+        <Bars label="Backups of a month" bars={MANY} />
       </Sheet>
     </main>
   );

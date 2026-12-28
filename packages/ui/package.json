@@ -13,6 +13,10 @@
   },
   "type": "module",
   "exports": {
+    "./bars": {
+      "types": "./dist/bars.d.ts",
+      "default": "./dist/bars.js"
+    },
     "./button": {
       "types": "./dist/button.d.ts",
       "default": "./dist/button.js"
@@ -49,9 +53,17 @@
       "types": "./dist/popover.d.ts",
       "default": "./dist/popover.js"
     },
+    "./relative-time": {
+      "types": "./dist/relative-time.d.ts",
+      "default": "./dist/relative-time.js"
+    },
     "./select": {
       "types": "./dist/select.d.ts",
       "default": "./dist/select.js"
+    },
+    "./table": {
+      "types": "./dist/table.d.ts",
+      "default": "./dist/table.js"
     },
     "./tooltip": {
       "types": "./dist/tooltip.d.ts",

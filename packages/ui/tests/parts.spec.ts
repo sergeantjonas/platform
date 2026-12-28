@@ -27,7 +27,7 @@ for (const look of ['neutral', 'platform']) {
 
     const heights = await page
       .locator(
-        '.ui-button:visible, input.ui-input, .ui-select, .ui-disclosure > summary, .ui-mode-switch label',
+        '.ui-button:visible, input.ui-input, .ui-select, .ui-disclosure > summary, .ui-mode-switch label, .ui-sort',
       )
       .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().height));
     const withMouse = { neutral: 36, platform: 34 }[look];

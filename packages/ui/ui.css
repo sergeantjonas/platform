@@ -9,7 +9,8 @@
   .ui-button,
   .ui-input,
   .ui-disclosure > summary,
-  .ui-mode-switch label {
+  .ui-mode-switch label,
+  .ui-sort {
     /* What a finger touches is 44 px high, also when a look asks for less. */
     --ui-height: max(44px, var(--control));
     @media (pointer: fine) {
@@ -563,6 +564,275 @@
       input:hover + span {
         color: var(--foreground);
       }
+    }
+  }
+
+  /*
+   * A table in its frame. Where it is too wide, the first column stays and the rest scrolls.
+   * Then the frame has a `tabindex`, for the keyboard.
+   */
+  .ui-table-frame {
+    --ui-first: min(45vw, 14rem);
+    box-sizing: border-box;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--card);
+    /* What has the focus does not end up below the first column. */
+    scroll-padding-left: var(--ui-first);
+
+    &[tabindex] {
+      /* A shade on the right for as long as there is more. The first moves along, over it. */
+      background:
+        linear-gradient(to left, var(--card) 40%, transparent) right / 3.5rem 100% no-repeat local,
+        linear-gradient(
+          to left,
+          color-mix(in oklab, var(--foreground) 22%, transparent),
+          transparent
+        )
+        right / 0.875rem 100% no-repeat scroll,
+        var(--card);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+  }
+  .ui-table {
+    width: 100%;
+    /* With borders that collapse, those of the first column would scroll away. */
+    border-collapse: separate;
+    border-spacing: 0;
+    color: var(--foreground);
+    font: 400 var(--text-control) / 1.45 var(--font-sans);
+    text-align: left;
+
+    :is(th, td) {
+      padding: 0.5rem calc(var(--control) * 0.4);
+      vertical-align: baseline;
+      font-weight: inherit;
+      text-align: inherit;
+    }
+    thead th {
+      color: var(--muted-foreground);
+      font-weight: 500;
+      vertical-align: middle;
+      white-space: nowrap;
+    }
+    tbody :is(th, td) {
+      border-top: 1px solid var(--border);
+    }
+    tbody th {
+      font-weight: 500;
+    }
+    :is(th, td).ui-number {
+      text-align: right;
+      white-space: nowrap;
+    }
+    td.ui-number {
+      font-family: var(--font-figures);
+      font-variant-numeric: tabular-nums;
+    }
+  }
+  .ui-table-frame[tabindex] .ui-table :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    box-sizing: border-box;
+    max-width: var(--ui-first);
+    border-right: 1px solid var(--border);
+    /* Not see-through, also in a look with cards that are. */
+    background: linear-gradient(var(--card), var(--card)) var(--background);
+    /* Only a word that is longer than that breaks. */
+    overflow-wrap: break-word;
+  }
+  .ui-table th:has(> .ui-sort) {
+    padding: 0;
+  }
+  /* The link in a heading, as large as the heading. */
+  .ui-sort {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.25rem calc(var(--control) * 0.4);
+    color: inherit;
+    text-decoration: none;
+
+    /* Up and down, for a column that can be sorted. */
+    &::after {
+      content: "";
+      flex-shrink: 0;
+      width: 0.5rem;
+      height: 0.6875rem;
+      background: currentColor;
+      clip-path: polygon(50% 0, 100% 40%, 0 40%, 0 60%, 100% 60%, 50% 100%, 0 60%, 0 40%);
+      opacity: 0.55;
+    }
+    .ui-number > & {
+      flex-direction: row-reverse;
+    }
+    [aria-sort] > & {
+      color: var(--foreground);
+      &::after {
+        clip-path: polygon(50% 15%, 100% 80%, 0 80%);
+        opacity: 1;
+      }
+    }
+    [aria-sort="descending"] > &::after {
+      clip-path: polygon(0 20%, 100% 20%, 50% 85%);
+    }
+    @media (hover: hover) {
+      &:hover {
+        color: var(--foreground);
+        &::after {
+          opacity: 1;
+        }
+      }
+    }
+    @media (forced-colors: active) {
+      &::after {
+        background: LinkText;
+      }
+    }
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: -2px;
+    }
+  }
+
+  /* Bars have the colour of their text, so a project gives them another with `color`. */
+  .ui-bar {
+    display: block;
+    box-sizing: border-box;
+    height: 0.25rem;
+    border-radius: 1rem;
+    overflow: hidden;
+    background: var(--border);
+    color: var(--muted-foreground);
+
+    &::before {
+      content: "";
+      display: block;
+      /* Something is never nothing. */
+      width: max(calc(var(--share) * 100%), min(var(--share) * 10000px, 0.25rem));
+      height: 100%;
+      border-radius: inherit;
+      background: currentColor;
+    }
+    /* Both would be the colour of the page. */
+    @media (forced-colors: active) {
+      height: 0.375rem;
+      border: 1px solid CanvasText;
+      &::before {
+        background: CanvasText;
+      }
+    }
+  }
+  .ui-bars {
+    /* Of the highest bar. */
+    --ui-high: 4rem;
+    display: grid;
+    position: relative;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    grid-template-rows: 1fr auto;
+    margin: 0;
+    padding: 0;
+    color: var(--muted-foreground);
+    font: 400 0.75rem / 1.3 var(--font-sans);
+    list-style: none;
+    text-align: center;
+
+    li {
+      display: grid;
+      grid-row: 1 / -1;
+      grid-template: subgrid / minmax(0, 1fr);
+    }
+  }
+  .ui-bars-label {
+    grid-row: 2;
+    color: var(--muted-foreground);
+    padding: 0.25rem 1px 0;
+  }
+  /* The ground that all bars stand on, also where there is none. */
+  .ui-bars-room {
+    display: flex;
+    flex-direction: column;
+    grid-row: 1;
+    align-items: center;
+    justify-content: end;
+    border-bottom: 1px solid var(--input);
+
+    svg {
+      flex-shrink: 0;
+      width: 0.625rem;
+      max-width: 100%;
+      margin-bottom: 1px;
+      fill: currentColor;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+    }
+  }
+  .ui-bars-text {
+    padding: 0.125rem 1px;
+    color: var(--foreground);
+    font-family: var(--font-figures);
+    font-size: 0.6875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .ui-bars-bar {
+    /* Two pixels between them. */
+    width: min(100% - 2px, 1.5rem);
+    /* A little is not nothing. */
+    height: max(calc(var(--share) * var(--ui-high)), min(var(--share) * 10000px, 2px));
+    border-radius: min(var(--radius), 0.25rem) min(var(--radius), 0.25rem) 0 0;
+    background: currentColor;
+
+    /* It would be the colour of the page. */
+    @media (forced-colors: active) {
+      background: CanvasText;
+    }
+  }
+  .ui-bars-warning {
+    color: var(--warning);
+  }
+  .ui-bars-danger {
+    color: var(--destructive);
+  }
+  /* Too many for their words. The first and the last name stay, and the highest value as a
+     line at the top. The rest is for a screen reader. */
+  .ui-bars-long {
+    padding-top: 1.125rem;
+
+    .ui-bars-room {
+      height: var(--ui-high);
+      border-top: 1px solid var(--border);
+    }
+    li:first-child .ui-bars-label {
+      justify-self: start;
+      white-space: nowrap;
+    }
+    li:last-child .ui-bars-label {
+      justify-self: end;
+      white-space: nowrap;
+    }
+    .ui-bars-most .ui-bars-text {
+      position: absolute;
+      top: 0;
+      left: 0;
+      padding: 0;
+    }
+    /* More than one can be the highest. */
+    li:not(.ui-bars-most) .ui-bars-text,
+    .ui-bars-most ~ .ui-bars-most .ui-bars-text,
+    li:not(:first-child, :last-child) .ui-bars-label {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   }
 
