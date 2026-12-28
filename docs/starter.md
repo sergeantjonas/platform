@@ -279,8 +279,8 @@ A version that fails its check never shows its number. The deployer knows it aft
 - After that a round looks whether someone asked to restore a dump (see [`database.md`](database.md)), and only then for a new version.
 - Each project has its own loop, so projects do not wait for each other. Within one project, a change that arrives during a watch waits until the watch ends.
 - Before it removes a failed container, it saves the last log lines, the exit code and the health output under the deploy number. The site is down at that moment, so each part gets 2 seconds and can be missing.
-- It adds one line per deploy to a history file, with the project, the number, the commit, the time and the result. The console shows these later. A deploy that a newer one overtook before it had a result has no line.
-- When the last good version cannot be brought back, its log says that the site is down. That is all until pulse exists, so until then the status page watches `/health`. It asks every 15 minutes and sends an alert after two failures in a row, so 15 to 30 minutes after a site goes down. `hello` is on it, and a new project is added there by hand.
+- It writes in a history file what became of each deploy, with the project, the number, the commit, the time, the result and the reason of a failure. Pulse gets every line of it, and the console shows these later (see [`pulse.md`](pulse.md)). A deploy that a newer one overtook before it had a result has no line.
+- When a deploy failed, waits for a secret, or the last good version cannot be brought back, pulse tells the owner. Until pulse checks the sites itself, the status page also watches `/health`. It asks every 15 minutes and sends an alert after two failures in a row, so 15 to 30 minutes after a site goes down. `hello` is on it, and a new project is added there by hand.
 - It finds containers by their Compose label and the deploy number, because an interrupted swap leaves the new one under another name.
 - Before all that, a round finishes work on a database that was cut off (see [`database.md`](database.md)).
 - It pulls the previous image again when a cleanup has removed it.
