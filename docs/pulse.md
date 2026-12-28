@@ -121,6 +121,7 @@ In these types pulse also reads what the rules below need. Any other field is we
 | `gg.vyoh.deploy` | the project | |
 | `gg.vyoh.restore` | the project whose database was restored | `dumpedAt`, when the dump was made |
 | `gg.vyoh.backups` | the server | `databases` with `name` |
+| `gg.vyoh.way-out` | `Discord` or `healthchecks.io`, for who tells the owner beside pulse | |
 
 The exact form is in the `contract.json` of pulse. A new type or field can be added at any time, and each step that brings a sender adds what it needs.
 
@@ -198,6 +199,7 @@ Grafana sends no warnings, so there is no second message about the same thing.
 | The same | a container that turned bad or good again, except in the first 3 minutes of the deployer | it restarted three times in an hour, or it does not run in two reports in a row although Docker has to restart it | never |
 | The same | a dump that took the place of a database | never: who asked for it sees that on the laptop | never |
 | The same | each deploy | it failed, it waits for a secret, or the site cannot be brought back | never |
+| Deployer on `vyoh`, and pulse itself | whether it can use Discord (only the deployer) and healthchecks.io, when that changes | it could not for an hour | never |
 | Nightly backups, on both | the round of a night, with for each database its size, its test restore and where the copy went | any part of it failed | 3 hours after the start of the night |
 | Copies on argus | for each project that sends its backups there, the newest copy | nothing new in 24 hours | the next morning at 07:00 UTC |
 | System updates, on both, every morning | last good update, waiting restart | no good update for 3 days, or a restart that waits for 7 | the next morning |
@@ -220,11 +222,12 @@ Grafana sends no warnings, so there is no second message about the same thing.
 | only pulse's way to Discord | the deployer on `vyoh`: pulse's answer to a fact says since when a message is waiting | Discord, after 15 minutes |
 | both servers, or Discord for both | healthchecks.io, after 15 minutes | mail |
 
-- **Pulse's answer to a fact** also says when its last round was. When that is more than 10 minutes ago, pulse counts as silent although it answers.
-- **One check at healthchecks.io** gets a ping every five minutes from pulse and from the deployer on `vyoh`. Each pings only when it has no message that Discord did not take for 15 minutes, and pulse only after a good round. So the mail comes when neither can tell the owner anything, and the check stays "down" until one of them can.
-- **When only pulse's way to Discord is broken,** its answer also has the titles of what waits, and the deployer's message names them.
+- **Pulse's answer to a fact** also says when its last round was. When that is more than 2 minutes ago, it is no good answer, and 10 minutes without a good one is silence. So a pulse that answers and does nothing more is told after about 12 minutes. A clock on `vyoh` that is 2 minutes ahead looks the same, and pulse tells that one too.
+- **One check at healthchecks.io** gets a ping every five minutes from pulse and from the deployer on `vyoh`. Each pings only when it has no message that Discord did not take for 15 minutes. Pulse does so only after a good round, and the deployer only when it asked pulse something in the last 10 minutes. So the mail comes when neither can tell the owner anything, and the check stays "down" until one of them can.
+- **When only pulse's way to Discord is broken,** its answer also has the titles of what waits, and the deployer's message names them. Only the deployer on `vyoh` gets them, because they say what is wrong.
+- **"Every day"** is from 9 in the morning on, as the reminder of pulse. A new message with a mention then takes the place of the one before.
 - **On argus pulse pings, and not the deployer.** With `vyoh` and pulse both gone, a ping from there would keep the mail away.
-- **The ways out are tried beforehand.** Once a day the deployer on `vyoh` asks Discord whether its address still exists, which sends no message. Both read what healthchecks.io answers to a ping. When one of these is wrong, that is a problem like any other.
+- **The ways out are tried beforehand.** At its start and once a day the deployer on `vyoh` asks Discord whether its address still exists, which sends no message. Both read what healthchecks.io answers to a ping. When one of these is wrong for an hour, that is a problem like any other, as the fact `gg.vyoh.way-out`. When both cannot use the check, it is one problem.
 - The message of the deployer changes to "solved" too.
 
 **What ends:** eight checks at healthchecks.io, the Cloudflare Worker, GitHub's schedule for the status page and its Python script. The page `status.vyoh.gg` stays on GitHub Pages, where it also opens when both servers are down, and reads its data from pulse. The data for it is open for everyone. It holds the state and the last 24 hours of the projects for `users` and the other sites, and no reasons. When it is old, the page says so.

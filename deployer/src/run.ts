@@ -7,6 +7,8 @@ import { keepCopy } from './files.ts';
 import { fileIn, findIn } from './git.ts';
 import { type Entry, listFor, parseDeploy, parseList, type Wanted } from './list.ts';
 import { teller } from './pulse/tell.ts';
+import { openWatcher } from './pulse/watcher.ts';
+import type { Places } from './pulse/ways-out.ts';
 import { restoreIfAsked } from './restore.ts';
 import { opener } from './secrets.ts';
 
@@ -30,6 +32,8 @@ export type Settings = {
   intervalMs: number;
   /** Where to report, and the file with the key for that. Without it nothing is reported. */
   pulse?: { address: string; key: string } | undefined;
+  /** Where to tell the owner that pulse is silent. Without it nobody watches pulse from here. */
+  waysOut?: Places | undefined;
   log: (message: string) => void;
 };
 
@@ -111,9 +115,14 @@ export async function run(settings: Settings): Promise<void> {
   if (settings.pulse) {
     const projects = () =>
       entries && [...entries.values()].map((entry) => ({ entry, wanted: wishes.get(entry.name) }));
-    const tell = teller({ server, stateDirectory, ...settings.pulse, projects });
+    const watcher = settings.waysOut && (await openWatcher(stateDirectory, settings.waysOut));
+    const tell = teller({ server, stateDirectory, ...settings.pulse, projects, watcher });
     // Beside everything else, so that no deploy waits for pulse.
     void repeat(intervalMs, (message) => log(`reporting: ${message}`), tell);
+    if (watcher) {
+      // Not in the same round: a report that hangs must not hold up the message about it.
+      void repeat(intervalMs, (message) => log(`watching pulse: ${message}`), watcher.look);
+    }
   }
 
   await repeat(intervalMs, log, async (say) => {
