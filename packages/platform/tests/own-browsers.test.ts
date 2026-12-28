@@ -34,6 +34,7 @@ function browsersWith(projects: string, env: NodeJS.ProcessEnv = {}): string[] {
   const said = execFileSync(process.execPath, ['--input-type=module', '--eval', code], {
     cwd: folder,
     encoding: 'utf8',
+    stdio: 'pipe',
     env: { ...process.env, ...env, PATH: `${resolve('node_modules/.bin')}:${process.env.PATH}` },
   });
   return JSON.parse(said.trim().split('\n').at(-1) ?? '');
@@ -65,6 +66,6 @@ test('a mistake in a test is left to the run of the tests, and one in the settin
     writeFileSync(page, good);
   }
   expect(() => browsersWith('projects: nothing,')).toThrow(
-    /settings:\s+ReferenceError: nothing is not defined/,
+    /browsers of the project:\s+ReferenceError: nothing is not defined/,
   );
 });

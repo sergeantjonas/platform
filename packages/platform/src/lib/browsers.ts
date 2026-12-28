@@ -21,7 +21,7 @@ export function browsersOfProject(): string[] {
     if (error) throw new CheckFailed(`Could not start playwright: ${error.message}`);
     // A mistake in a test fails the list too. The tests themselves say it better.
     if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
-    throw new CheckFailed(`Playwright could not read the project's settings:\n${stdout}${stderr}`);
+    throw new CheckFailed(`Playwright could not list the browsers of the project:\n${stdout}${stderr}`);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }
