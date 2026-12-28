@@ -1,6 +1,10 @@
 import { Button } from '@vyoh/ui/button';
+import { Checkbox } from '@vyoh/ui/checkbox';
+import { Dialog } from '@vyoh/ui/dialog';
 import { Disclosure } from '@vyoh/ui/disclosure';
+import { Field, TextArea } from '@vyoh/ui/field';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
+import { Select } from '@vyoh/ui/select';
 import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Alert, AlertDescription, AlertTitle } from './shadcn/alert.tsx';
@@ -50,12 +54,7 @@ function Page() {
           setSaved(saved + 1);
         }}
       >
-        <div className="ui-field">
-          <label className="ui-field-label" htmlFor="name">
-            Name
-          </label>
-          <input className="ui-input" id="name" autoComplete="off" />
-        </div>
+        <Field label="Name" autoComplete="off" className="max-w-sm" />
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" busy={busy}>
             {busy ? 'Saving…' : 'Save'}
@@ -75,6 +74,8 @@ function Page() {
           <output className="text-sm text-muted-foreground">Saved {saved} times</output>
         </div>
       </form>
+
+      <NewPage />
 
       <section aria-label="Copied from shadcn" className="grid gap-4">
         <Alert>
@@ -98,6 +99,66 @@ function Page() {
         <ModeSwitch aria-label="Light or dark, once more" />
       </footer>
     </main>
+  );
+}
+
+/** A form in a dialog, with each kind of field. */
+function NewPage() {
+  const [open, setOpen] = useState(false);
+  const [closed, setClosed] = useState(0);
+  const [error, setError] = useState<string>();
+  const [made, setMade] = useState('nothing');
+  return (
+    <section aria-label="Dialog" className="flex flex-wrap items-center gap-3">
+      <Button variant="outline" onClick={() => setOpen(true)}>
+        New page
+      </Button>
+      <output className="text-sm text-muted-foreground">
+        Made {made}, closed {closed} times
+      </output>
+      <Dialog
+        title="New page"
+        open={open}
+        onClose={() => {
+          setClosed(closed + 1);
+          setOpen(false);
+        }}
+      >
+        <form
+          className="grid gap-4"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            const said = new FormData(event.currentTarget);
+            setError(said.get('title') ? undefined : 'Give it a title.');
+            if (!said.get('title')) return;
+            setMade([...said.values()].join(', '));
+            setOpen(false);
+          }}
+        >
+          <Field
+            label="Title"
+            name="title"
+            autoComplete="off"
+            hint="As in the list."
+            error={error}
+          />
+          <TextArea label="What it is for" name="purpose" rows={3} />
+          <Select label="Who may see it" name="audience" defaultValue="family">
+            <option value="me">Only me</option>
+            <option value="family">Family</option>
+            <option value="everyone">Everyone</option>
+          </Select>
+          <Checkbox label="Keep a copy every night" name="copy" hint="For 90 days." />
+          <div className="ui-dialog-buttons">
+            <Button variant="outline" onClick={() => setOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Make it</Button>
+          </div>
+        </form>
+      </Dialog>
+    </section>
   );
 }
 

@@ -18,6 +18,8 @@ async function checkLook(page: Page): Promise<string[]> {
   return check.checkLook(page);
 }
 
+/** Whether the open list of a `<select>` can have our look. */
+const hasOurList = (page: Page) => page.evaluate(() => CSS.supports('appearance', 'base-select'));
 const modeSwitch = (page: Page) => page.getByRole('group', { name: 'Light or dark', exact: true });
 const row = (page: Page, name: string) => page.locator('details', { hasText: name });
 const cookies = (page: Page) => page.context().cookies('https://id.vyoh.gg');
@@ -61,6 +63,193 @@ test.describe('the button', () => {
     await expect(page.getByText('Saved 0 times')).toBeVisible();
     await page.getByLabel('Name').press('Enter');
     await expect(page.getByText('Saved 1 times')).toBeVisible();
+  });
+});
+
+test.describe('a field', () => {
+  test('is read with its name, its help and its error', async ({ page }) => {
+    await openProject(page, 'platform');
+    await page.getByRole('button', { name: 'New page' }).click();
+    const title = page.getByRole('textbox', { name: 'Title' });
+    await expect(title).toHaveAccessibleDescription('As in the list.');
+    await expect(title).not.toHaveAttribute('aria-invalid');
+
+    await page.getByRole('button', { name: 'Make it' }).click();
+    await expect(title).toHaveAccessibleDescription('As in the list. Give it a title.');
+    await expect(title).toHaveAttribute('aria-invalid', 'true');
+
+    for (const [role, name, help] of [
+      ['textbox', 'What it is for', ''],
+      ['combobox', 'Who may see it', ''],
+      ['checkbox', 'Keep a copy every night', 'For 90 days.'],
+    ] as const) {
+      await expect(page.getByRole(role, { name })).toHaveAccessibleDescription(help);
+    }
+  });
+
+  test('gives its class to all that stands around it', async ({ page }) => {
+    await openProject(page, 'platform');
+    await expect(page.locator('.max-w-sm', { hasText: 'Name' })).toHaveClass('ui-field max-w-sm');
+    await expect(page.getByLabel('Name', { exact: true })).toHaveClass('ui-input');
+  });
+});
+
+test.describe('a list to choose from', () => {
+  test('works with the keyboard', async ({ page }) => {
+    await openProject(page, 'platform');
+    await page.getByRole('button', { name: 'New page' }).press('Enter');
+    const list = page.getByLabel('Who may see it');
+    await expect(list).toHaveValue('family');
+
+    if (await hasOurList(page)) {
+      const choice = page.getByRole('option', { name: 'Only me' });
+      await list.press('Space');
+      await expect(choice).toBeVisible();
+      await page.keyboard.press('ArrowUp');
+      await expect(choice).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(choice).toBeHidden();
+      await expect(list).toHaveValue('me');
+
+      // Escape closes the list, and not the dialog that it is in.
+      await list.press('Space');
+      await expect(choice).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(choice).toBeHidden();
+      await expect(page.getByRole('dialog')).toBeVisible();
+    }
+
+    // The first letter of a choice, without opening it.
+    await list.press('e');
+    await expect(list).toHaveValue('everyone');
+  });
+
+  test('has our look when it is open, where the browser allows that', async ({
+    page,
+    isMobile,
+  }) => {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await openProject(page, 'platform');
+    await page.getByRole('button', { name: 'New page' }).click();
+    const list = page.getByLabel('Who may see it');
+    // Everywhere, also where a rule for the open list is dropped.
+    await expect(list).toHaveCSS('background-color', COLOURS.light.card);
+    await expect(list).toHaveCSS('border-top-color', COLOURS.light.input);
+
+    test.skip(!(await hasOurList(page)), 'This browser shows the list of the system.');
+    await list.click();
+    const choice = page.getByRole('option', { name: 'Only me' });
+    await expect(choice).toBeVisible();
+    const ground = await list.evaluate(
+      (list) => getComputedStyle(list, '::picker(select)').backgroundColor,
+    );
+    expect(ground).toBe('rgb(248, 249, 251)');
+    expect((await choice.boundingBox())?.height).toBe(isMobile ? 44 : 32);
+  });
+});
+
+test.describe('a box to tick', () => {
+  test('works with the keyboard and by its words', async ({ page }) => {
+    await openProject(page, 'platform');
+    await page.getByRole('button', { name: 'New page' }).click();
+    const box = page.getByRole('checkbox', { name: 'Keep a copy every night' });
+
+    await box.press('Space');
+    await expect(box).toBeChecked();
+    await page.getByText('Keep a copy every night').click();
+    await expect(box).not.toBeChecked();
+  });
+});
+
+test.describe('a dialog', () => {
+  const dialog = (page: Page) => page.getByRole('dialog', { name: 'New page' });
+  const opener = (page: Page) => page.getByRole('button', { name: 'New page' });
+
+  test('works with the keyboard, keeps the focus and gives it back', async ({
+    page,
+    browserName,
+  }) => {
+    await openProject(page, 'platform');
+    await expect(page.getByLabel('Title')).toHaveCount(0);
+    await opener(page).press('Enter');
+    await expect(dialog(page)).toBeVisible();
+    await expect(page.getByLabel('Title')).toBeFocused();
+
+    // Round it more than once. Between the last and the first the browser itself can have
+    // the focus, and then it is on the page as a whole.
+    const seen = new Set<string>();
+    for (let i = 0; i < 20; i++) {
+      await page.keyboard.press('Tab');
+      seen.add(
+        await page.evaluate(() => {
+          const { activeElement } = document;
+          if (activeElement?.closest('dialog')) return 'inside';
+          return activeElement === document.body ? 'the page' : 'outside';
+        }),
+      );
+    }
+    expect(seen).toContain('inside');
+    expect(seen).not.toContain('outside');
+
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect(page.getByText('closed 1 times')).toBeVisible();
+    await expect(opener(page)).toBeFocused();
+    await expect(page.getByLabel('Title')).toHaveCount(0);
+
+    // Closed by the app, which knows that already.
+    await opener(page).press('Enter');
+    await page.getByLabel('Title').fill('Rome');
+    if (browserName === 'webkit') await page.getByRole('checkbox').focus();
+    else for (let i = 0; i < 3; i++) await page.keyboard.press('Tab');
+    await expect(page.getByRole('checkbox')).toBeFocused();
+    await page.keyboard.press('Space');
+    await page.getByLabel('Title').press('Enter');
+    await expect(page.getByText('Made Rome, , family, on, closed 1 times')).toBeVisible();
+    await expect(opener(page)).toBeFocused();
+  });
+
+  test('stays at a click beside it, and the page behind it is dead', async ({ page }) => {
+    await openProject(page, 'platform');
+    await opener(page).click();
+    await page.getByLabel('Title').fill('Rome');
+
+    await page.mouse.click(5, 5);
+    await expect(page.getByLabel('Title')).toHaveValue('Rome');
+    const behind = page.getByRole('button', { name: 'Take long', includeHidden: true });
+    await behind.evaluate((button) => button.focus());
+    await expect(behind).not.toBeFocused();
+  });
+
+  test('has room for a message above it, which works', async ({ page }) => {
+    await openProject(page, 'platform');
+    await opener(page).click();
+    // As a message will be: on top of everything, in a corner outside the dialog.
+    await dialog(page).evaluate((dialog) => {
+      const message = document.createElement('div');
+      message.popover = 'manual';
+      message.style.cssText = 'position: fixed; inset: auto 0 0 auto; margin: 0';
+      const undo = document.createElement('button');
+      undo.textContent = 'Undo';
+      undo.onclick = () => undo.replaceChildren('Undone');
+      message.append(undo);
+      dialog.append(message);
+      message.showPopover();
+    });
+
+    const undo = page.getByRole('button', { name: 'Undo' });
+    const corner = await undo.evaluate((undo) => {
+      const { right, bottom } = undo.parentElement?.getBoundingClientRect() ?? {};
+      const { clientWidth, clientHeight } = document.documentElement;
+      return [right, bottom].map((edge, i) =>
+        Math.round((edge ?? 0) - (i ? clientHeight : clientWidth)),
+      );
+    });
+    expect(corner).toEqual([0, 0]);
+    await undo.click();
+    await expect(page.getByRole('button', { name: 'Undone' })).toBeVisible();
+    await page.getByRole('button', { name: 'Undone' }).focus();
+    await expect(page.getByRole('button', { name: 'Undone' })).toBeFocused();
   });
 });
 
@@ -264,12 +453,20 @@ for (const colorScheme of ['light', 'dark'] as const) {
   });
 
   test(`has no accessibility errors, ${colorScheme}`, async ({ page }) => {
-    await page.emulateMedia({ colorScheme });
+    // Without movement, because a dialog that is still appearing is paler.
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await openProject(page, 'platform');
     await expect(modeSwitch(page)).toBeVisible();
 
     const { violations } = await new AxeBuilder({ page }).analyze();
     expect(violations).toEqual([]);
+
+    await page.getByRole('button', { name: 'New page' }).click();
+    await page.getByRole('button', { name: 'Make it' }).click();
+    if (await hasOurList(page)) await page.getByLabel('Who may see it').click();
+    const inDialog = await new AxeBuilder({ page }).include('dialog').analyze();
+    expect(inDialog.violations).toEqual([]);
+    expect(inDialog.passes.map(({ id }) => id)).toContain('color-contrast');
   });
 }
 

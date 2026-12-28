@@ -17,12 +17,16 @@ const PACKAGE = join(import.meta.dirname, '..');
  */
 const LIMITS: Record<string, number> = {
   button: 230,
+  checkbox: 490,
+  dialog: 480,
   disclosure: 200,
+  field: 505,
   'mode-switch': 640,
-  'ui.css': 1370,
+  select: 485,
+  'ui.css': 2200,
   'tokens.css': 600,
   // The two above and the names for Tailwind, all of them. A page gets those that it uses.
-  'tailwind.css': 2270,
+  'tailwind.css': 3070,
   'mode.js': 310,
 };
 /** The first two are not in a page, and a look is the project's own. */

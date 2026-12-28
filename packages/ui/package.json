@@ -17,13 +17,29 @@
       "types": "./dist/button.d.ts",
       "default": "./dist/button.js"
     },
+    "./checkbox": {
+      "types": "./dist/checkbox.d.ts",
+      "default": "./dist/checkbox.js"
+    },
+    "./dialog": {
+      "types": "./dist/dialog.d.ts",
+      "default": "./dist/dialog.js"
+    },
     "./disclosure": {
       "types": "./dist/disclosure.d.ts",
       "default": "./dist/disclosure.js"
     },
+    "./field": {
+      "types": "./dist/field.d.ts",
+      "default": "./dist/field.js"
+    },
     "./mode-switch": {
       "types": "./dist/mode-switch.d.ts",
       "default": "./dist/mode-switch.js"
+    },
+    "./select": {
+      "types": "./dist/select.d.ts",
+      "default": "./dist/select.js"
     },
     "./vite": {
       "types": "./dist/vite.d.ts",

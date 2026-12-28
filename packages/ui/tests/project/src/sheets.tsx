@@ -2,8 +2,11 @@
 // pictures of them. `/?sheets` in the small project shows them.
 
 import { Button, type ButtonProps } from '@vyoh/ui/button';
+import { Checkbox } from '@vyoh/ui/checkbox';
 import { Disclosure } from '@vyoh/ui/disclosure';
+import { Field, TextArea } from '@vyoh/ui/field';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
+import { Select, type SelectProps } from '@vyoh/ui/select';
 import type { ReactNode } from 'react';
 
 const VARIANTS = ['primary', 'outline', 'quiet', 'danger'] as const;
@@ -47,6 +50,18 @@ function ButtonInEachState(props: ButtonProps) {
   );
 }
 
+function Audience(props: Omit<SelectProps, 'children'>) {
+  return (
+    <Select {...props} defaultValue="family">
+      <option value="me">Only me</option>
+      <option value="family">Family</option>
+      <option value="everyone" disabled>
+        Everyone
+      </option>
+    </Select>
+  );
+}
+
 export function Sheets() {
   return (
     <main className="grid justify-items-start gap-8">
@@ -70,30 +85,59 @@ export function Sheets() {
       </Sheet>
 
       <Sheet part="field">
-        <label className="ui-field">
-          <span className="ui-field-label">Name</span>
-          <input className="ui-input" defaultValue="hello" />
-        </label>
-        <label className="ui-field">
-          <span className="ui-field-label">Address</span>
-          <In state="focus-visible" of="input">
-            <input className="ui-input" placeholder="notes.vyoh.gg" />
-          </In>
-          <span className="ui-hint">Only small letters, figures and dashes.</span>
-        </label>
-        <label className="ui-field">
-          <span className="ui-field-label">With an error</span>
-          <input className="ui-input" defaultValue="Notes!" aria-invalid="true" />
-          <span className="ui-error">This name has a capital and a sign.</span>
-        </label>
-        <label className="ui-field">
-          <span className="ui-field-label">Made on</span>
-          <input className="ui-input" defaultValue="2026-12-27" disabled />
-        </label>
-        <label className="ui-field">
-          <span className="ui-field-label">One sentence about it</span>
-          <textarea className="ui-input" rows={2} defaultValue="Keeps what I want to remember." />
-        </label>
+        <Field label="Name" defaultValue="hello" />
+        <In state="focus-visible" of="input">
+          <Field
+            label="Address"
+            placeholder="notes.vyoh.gg"
+            hint="Only small letters, figures and dashes."
+          />
+        </In>
+        <Field
+          label="With an error"
+          defaultValue="Notes!"
+          error="This name has a capital and a sign."
+        />
+        <Field label="Made on" defaultValue="2026-12-27" disabled />
+        <TextArea
+          label="One sentence about it"
+          rows={2}
+          defaultValue="Keeps what I want to remember."
+        />
+      </Sheet>
+
+      <Sheet part="select">
+        <Audience label="Closed" />
+        <In state="focus-visible" of="select">
+          <Audience label="With the focus" hint="You can change this later." />
+        </In>
+        <Audience label="With an error" error="Nobody else can see it yet." />
+        <Audience label="Disabled" disabled />
+      </Sheet>
+
+      <Sheet part="checkbox">
+        <Checkbox label="Not ticked" />
+        <Checkbox label="Ticked" defaultChecked />
+        <In state="focus-visible" of="input">
+          <Checkbox label="With the focus" defaultChecked hint="Every night, for 90 days." />
+        </In>
+        <Checkbox
+          label="With an error, and with so many words that they do not fit beside the box on one line"
+          error="Tick this first."
+        />
+        <Checkbox label="Disabled" disabled />
+        <Checkbox label="Ticked and disabled" defaultChecked disabled />
+      </Sheet>
+
+      <Sheet part="dialog">
+        <dialog open className="ui-dialog static w-full" aria-label="Delete">
+          <h2 className="ui-dialog-title">Delete hello?</h2>
+          <p>Its page goes offline at once. The copies of its database stay for 90 days.</p>
+          <div className="ui-dialog-buttons">
+            <Button variant="outline">Keep it</Button>
+            <Button variant="danger">Delete it</Button>
+          </div>
+        </dialog>
       </Sheet>
 
       <Sheet part="disclosure">

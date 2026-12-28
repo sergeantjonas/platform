@@ -83,7 +83,6 @@
     background: var(--card);
     color: var(--foreground);
     font: 400 var(--text-control) / 1.4 var(--font-sans);
-    resize: vertical;
     transition: border-color var(--duration) var(--ease);
 
     /* An iPhone zooms in on a field with smaller text. */
@@ -100,14 +99,189 @@
     }
   }
 
+  /* Not on a list to choose from, where Safari would draw the corner for it too. */
+  textarea.ui-input {
+    resize: vertical;
+  }
+
+  /* A list to choose from, beside `ui-input`. */
+  .ui-select {
+    /* Two halves of an arrow, because a `<select>` has no `::after` in every browser. */
+    --ui-arrow:
+      transparent calc(50% - 1px), var(--muted-foreground) calc(50% - 0.5px) calc(50% + 0.5px),
+      transparent calc(50% + 1px);
+    --ui-side: calc(var(--control) * 0.32);
+    padding-right: calc(var(--ui-side) * 2 + 10px);
+    background-image:
+      linear-gradient(45deg, var(--ui-arrow)), linear-gradient(-45deg, var(--ui-arrow));
+    background-position:
+      right calc(var(--ui-side) + 5px) center,
+      right var(--ui-side) center;
+    background-size: 5px 5px;
+    background-repeat: no-repeat;
+    text-overflow: ellipsis;
+    cursor: pointer;
+  }
+  /* The open list, in Chrome and in Safari from 27 on. Another browser shows its own. */
+  @supports (appearance: base-select) {
+    .ui-select {
+      align-items: center;
+      appearance: base-select;
+      &::picker-icon {
+        display: none;
+      }
+      option {
+        min-height: 2rem;
+        padding: 0.25rem 0.625rem;
+        border-radius: calc(var(--radius) * 0.6);
+        @media not (pointer: fine) {
+          min-height: 44px;
+        }
+        &:focus-visible {
+          outline: 2px solid var(--ring);
+          outline-offset: -2px;
+        }
+        @media (hover: hover) {
+          &:not(:disabled):hover {
+            background-color: var(--hover);
+          }
+        }
+        &:checked {
+          font-weight: var(--weight-control);
+        }
+        &:disabled {
+          opacity: 0.6;
+        }
+      }
+    }
+    /* Alone: a browser that does not know this drops every selector beside it. */
+    .ui-select::picker(select) {
+      appearance: base-select;
+      box-sizing: border-box;
+      margin-block: 0.25rem;
+      /* As the field, because in a dialog the ground below is the same. */
+      border: 1px solid var(--input);
+      border-radius: var(--radius);
+      padding: 0.25rem;
+      background: var(--popover);
+      color: var(--foreground);
+      box-shadow: var(--shadow-overlay);
+    }
+  }
+
+  /* A box to tick, and the words beside it. */
+  .ui-check {
+    --ui-box: 1.125rem;
+    display: flex;
+    align-items: start;
+    gap: 0.625rem;
+    justify-self: start;
+    font: 400 var(--text-control) / 1.5 var(--font-sans);
+    cursor: pointer;
+
+    /* As high as what a finger touches, also around one line. */
+    @media not (pointer: fine) {
+      padding-block: calc((44px - 1lh) / 2);
+    }
+  }
+  .ui-checkbox {
+    display: grid;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    place-content: center;
+    width: var(--ui-box);
+    height: var(--ui-box);
+    /* In the middle of the first line. */
+    margin: calc((1lh - var(--ui-box)) / 2) 0;
+    border: 1px solid var(--input);
+    /* Never round, because that is a choice of one. */
+    border-radius: min(var(--radius-control) * 0.5, 0.3125rem);
+    background-color: var(--card);
+    font: inherit;
+    appearance: none;
+    cursor: inherit;
+    transition:
+      background-color var(--duration) var(--ease),
+      border-color var(--duration) var(--ease);
+
+    &:checked {
+      border-color: var(--primary);
+      background-color: var(--primary);
+      &::before {
+        content: "";
+        width: 0.3125rem;
+        height: 0.5625rem;
+        border: solid var(--primary-foreground);
+        border-width: 0 2px 2px 0;
+        transform: translateY(-1px) rotate(45deg);
+      }
+    }
+    &[aria-invalid="true"] {
+      border-color: var(--destructive);
+      box-shadow: inset 0 0 0 1px var(--destructive);
+    }
+    /* Someone's own few colours leave out the tick, which the browser then draws itself. */
+    @media (forced-colors: active) {
+      appearance: auto;
+    }
+  }
+
+  /* Without `display`, which would also show a closed one. */
+  .ui-dialog {
+    box-sizing: border-box;
+    width: min(28rem, 100% - 2rem);
+    max-width: none;
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 1.25rem;
+    background: var(--popover);
+    color: var(--foreground);
+    box-shadow: var(--shadow-overlay);
+    transition:
+      opacity var(--duration) var(--ease),
+      transform var(--duration) var(--ease);
+
+    &::backdrop {
+      background: var(--scrim);
+    }
+    /* So that the page behind stays where it is, in Chrome from the end of 2025 on. */
+    &,
+    &::backdrop {
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+  }
+  @starting-style {
+    .ui-dialog[open] {
+      opacity: 0;
+      transform: var(--enter);
+    }
+  }
+  .ui-dialog-title {
+    margin: 0 0 0.75rem;
+    font: var(--weight-heading) 1.125rem / 1.3 var(--font-heading);
+  }
+  .ui-dialog-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    gap: 0.625rem;
+    margin-top: 1rem;
+  }
+
   .ui-button:focus-visible,
-  .ui-input:focus-visible {
+  .ui-input:focus-visible,
+  .ui-checkbox:focus-visible,
+  .ui-dialog:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
   /* `aria-disabled` is for a button that is busy: it keeps the focus. */
   .ui-button:is(:disabled, [aria-disabled="true"]),
-  .ui-input:disabled {
+  .ui-input:disabled,
+  .ui-check:has(:disabled) {
     opacity: 0.6;
     cursor: default;
   }
@@ -268,5 +442,12 @@
   .ui-error {
     color: var(--destructive);
     font-weight: 500;
+  }
+  /* Below the words, and not below the box. */
+  .ui-check ~ :is(.ui-hint, .ui-error) {
+    margin-left: 1.75rem;
+    @media not (pointer: fine) {
+      margin-top: -0.625rem;
+    }
   }
 }

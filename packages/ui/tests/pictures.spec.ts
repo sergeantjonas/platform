@@ -7,9 +7,15 @@ import { expect, type Page, test } from '@playwright/test';
 import { openPage, openProject, serveFiles } from './open.ts';
 
 const LOOKS = ['platform', 'neutral'] as const;
-const PARTS = ['button', 'field', 'disclosure', 'mode-switch'];
-/** Two parts of the test page, where the browser's own styles are still there. */
-const WITHOUT_REACT = { 'plain-form': 'Sign in to your account', 'plain-button': 'Button' };
+const PARTS = ['button', 'field', 'select', 'checkbox', 'dialog', 'disclosure', 'mode-switch'];
+/** Parts of the test page, where the browser's own styles are still there. */
+const WITHOUT_REACT = {
+  'plain-form': 'Sign in to your account',
+  'plain-button': 'Button',
+  'plain-choices': 'Choices',
+};
+/** One list can be open at a time, so each look shows it in one mode. */
+const OPEN_LIST = { platform: 1, neutral: 0 };
 
 /**
  * Lets a class hold a part in a state, as in `<button class="hover">`. A page can have the
@@ -52,6 +58,14 @@ async function compare(page: Page, title: string, picture: string): Promise<void
   await expect(part).toHaveScreenshot(`${picture}.png`);
 }
 
+async function openList(page: Page, look: (typeof LOOKS)[number]): Promise<void> {
+  const closed = page.getByRole('combobox', { name: 'Closed' }).nth(OPEN_LIST[look]);
+  await closed.press('Space');
+  await expect(
+    page.getByRole('option', { name: 'Family' }).filter({ visible: true }),
+  ).toBeFocused();
+}
+
 for (const look of LOOKS) {
   for (const part of PARTS) {
     test(`${part} looks as approved, look ${look}`, async ({ page }) => {
@@ -59,6 +73,12 @@ for (const look of LOOKS) {
       await compare(page, part, `${part}-${look}`);
     });
   }
+
+  test(`an open list looks as approved, look ${look}`, async ({ page }) => {
+    await openSheets(page, look);
+    await openList(page, look);
+    await compare(page, 'select', `select-open-${look}`);
+  });
 }
 
 for (const [name, title] of Object.entries(WITHOUT_REACT)) {
@@ -86,7 +106,7 @@ test('has every part and every class on a sheet with a picture', async ({ page }
 
 test('keeps no picture that nothing is compared with', () => {
   const names = [
-    ...LOOKS.flatMap((look) => PARTS.map((part) => `${part}-${look}`)),
+    ...LOOKS.flatMap((look) => [...PARTS, 'select-open'].map((part) => `${part}-${look}`)),
     ...Object.keys(WITHOUT_REACT),
   ];
   const files = names.flatMap((name) => [`${name}-desktop.png`, `${name}-phone.png`]);
