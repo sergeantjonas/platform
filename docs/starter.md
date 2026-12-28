@@ -136,7 +136,7 @@ When the second run is stopped while it waits for the first deploy, the next one
 - `app.deployment` tells the code what runs: the name, the commit, the deploy number, and in `isCheck` whether this is the check container of a new version. Work that starts by itself waits for the live one. In `hasExampleSecrets` it says whether the secrets are only the examples of the project file.
 - `@vyoh/server/database` opens the project's database and runs its migrations. In a project with a database, `/health` answers 503 when that does not answer (see [`database.md`](database.md), "In the server's code").
 - An error that nobody catches is answered without its own text, unless the error itself has a status below 500. Fastify sends that text by default, and it can hold anything, such as the address of a database. The log has it in full.
-- Once it is asked to stop, every answer closes its connection. A request in flight on a connection that stays open otherwise held the stop until the timeout of 8 seconds, with exit code 1.
+- Once it is asked to stop, every answer closes its connection. A request in flight on a connection that stays open otherwise held the stop until the timeout of 8 seconds, with exit code 1. A live stream has no end of its own and held it too, so the server ends that one.
 
 ## Contracts
 

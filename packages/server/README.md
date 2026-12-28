@@ -50,6 +50,14 @@ export async function notes(app: Server): Promise<void> {
 - **`contract`** is for a route that others use. It says who they are, how often to expect the data, and what a caller does when it is down: all three, or none. A route that will go gets `deprecated: true` in its `schema` first.
 - **Put every route in a plugin.** `createServer` refuses one that is added to the app directly, because whatever reads the routes would miss it.
 
+## Live streams
+
+A route that keeps sending, for `EventSource` in a page, answers with the type `text/event-stream`. Such an answer has no end of its own, so the server ends it when it is asked to stop. Other answers get 8 seconds to finish.
+
+- **The server knows a stream** by its type, or by what the page asks for. When the route writes to `reply.raw` itself and the page uses `fetch`, the page has to send `Accept: text/event-stream`, as `EventSource` always does.
+- **Stop what the route does for a stream** when `reply.raw` says `close`. That also comes when the visitor leaves.
+- **The page has to open it again itself** when its `readyState` is `EventSource.CLOSED`. A browser asks again after a stream that ended, but it gives up after a 503, which nginx answers while the next version starts.
+
 ## With a database
 
 A project with a database installs `pg` and `drizzle-orm` itself, the second at exactly the version in this package's `peerDependencies`. After a new version of this package, `pnpm platform update` writes that one. Another project installs neither. The reasons are in [`docs/database.md`](https://github.com/sergeantjonas/platform/blob/main/docs/database.md), under "In the server's code".
