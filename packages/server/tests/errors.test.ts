@@ -1,9 +1,10 @@
-import { createServer, type Server } from '@vyoh/server';
+import { createServer, type Issue, Refusal, type Server } from '@vyoh/server';
 import { afterAll, expect, test } from 'vitest';
 import { startApp } from './start-app.ts';
 
 const SECRET = 'no answer from 10.0.0.4:5432';
 const secret = (more: object = {}) => Object.assign(new Error(SECRET), more);
+const TAKEN: Issue[] = [{ in: 'body', path: ['title'], message: 'Choose another one.' }];
 
 /** A hook that fails the first time, so not again on the answer about that. */
 function failsOnce() {
@@ -55,6 +56,16 @@ app.register(async (api: Server) => {
   api.get('/no-such-note', async () => {
     throw Object.assign(new Error('There is no such note.'), { statusCode: 404 });
   });
+  api.get('/taken', async () => {
+    throw new Refusal(409, 'The title is taken.', TAKEN);
+  });
+  api.get('/refused', async () => {
+    throw new Refusal(403, 'This is not yours.');
+  });
+  // As zod does, whose issues can hold what was sent.
+  api.get('/issues-of-a-library', async () => {
+    throw secret({ issues: [{ path: ['title'], message: SECRET }] });
+  });
   api.get('/wrong', async () => {
     throw Object.assign(new Error('The title is taken.'), { status: 400 });
   });
@@ -70,6 +81,7 @@ test.each([
   '/in-a-hook',
   '/in-a-hook-after-a-404',
   '/of-a-tool',
+  '/issues-of-a-library',
 ])('an unexpected error keeps its text to itself: %s', async (url) => {
   const response = await app.inject(url);
 
@@ -96,6 +108,27 @@ test('an error about the request still says what is wrong', async () => {
   const wrong = await app.inject('/wrong');
   expect(wrong.statusCode).toBe(400);
   expect(wrong.json()).toMatchObject({ error: 'Bad Request', message: 'The title is taken.' });
+});
+
+test('a refusal says which field is wrong', async () => {
+  const taken = await app.inject('/taken');
+  expect(taken.statusCode).toBe(409);
+  expect(taken.json()).toEqual({
+    statusCode: 409,
+    error: 'Conflict',
+    message: 'The title is taken.',
+    issues: TAKEN,
+  });
+
+  const refused = await app.inject('/refused');
+  expect(refused.statusCode).toBe(403);
+  expect(refused.json()).toMatchObject({ error: 'Forbidden', message: 'This is not yours.' });
+});
+
+test('a refusal has a status that the visitor gets to see', () => {
+  for (const status of [200, 500, Number.NaN]) {
+    expect(() => new Refusal(status, 'No.')).toThrow(RangeError);
+  }
 });
 
 test('the log has the whole error', async () => {

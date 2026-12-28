@@ -1,10 +1,11 @@
-import { createServer, type Server } from '@vyoh/server';
+import { createServer, type Issue, Refusal, type Server } from '@vyoh/server';
 import { ask, Refused, retry, UnexpectedAnswer, Unreachable } from '@vyoh/server/page';
 import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import * as z from 'zod/mini';
 
 const noteSchema = z.object({ title: z.string(), tags: z.array(z.string()) });
 const NOTE = { title: 'First', tags: ['new'] };
+const TAKEN: Issue[] = [{ in: 'body', path: ['title'], message: 'Choose another one.' }];
 
 const app = createServer({ name: 'test', logger: false, toJsonSchema: (schema) => schema });
 app.register(async (api: Server) => {
@@ -16,6 +17,9 @@ app.register(async (api: Server) => {
   api.delete('/note', (_request, reply) => reply.code(204).send());
   api.get('/missing', async () => {
     throw Object.assign(new Error('There is no such note.'), { statusCode: 404 });
+  });
+  api.get('/taken', async () => {
+    throw new Refusal(409, 'The title is taken.', TAKEN);
   });
   // As nginx refuses a request.
   api.get('/too-large', (_request, reply) =>
@@ -60,12 +64,20 @@ test('a refusal has the status and the text of the server', async () => {
     name: 'Refused',
     status: 404,
     message: 'There is no such note.',
+    issues: [],
   });
 
   const tooLarge = await ask(`${server}/too-large`, noteSchema).catch((error) => error);
   expect(tooLarge).toBeInstanceOf(Refused);
   expect(tooLarge).toMatchObject({ status: 413, message: 'The server answered with 413.' });
   await expect(ask(`${server}/odd`, noteSchema)).rejects.toThrow('The server answered with 400.');
+});
+
+test('a refusal has the list of the server, for a form', async () => {
+  const taken: Refused = await ask(`${server}/taken`, noteSchema).catch((error) => error);
+  // Both sides have a type of their own for it.
+  const issues: readonly Issue[] = taken.issues;
+  expect(issues).toEqual(TAKEN);
 });
 
 test('a fault of the server, and no answer at all, are the same for the page', async () => {

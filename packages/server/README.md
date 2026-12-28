@@ -45,6 +45,25 @@ export async function notes(app: Server): Promise<void> {
 
 - **Schemas** can come from any library that follows Standard Schema, such as zod or valibot. The handler gets its types from them.
 - **A request** that does not fit gets a 400 that names the field, such as `querystring.limit`. Values in an address arrive as text, so use `z.coerce.number()` for a number. Names of headers arrive in lowercase, so write them that way in the schema. A body has one schema, not one per content type, and no schema of a request may be asynchronous.
+- **A refusal** has a list beside its text, so that a form can put each message beside its field:
+
+  ```json
+  {
+    "statusCode": 400,
+    "code": "FST_ERR_VALIDATION",
+    "error": "Bad Request",
+    "message": "body.title: Too small: …; body.guests.0.age: Too small: …",
+    "issues": [
+      { "in": "body", "path": ["title"], "message": "Too small: …" },
+      { "in": "body", "path": ["guests", 0, "age"], "message": "Too small: …" }
+    ]
+  }
+  ```
+
+  `in` is `body`, `query`, `path` or `header`. The line of text has Fastify's words for them, such as `querystring`. `path` and `message` are those of Standard Schema, so the page finds the same ones with the same schema. The texts are those of the library: zod leaves out the value that was sent, and valibot can name it. A request that does not fit gets ten at most. `code` is Fastify's, and only there for such a request.
+
+- **To refuse something yourself,** in the same form: `throw new Refusal(409, 'The title is taken.', [{ in: 'body', path: ['title'], message: 'Choose another one.' }])`, from `@vyoh/server`. The status is from 400 to 499, and the list can be left out. An error handler of your own has to send the list itself. Only a `Refusal` sends a list: the issues of a library can hold what was sent.
+- **A route that describes its own 400 or 409,** or a `default`, gets `issues` in that schema by itself, when it is a plain object. It is then in `contract.json` too. Otherwise the list is a promise of this package to every project, as `/health` is: a field may come, and none is renamed or removed.
 - **An answer** loses the fields its schema does not have, and becomes a 500 when a required one is missing. The rest is not checked.
 - **An error that nobody catches** gives a 500 without its text, which is only in the log. An error that has a `statusCode` or `status` keeps that. Below 500 its text is sent too. That is right for a 404 that you throw yourself, but a library can do the same, so catch its errors. To say something with a 503, send that answer instead of throwing it.
 - **`contract`** is for a route that others use. It says who they are, how often to expect the data, and what a caller does when it is down: all three, or none. A route that will go gets `deprecated: true` in its `schema` first.
@@ -135,13 +154,13 @@ const made = await ask('/api/notes', noteSchema, { body: { title: 'First' } });
 
 `ask` checks the answer against the schema of the contract, from any library that follows Standard Schema, and gives it back with its type. A `body` goes along as JSON, with POST unless `method` says otherwise. The other options are those of `fetch`. It throws one of three errors:
 
-| Error              | When                                                                                                                | What helps               |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------ |
-| `Refused`          | the server said no, such as a 401, a 404 or a 409. It has the `status`, and the text of the server as its `message` | what the visitor changes |
-| `Unreachable`      | no answer, or a 500 and above                                                                                       | asking again             |
-| `UnexpectedAnswer` | an answer that does not fit the schema. The message and the console say where                                       | a repair                 |
+| Error              | When                                                                                                                                          | What helps               |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `Refused`          | the server said no, such as a 401, a 404 or a 409. It has the `status`, the text of the server as its `message`, and the `issues` of its list | what the visitor changes |
+| `Unreachable`      | no answer, or a 500 and above                                                                                                                 | asking again             |
+| `UnexpectedAnswer` | an answer that does not fit the schema. The message and the console say where                                                                 | a repair                 |
 
-An answer without content fits a schema that expects none, such as `z.undefined()`. What was cancelled with `signal` throws what `fetch` throws. The texts of these errors leave out what follows the `?` in the address, because they end in the log.
+An answer without content fits a schema that expects none, such as `z.undefined()`. What was cancelled with `signal` throws what `fetch` throws. The texts of these errors leave out what follows the `?` in the address, because the page can report them.
 
 `retry` is the rule for TanStack Query: `new QueryClient({ defaultOptions: { queries: { retry } } })`. It asks once more, and only after `Unreachable`. Leave it out of mutations, because what they ask for could then happen twice.
 
@@ -164,7 +183,7 @@ The server writes the errors of a page in its log, as `an error in the page`, wi
 - **`reportErrors()`** takes what nothing caught. What React or a query caught never gets there, so `report(kind, error)` tells those. The template does that in `main.tsx` and `query-client.ts`. The hook of TanStack Router, `defaultOnCatch`, is only called for a route that has an `errorComponent`, of its own or as the default of the router.
 - **The first five errors of a page** are sent, each once. `Refused` and `Unreachable` are not, because the server knows those or cannot be told.
 - **Anyone can post to `/api/page-errors`.** So the server refuses more than 8 kB and writes ten a minute at most. One line then says how many it left out. Who posts nonsense can use up those ten, and real errors are then only counted. The route is only there when `createServer` gets a `webRoot`, and it is not in `contract.json`.
-- **What is not in the log:** who the visitor is, their browser, and what follows the path in the address. A message can hold what your own code puts in it.
+- **What is not in that line:** who the visitor is, their browser, and what follows the path in the address. A message can hold what your own code puts in it.
 - **Names in the stack are those of the built files.** Nothing groups the errors, and nobody gets a message.
 
 ### After a deploy

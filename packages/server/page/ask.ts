@@ -1,12 +1,24 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 
+/** One thing that is wrong with a request, as `Refusal` of `@vyoh/server` says it. */
+export type Issue = {
+  /** Which part of the request. A form looks at `body`. */
+  in: 'body' | 'query' | 'path' | 'header';
+  /** The way to the field: `['guests', 0, 'name']`. Empty for the whole. */
+  path: readonly (string | number)[];
+  message: string;
+};
+
 /** The server said no, such as a 401 or a 404. The message is its own text, for the visitor. */
 export class Refused extends Error {
   override readonly name = 'Refused';
   readonly status: number;
-  constructor(status: number, message: string) {
+  /** What is wrong with which field. Often empty. */
+  readonly issues: readonly Issue[];
+  constructor(status: number, message: string, issues: readonly Issue[] = []) {
     super(message);
     this.status = status;
+    this.issues = issues;
   }
 }
 
@@ -45,7 +57,7 @@ export async function ask<Schema extends StandardSchemaV1>(
   if (body !== undefined) {
     const headers = new Headers(options.headers);
     headers.set('content-type', 'application/json');
-    options = { method: 'POST', ...options, headers };
+    options = { ...options, method: options.method ?? 'POST', headers };
   }
   const response = await fetch(address, { ...options, body: JSON.stringify(body) }).catch(lost);
   if (response.status >= 500) throw new Unreachable(`${asked} answered with ${response.status}.`);
@@ -53,12 +65,17 @@ export async function ask<Schema extends StandardSchemaV1>(
   // An answer without content, or one that is no JSON, is left to the schema. Any other
   // error is a connection that broke off.
   const answer = await response.json().catch((error: unknown) => {
-    if (!(error instanceof SyntaxError)) lost(error);
+    // By its name, because an older Safari gives another kind of error this one.
+    if ((error as Error).name !== 'SyntaxError') lost(error);
   });
   if (!response.ok) {
     // What stands in front of the server refuses in a form of its own.
     const text = typeof answer?.message === 'string' && answer.message;
-    throw new Refused(response.status, text || `The server answered with ${response.status}.`);
+    throw new Refused(
+      response.status,
+      text || `The server answered with ${response.status}.`,
+      Array.isArray(answer?.issues) ? answer.issues : [],
+    );
   }
   const result = await schema['~standard'].validate(answer);
   if (result.issues) {

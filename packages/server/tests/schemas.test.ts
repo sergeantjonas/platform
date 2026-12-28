@@ -107,6 +107,34 @@ describe.each(libraries)('with schemas from $name', (library) => {
     expect(missing.json().message).toMatch(/^querystring\.limit: /);
   });
 
+  test('a refused request has a list with the way to each fault', async () => {
+    const sent = { title: 'too long', tags: ['one', 2] };
+    const response = await post(sent);
+    const { message, issues, ...rest } = response.json();
+
+    expect(rest).toEqual({ statusCode: 400, code: 'FST_ERR_VALIDATION', error: 'Bad Request' });
+    // What the page finds with the same schema.
+    const found = await note['~standard'].validate(sent);
+    const paths = found.issues?.map(({ path = [] }) =>
+      path.map((part) => (typeof part === 'object' ? part.key : part)),
+    );
+    expect(paths).toEqual([['title'], ['tags', 1]]);
+    expect(issues).toEqual(
+      found.issues?.map((issue, at) => ({
+        in: 'body',
+        path: paths?.[at],
+        message: issue.message,
+      })),
+    );
+    expect(message).toBe(`body.title: ${issues[0].message}; body.tags.1: ${issues[1].message}`);
+
+    const parts = ['/search?limit=many', '/notes/seven'].map((url) => app.inject(url));
+    expect((await Promise.all(parts)).map((part) => part.json().issues)).toMatchObject([
+      [{ in: 'query', path: ['limit'] }],
+      [{ in: 'path', path: ['id'] }],
+    ]);
+  });
+
   test('and so does a parameter in an address', async () => {
     expect((await app.inject('/notes/7')).json()).toEqual({ id: 7 });
 
@@ -171,6 +199,35 @@ describe('other schemas', () => {
 
     const response = await app.inject({ method: 'POST', url: '/', payload: {} });
     expect(response.statusCode).toBe(500);
+  });
+
+  test('a route that describes its own refusal keeps the list', async () => {
+    const said = z.object({ statusCode: z.number(), message: z.string() });
+    const querystring = z.object({ limit: z.coerce.number().check(z.lte(50)) });
+    const app = build(async (api) => {
+      const byDefault = { 200: z.string(), default: said };
+      api.get('/default', { schema: { querystring, response: byDefault } }, async () => '');
+      api.get(
+        '/one',
+        { schema: { querystring, response: { 200: z.string(), 400: said } } },
+        async () => '',
+      );
+      const content = { 'application/json': { schema: said } };
+      api.get(
+        '/per-type',
+        { schema: { querystring, response: { 200: z.string(), '4xx': { content } } } },
+        async () => '',
+      );
+    });
+
+    for (const url of ['/one', '/per-type', '/default']) {
+      const answer = (await app.inject(`${url}?limit=90`)).json();
+      expect(answer).toEqual({
+        statusCode: 400,
+        message: expect.any(String),
+        issues: [{ in: 'query', path: ['limit'], message: expect.any(String) }],
+      });
+    }
   });
 
   test('a body with a schema per content type stops the start', async () => {
