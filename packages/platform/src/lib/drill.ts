@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import * as z from 'zod';
 import { needAge } from './age.ts';
-import { openBucket } from './backblaze.ts';
+import { CouldNotLook, openBucket } from './backblaze.ts';
 import { ask, startThrowaway } from './postgres.ts';
 import { type Fact, send } from './pulse.ts';
 import { CheckFailed, kB, MB, needDocker } from './run.ts';
@@ -50,8 +50,10 @@ const TRY_AGAIN_MS = 5_000;
 type Copy = { name: string; copy: string; bytes: number; tables: number; rows: number };
 type Tested = {
   copies: Copy[];
-  /** Why the others are of no use. */
+  /** Why others are of no use. */
   faults: string[];
+  /** Why nothing is known about the rest. */
+  unseen: string[];
 };
 
 /**
@@ -66,10 +68,14 @@ export async function drill(project?: string): Promise<void> {
   needAge();
   needDocker();
   const tested = await testCopies(settings, project);
-  const untold = pulse && (await tellPulse(pulse, tested));
-  if (tested.faults.length > 0) {
-    const faults = [...tested.faults, ...(untold ? [untold] : [])];
-    throw new CheckFailed(`the copies cannot all be used:\n  ${faults.join('\n  ')}`);
+  const { faults, unseen } = tested;
+  // One that is of no use is a failure whatever the rest is.
+  const isKnown = faults.length > 0 || unseen.length === 0;
+  const untold = pulse && isKnown ? await tellPulse(pulse, tested) : undefined;
+  if (faults.length > 0 || unseen.length > 0) {
+    const what = faults.length > 0 ? 'cannot all be used' : 'could not all be tested';
+    const why = [...faults, ...unseen, ...(untold ? [untold] : [])];
+    throw new CheckFailed(`the copies ${what}:\n  ${why.join('\n  ')}`);
   }
   console.log('\nEvery copy could be opened and restored, and nothing of them is left here.');
   if (untold) throw new CheckFailed(untold);
@@ -89,7 +95,7 @@ async function testCopies(settings: Settings, project: string | undefined): Prom
     const bucket = await openBucket(settings);
     const folders =
       project === undefined ? await bucket.list('', { folders: true }) : [`${project}/`];
-    const tested: Tested = { copies: [], faults: [] };
+    const tested: Tested = { copies: [], faults: [], unseen: [] };
     if (folders.length === 0) tested.faults.push(`there are no copies in ${settings.bucket}.`);
     for (const from of folders) {
       try {
@@ -102,7 +108,7 @@ async function testCopies(settings: Settings, project: string | undefined): Prom
         if (!(error instanceof CheckFailed)) throw error;
         // The others can still be good, and this is only done every few months.
         console.log(`✗ ${from.slice(0, -1)}`);
-        tested.faults.push(error.message);
+        (error instanceof CouldNotLook ? tested.unseen : tested.faults).push(error.message);
       }
     }
     return tested;
@@ -165,7 +171,7 @@ async function testNewest(
     const found = await restoreCopy(dump);
     return { name, copy: newest, bytes: statSync(dump).size, ...found };
   } catch (error) {
-    if (!(error instanceof CheckFailed)) throw error;
+    if (!(error instanceof CheckFailed) || error instanceof CouldNotLook) throw error;
     throw new CheckFailed(`${newest}: ${error.message}`);
   } finally {
     rmSync(own, { recursive: true, force: true });
@@ -231,7 +237,9 @@ from pg_tables where schemaname !~ '^pg_' and schemaname <> 'information_schema'
 
 async function restoreCopy(dump: string): Promise<{ tables: number; rows: number }> {
   // A database can be larger than what fits in memory.
-  const database = await startThrowaway('drill', { onDisk: true });
+  const database = await startThrowaway('drill', { onDisk: true }).catch((error) => {
+    throw error instanceof CheckFailed ? new CouldNotLook(error.message) : error;
+  });
   const input = openSync(dump, 'r');
   try {
     const into = ['--username', 'postgres', '--dbname', 'app'];

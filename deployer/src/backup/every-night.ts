@@ -14,6 +14,10 @@ export type Schedule = {
   /** Left out when nobody has to be told. */
   pulse?: ToPulse | undefined;
   log: (message: string) => void;
+  /** Only the tests have other times, and an end. */
+  lookMs?: number;
+  tellAgainMs?: number;
+  signal?: AbortSignal;
 };
 
 export type ToPulse = {
@@ -49,6 +53,7 @@ const TRIES = 3;
  */
 export async function everyNight(schedule: Schedule): Promise<void> {
   const { at, notePath, doNight, report, pulse, log } = schedule;
+  const { lookMs = LOOK_MS, tellAgainMs = TELL_AGAIN_MS, signal } = schedule;
   let last = await readNote(notePath, log);
   let said: string | undefined;
   let toldAt: number | undefined;
@@ -72,14 +77,16 @@ export async function everyNight(schedule: Schedule): Promise<void> {
       log(`${result.report.split('\n')[0]}`);
       // healthchecks.io warns by itself when it hears nothing.
       await report(result).catch((error) => log(`could not report this night: ${error.message}`));
-      const nextBefore = new Date(Date.parse(due) + DAY_MS + TAKES_AT_MOST_MS);
+      // Of now, because one that began late can end after the next one had to begin.
+      const nextBefore = new Date(Date.parse(lastDue(new Date(), at)) + DAY_MS + TAKES_AT_MOST_MS);
       last = { ...last, done: true, fact: pulse?.factOf(result, nextBefore) };
       toldAt = undefined;
+      fault = undefined;
       await writeNote(notePath, last).catch((error) =>
         log(`could not note that this night is done: ${error.message}`),
       );
     }
-    const mayTell = toldAt === undefined || performance.now() - toldAt >= TELL_AGAIN_MS;
+    const mayTell = toldAt === undefined || performance.now() - toldAt >= tellAgainMs;
     if (pulse && last?.fact && mayTell) {
       toldAt = performance.now();
       try {
@@ -99,7 +106,7 @@ export async function everyNight(schedule: Schedule): Promise<void> {
     if (said !== next) log(`the next night begins at ${next}`);
     said = next;
     // And not until the next night: the clock of the server can be set.
-    await sleep(LOOK_MS);
+    await sleep(lookMs, undefined, { signal });
   }
 }
 

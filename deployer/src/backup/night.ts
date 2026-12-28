@@ -83,8 +83,8 @@ export async function night(databases: Database[], options: Options): Promise<Re
         }
       : await backUp(database, options);
     add(database.project, rest.bytes === undefined ? undefined : textOf(rest.bytes), faults);
-    // Its label can be empty.
-    looked.push({ name: database.project || database.volume, ...rest });
+    // The label can be anything, and pulse refuses a name that is empty or longer.
+    looked.push({ name: (database.project || database.volume).slice(0, 100), ...rest });
   }
   if (databases.length === 0) add('databases', 'none', []);
   // At the end, with the new dumps on it.

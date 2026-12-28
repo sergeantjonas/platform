@@ -73,8 +73,10 @@ export async function send(
   if (status === 200 && typeof duplicate === 'boolean') {
     return { lastRoundAt: timeIn(lastRoundAt), waiting: waitingIn(waiting) };
   }
-  const why = `${status} ${typeof message === 'string' ? message : 'without a reason'}`;
-  if (status === 400) return { refused: why };
+  const isFromPulse = typeof message === 'string';
+  const why = `${status} ${isFromPulse ? message : 'without a reason'}`;
+  // Something before pulse can say 400 too, and that knows nothing about the fact.
+  if (status === 400 && isFromPulse) return { refused: why };
   throw new Error(`pulse does not take it: ${why}`);
 }
 

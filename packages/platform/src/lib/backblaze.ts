@@ -12,6 +12,9 @@ export type Account = {
   address?: string | undefined;
 };
 
+/** Nothing was learned about a copy, good or bad. */
+export class CouldNotLook extends CheckFailed {}
+
 const ANSWER_MS = 30_000;
 const DOWNLOAD_MS = 30 * 60_000;
 // Asking for more at once costs the same as asking again.
@@ -74,7 +77,7 @@ export async function openBucket({ bucket, keyId, key, address }: Account) {
       if (!response.body) throw new Error('it was empty');
       await pipeline(Readable.fromWeb(response.body), count, createWriteStream(path));
     } catch (error) {
-      throw new CheckFailed(`downloading ${name} failed: ${(error as Error).message}`);
+      throw new CouldNotLook(`downloading ${name} failed: ${(error as Error).message}`);
     }
     if (hash.digest('hex') !== response.headers.get('x-bz-content-sha1')) {
       throw new CheckFailed(`${name} is not what was uploaded: it has another checksum.`);
@@ -98,10 +101,10 @@ async function get(url: string, authorization: string, limitMs: number): Promise
       signal: AbortSignal.timeout(limitMs),
     });
   } catch (error) {
-    throw new CheckFailed(`Backblaze did not answer ${pathname}: ${(error as Error).message}`);
+    throw new CouldNotLook(`Backblaze did not answer ${pathname}: ${(error as Error).message}`);
   }
   if (!response.ok) {
-    throw new CheckFailed(
+    throw new CouldNotLook(
       `Backblaze refused ${pathname}: ${response.status} ${(await response.text()).trim()}`,
     );
   }

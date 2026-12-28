@@ -26,7 +26,8 @@ export function parseSettings(text: string): Settings {
   if (!Array.isArray(places) || places.length === 0) {
     throw new Error(`${MISTAKE}: "places" names no place for the copies.`);
   }
-  if (reportTo !== undefined && !URL.canParse(reportTo)) {
+  const isAddress = typeof reportTo === 'string' && URL.canParse(reportTo);
+  if (reportTo !== undefined && !isAddress) {
     throw new Error(`${MISTAKE}: "reportTo" is not an address.`);
   }
   return { recipient, places: places.map(placeOf), reportTo };

@@ -33,6 +33,8 @@ const {
 const RETRY_AFTER_MS = 15_000;
 const log = console.log;
 
+if (!PULSE && address === undefined) log('nobody hears how a night went: set PULSE');
+
 await everyNight({
   at: BACKUP_AT,
   notePath: join(BACKUPS_DIRECTORY, 'last-night.json'),

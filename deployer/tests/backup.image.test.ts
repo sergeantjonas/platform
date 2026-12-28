@@ -14,16 +14,18 @@ import {
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { describe, type TestContext, test } from 'vitest';
+import { describe, type TestContext, test, vi } from 'vitest';
 import { readImage } from '../scripts/lib/image.ts';
 import { tryAgain } from '../src/backup/ask.ts';
 import { findDatabases, type Tables } from '../src/backup/databases.ts';
-import { lastDue } from '../src/backup/every-night.ts';
+import { everyNight, lastDue } from '../src/backup/every-night.ts';
 import { night, type Options } from '../src/backup/night.ts';
 import { backblaze, type Place, type Server, server } from '../src/backup/places.ts';
 import { reportTo } from '../src/backup/report.ts';
+import { seal } from '../src/backup/seal.ts';
 import { parseSettings } from '../src/backup/settings.ts';
 import { testRestore } from '../src/backup/test-restore.ts';
+import { toPulse } from '../src/backup/to-pulse.ts';
 import { databaseContainerOf, prepareDatabase } from '../src/database.ts';
 import { docker, dockerOutput } from '../src/docker.ts';
 import { dump } from '../src/dump.ts';
@@ -155,6 +157,7 @@ describe('a night', () => {
     const { ok } = await night([database], options({ places: [placeAt(address)] }));
     expect(ok).toBe(true);
     const newest = copies[0]?.name;
+    const sealed = copies[0]?.content ?? Buffer.alloc(0);
     const older = { name: `${project.name}/nightly-2026-12-01T02-30-00Z.dump.age`, content: 'old' };
     const content = Buffer.from(older.content);
     copies.push(
@@ -223,6 +226,38 @@ describe('a night', () => {
     expect(data?.text).toMatch(
       /^broken\/.*age could not open the copy with this private key; changed\/.*another checksum$/,
     );
+
+    // What Postgres says about a row that it cannot restore stays here.
+    await query(
+      project,
+      `create function allowed() returns bool language sql as
+      $$ select current_setting('app.allowed', true) is not distinct from 'yes' $$;
+      create table picky (value text check (allowed()));
+      set app.allowed = 'yes'; insert into picky values ('of a person')`,
+    );
+    const path = join(backupsDirectory, 'picky.dump');
+    await dump(await databaseContainerOf(project), path);
+    await seal(recipient, path, `${path}.age`);
+    copies.length = 0;
+    copies.push({ name: `picky/${DUMP}.age`, content: await readFile(`${path}.age`) });
+    const picky = await drill();
+    expect(picky.output).toContain('of a person');
+    expect(pulse.facts.pop()?.fact.data.text).toBe(
+      `picky/${DUMP}.age: the copy could not be restored`,
+    );
+
+    // Nothing is known of a copy when Docker cannot start a database for it.
+    const noDocker = join(home, 'no-docker');
+    await mkdir(noDocker);
+    const refuses = `#!/bin/sh\ncase "$*" in run*drill_test_*) echo 'no room' >&2; exit 1;; esac\nPATH='${process.env.PATH}' exec docker "$@"\n`;
+    await writeFile(join(noDocker, 'docker'), refuses, { mode: 0o755 });
+    const blind = await platform(['backup', 'drill'], {
+      env: { ...env, PATH: `${noDocker}:${process.env.PATH}` },
+    });
+    expect(blind.status).toBe(1);
+    expect(blind.output).toContain('the copies could not all be tested');
+    expect(pulse.facts).toEqual([]);
+    copies[0] = { name: `other/${DUMP}.age`, content: sealed };
 
     // While the dump is there in plain.
     const slow = join(home, 'slow');
@@ -539,6 +574,59 @@ test('a night is due once a day', ({ expect }) => {
   expect(due('2026-12-27T02:29:59.999Z')).toBe('2026-12-26T02:30:00.000Z');
   expect(due('2026-12-27T02:30:00.000Z')).toBe('2026-12-27T02:30:00.000Z');
   expect(due('2027-01-01T00:00:00.000Z')).toBe('2026-12-31T02:30:00.000Z');
+});
+
+test('what pulse did not take goes again as it was, until it has it or refuses it', async (context) => {
+  const { expect } = context;
+  const pulse = await standInForPulse(context);
+  const folder = await mkdtemp(join(stateDirectory, 'nights-'));
+  const [key, notePath] = [join(folder, 'key'), join(folder, 'last-night.json')];
+  await writeFile(key, pulse.key);
+  const said: string[] = [];
+  const log = (message: string) => said.push(message);
+  const real = toPulse({ address: pulse.address, key, server: 'vyoh', log });
+  const tried: string[] = [];
+  const stop = new AbortController();
+  const nights = everyNight({
+    at: '00:00',
+    notePath,
+    doNight: async () => ({ ok: true, report: 'done', faults: [], databases: [] }),
+    report: async () => {},
+    pulse: {
+      ...real,
+      tell: (fact) => {
+        tried.push(fact.id);
+        return real.tell(fact);
+      },
+    },
+    log,
+    lookMs: 5,
+    tellAgainMs: 50,
+    signal: stop.signal,
+  }).catch(() => {});
+
+  pulse.isAway = true;
+  await expect.poll(() => tried.length).toBeGreaterThan(2);
+  expect(new Set(tried).size).toBe(1);
+  expect(said.filter((line) => line.startsWith('trying again'))).toHaveLength(1);
+  pulse.isAway = false;
+  await expect.poll(() => pulse.facts.length).toBe(1);
+  expect(pulse.facts[0]?.fact.id).toBe(tried[0]);
+  const count = tried.length;
+  await sleep(150);
+  expect(tried).toHaveLength(count);
+  expect(JSON.parse(await readFile(notePath, 'utf8')).fact).toBeUndefined();
+
+  pulse.refuses = 'gg.vyoh.backups';
+  const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
+  vi.useFakeTimers({ toFake: ['Date'], now: tomorrow });
+  context.onTestFinished(() => void vi.useRealTimers());
+  await expect.poll(() => tried.length).toBe(count + 1);
+  await sleep(150);
+  expect(tried).toHaveLength(count + 1);
+  expect(said).toContain('pulse refused this report: 400 body.data: is wrong');
+  stop.abort();
+  await nights;
 });
 
 test('the runner does a night that was missed, once, and gives up when it keeps being cut off', async (context) => {
