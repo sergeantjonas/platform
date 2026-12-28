@@ -165,11 +165,33 @@ jobs:
           overwrite: true # when the job is repeated
           retention-days: 7 # an upload that failed can be repeated for so long
 
+  # The steps of `release` below, without uploading anything. A fault in them would
+  # otherwise show only after the merge, with some packages waiting on npm already.
+  offer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # What differs from `release` stays outside the steps, because both jobs run those.
+    env:
+      DRY_RUN: true
+    steps: &offer
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The version is compared with the commit before this one.
+          fetch-depth: 2
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # By itself the last command installs only what `create` and the packages that it
+      # uses need. It also builds each package right before it offers it, so a fault in
+      # one of them would leave those before it waiting on npm.
+      - run: pnpm --filter './packages/*' install
+      - run: pnpm --filter './packages/*' run build
+      - run: pnpm --filter @vyoh/create run release
+
   # The merge rule on main asks for this job by name. It always runs, because
   # GitHub skips a job when one that it needs has failed, and lets a merge
   # through when the job it asks for was skipped.
   verify:
-    needs: [parts, image, keycloak]
+    needs: [parts, image, keycloak, offer]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -234,16 +256,5 @@ jobs:
     permissions:
       contents: read
       id-token: write # tells npm which repo, file and environment this is
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # The version is compared with the commit before this one.
-          fetch-depth: 2
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      # By itself the last command installs only what `create` and the packages that it
-      # uses need. It also builds each package right before it offers it, so a fault in
-      # one of them would leave those before it waiting on npm.
-      - run: pnpm --filter './packages/*' install
-      - run: pnpm --filter './packages/*' run build
-      - run: pnpm --filter @vyoh/create run release
+    # Those of `offer`, and without its `DRY_RUN`.
+    steps: *offer
