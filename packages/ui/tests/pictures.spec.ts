@@ -36,8 +36,9 @@ async function openSheets(page: Page, look: (typeof LOOKS)[number]): Promise<voi
 }
 
 /**
- * Compares a part of the page that stands alone at the top. Chrome draws a round corner a
- * little differently in another place, so a part that grows would change those below it.
+ * Hides the rest of the page, so that the part stands alone at the top, and compares it.
+ * Chrome draws a round corner a little differently in another place. A part that grows
+ * would otherwise change the pictures of those below it.
  */
 async function compare(page: Page, title: string, picture: string): Promise<void> {
   const part = page.getByRole('region', { name: title, exact: true });

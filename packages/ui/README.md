@@ -144,7 +144,7 @@ The pipeline takes a picture of each part and compares it with the one that was 
 
 When a part looks different:
 
-1. **Look.** The summary of the run on GitHub links to a page with each picture as it was, as it is now, and where they differ.
+1. **Look.** The summary of the run on GitHub links to a page with each picture as it was, as it is now, and where they differ. When something moved, also a few pixels at the round corners below it can be red: Chrome draws those a little differently in another place.
 2. **If it is right, approve it.** On the laptop, with the same commit checked out:
 
    ```sh
