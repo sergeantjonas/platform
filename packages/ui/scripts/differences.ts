@@ -42,7 +42,8 @@ export default class Differences implements Reporter {
     writeFileSync(join(FOLDER, 'differences.html'), this.page());
     const names = this.changed.map(({ name }) => `  ${name}`).join('\n');
     console.log(`\nOther than the approved pictures, or new:\n${names}`);
-    console.log('The summary of the run links to them. If they are right: pnpm run approve\n');
+    console.log('The summary of the run links to them. If they are right, on the laptop:');
+    console.log('  pnpm --filter @vyoh/ui run approve\n');
   }
 
   private page(): string {
