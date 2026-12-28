@@ -18,7 +18,7 @@ const app = createServer({ name: 'test', logger: false, toJsonSchema: (schema) =
 app.register(async (api: Server) => {
   api.addContentTypeParser('*', async () => null);
   const handler = async () => ({});
-  api.route({ method: ['GET', ...METHODS], url: '/api/thing', handler });
+  api.route({ method: ['GET', 'HEAD', 'OPTIONS', ...METHODS], url: '/api/thing', handler });
   // The same without the check, which shows that a browser does send it.
   api.post('/api/open', { config: { fromOtherSites: 'for this test' } }, handler);
   api.addHook('onResponse', async ({ query, url }, { statusCode }) => {
@@ -53,6 +53,8 @@ describe('by its headers', () => {
         expect(await send({ 'sec-fetch-site': site, origin: `https://${HOST}` }, method)).toBe(403);
       }
       expect(await send({ 'sec-fetch-site': site }, 'GET')).toBe(200);
+      expect(await send({ 'sec-fetch-site': site }, 'HEAD')).toBe(200);
+      expect(await send({ 'sec-fetch-site': site }, 'OPTIONS')).toBe(200);
     }
     expect(await send({ 'sec-fetch-site': 'cross-site' }, 'POST', '/api/missing')).toBe(403);
     expect(await send({ 'sec-fetch-site': 'cross-site' }, 'POST', '/api/open')).toBe(200);
@@ -65,6 +67,14 @@ describe('by its headers', () => {
     // nginx passes this one on as the visitor typed it.
     const typed = { origin: 'https://example.com', 'x-forwarded-host': 'example.com' };
     expect(await send(typed)).toBe(403);
+  });
+
+  test('a route needs a reason, and not only a yes', () => {
+    const plugin = async (api: Server) => {
+      // @ts-expect-error: this says nothing about why.
+      api.post('/yes', { config: { fromOtherSites: true } }, async () => ({}));
+    };
+    expect(plugin).toBeTypeOf('function');
   });
 
   test('the page itself and a program get through', async () => {

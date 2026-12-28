@@ -1,13 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { Refusal } from './refusal.ts';
 
-declare module 'fastify' {
-  interface FastifyContextConfig {
-    /** Why a page of another site may send a change here. Without a reason it may not. */
-    fromOtherSites?: string;
-  }
-}
-
 // These only read, which is a rule for a project as well: a link on any site can send them.
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
