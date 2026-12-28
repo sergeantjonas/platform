@@ -353,6 +353,7 @@ Each step fits one session and can be merged on its own. What goes to a server, 
    - **A database `trial` that does not run** was added on `vyoh`. The night failed at 21:57:30, and the message was sent 8 seconds later: one, which changed to "Solved" at 21:58:19, after a night without that database.
    - **The first drill** reported at 21:59:49. It opened and restored every copy.
    - **On the servers** only the deployer and the nightly backups got new containers, and all 610 visits to the sites meanwhile were answered.
+   - **The two checks** hear nothing any more since 22:00 that day, and a night on each server without them reached pulse.
    - **Not seen on the servers yet:** a night at its own time, one that is late, and a report that waits for pulse. The tests cover them.
 10. **The scripts and the bot report:** the copies, the new script for system updates on both servers, and the last job of `updates.yml`, which is there and reports to healthchecks.io until then. Done when each of them was made to fail once and gave its message. The checks of argus and of the update bot at healthchecks.io go.
 11. **Pulse checks the sites.** Done when the throwaway project is on the old list too, was stopped, and both pulse and the old Python script saw it. The rule for certificates is tested with a clock of its own, against the old script. A report may name `vyoh.gg` itself, and `api.vyoh.gg` stays on pulse's own list, because a report has one address per project. Then `status.vyoh.gg` reads from pulse, and the Worker, the schedule and the script go.

@@ -353,6 +353,9 @@ echo plain >"$(echo "$from" | sed s/age$/dump/)"; sleep 60\n`;
     expect(lines[6]).toMatch(/ free, FAILED: less than 9007199\.3 GB free$/);
     expect(faults).toHaveLength(6);
     expect(faults[1]).toBe(`${stopped.project.name}: it does not run`);
+    // The log has all that Postgres says, and what leaves the server has not.
+    expect(lines[2]).toContain(' HINT: ');
+    expect(faults[2]).toMatch(/permission denied to create extension "file_fdw"$/);
     expect(faults[5]).toBe('disk: less than 9007199.3 GB free');
     expect(looked.map(({ name, tested, places }) => [name, tested, places.length])).toEqual([
       ['../elsewhere', false, 0],
