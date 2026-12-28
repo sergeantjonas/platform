@@ -125,7 +125,7 @@ This command makes a project fit the version of `@vyoh/platform` that is install
 
 1. `.github/workflows/pipeline.yml`, from the installed package. The template stays the source, and the build of `@vyoh/platform` copies it.
 2. The versions of `drizzle-orm` and `drizzle-kit`, in a project with a database, and the lockfile. Both get the version that the installed `@vyoh/server` asks for of `drizzle-orm`, because Drizzle releases the two together.
-3. `contract.json`.
+3. `contract.json`, and the types of the contracts that the project took over.
 
 It never touches a migration or `schema.ts`. A renamed field in `platform.jsonc` will be its work too, once there is one.
 

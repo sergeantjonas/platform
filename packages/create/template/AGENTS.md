@@ -24,6 +24,9 @@ What is unusual here. The README has the commands and the layout.
   routes that say who uses them. Commit it with the change. A change that breaks
   a user fails `pnpm verify`. The README of `@vyoh/platform` says how to rename
   or remove something.
+- **`src/contract/others` is written by a command too,** from the contract of
+  another project: `pnpm platform contract take <account>/<repo>`. Take it over
+  again when `pnpm verify` says that the other project changed.
 - **`src/contract` uses `zod/mini`,** because the page loads it too.
 - **Only `dependencies` reach the image.** What the server imports goes there.
   What the page imports goes in `devDependencies`, because Vite bundles it.

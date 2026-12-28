@@ -36,6 +36,10 @@ such as `pnpm verify api`. The checks are:
    size in Chromium
 
 The last one fetches both browsers the first time, about 170 MB.
+
+In a project that uses the contract of another one, `copies` comes after
+`contract`: the other project still does what the copy says. The README of
+`@vyoh/platform` says how to take one over.
 <!-- database -->
 
 Between `contract` and `api` comes `migrations`: the migrations make the tables
