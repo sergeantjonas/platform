@@ -56,7 +56,7 @@ export function FiguresPage() {
         <RelativeTime at={at} ago={minutesAgo} title="28 Dec 2026, 13:00" data-testid="minutes" />,{' '}
         <RelativeTime at={new Date('2026-12-28T10:00:00Z')} ago={hoursAgo} data-testid="hours" />
       </p>
-      <Button onClick={() => setAt('2026-12-28T11:00:00Z')}>An hour earlier</Button>
+      <Button onClick={() => setAt('2026-12-28T10:59:30Z')}>An hour earlier</Button>
       <Table label="Projects">
         <thead>
           <tr>

@@ -16,7 +16,8 @@ export function Table({ label, className = '', style, ...props }: TableProps) {
   useLayoutEffect(() => {
     const element = frame.current;
     if (!element) return;
-    const look = () => setScrolls(element.scrollWidth > element.clientWidth);
+    // Safari rounds the two in another way, also when everything fits.
+    const look = () => setScrolls(element.scrollWidth > element.clientWidth + 1);
     look();
     const size = new ResizeObserver(look);
     // The frame for a window that changes, and the table for rows that do.

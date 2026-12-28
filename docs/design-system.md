@@ -122,7 +122,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 - **A tooltip does not show on a phone,** where nothing hovers. A screen reader reads it there too. It is never the only place for something that matters.
 - **A message goes after 8 seconds,** and one with something to do, such as "Undo", stays until someone closes it. In an open dialog the dialog shows the messages, because all that is outside it is dead.
 
-**Table, bars and time are small parts of our own.** They add 1.0 kB together. A library for tables is 36 kB, and one for charts 195.
+**Table, bars and time are small parts of our own.** They add 0.91 kB together. A library for tables is 36 kB, and one for charts 195.
 
 - **A table** is the browser's own, in a frame. On a phone the first column stays in view and the others scroll. A heading that sorts is a link, so the order is in the address, and `aria-sort` says it to a screen reader. The page or the server sorts, and not the table.
 - **Bars** show how much of a whole is used, or a few values after each other. The values stand there as text, so who does not see the bars or their colours reads the same. A bar that is late or broken has a shape too. A line, two series and values below zero wait for a page that needs them.

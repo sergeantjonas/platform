@@ -12,7 +12,7 @@ export type RelativeTimeProps = Omit<ComponentProps<'time'>, 'children' | 'dateT
  * a text is never wrong for longer than this. Looking draws nothing when it is the same.
  */
 const LONGEST_MS = 60_000;
-/** For an `ago` of the app that says 0, which would go on without a pause. */
+/** For an `ago` of the app that says 0 or no number, which would go on without a pause. */
 const SHORTEST_MS = 50;
 
 /** How long ago something was. It stays true while the page is open. */
@@ -28,7 +28,7 @@ export function RelativeTime({ at, ago, id: given, ...props }: RelativeTimeProps
         clearTimeout(timer);
         if (document.hidden) return;
         const { changesIn } = ago(iso, new Date());
-        timer = setTimeout(look, Math.min(Math.max(changesIn, SHORTEST_MS), LONGEST_MS));
+        timer = setTimeout(look, Math.min(Math.max(changesIn || 0, SHORTEST_MS), LONGEST_MS));
       };
       const look = () => {
         changed();

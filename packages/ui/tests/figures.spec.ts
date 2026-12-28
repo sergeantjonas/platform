@@ -114,6 +114,37 @@ test.describe('a table', () => {
     expect(changes).toEqual({ restless: 0, most: [] });
   });
 
+  test('keeps a long first heading apart from the next one', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page);
+    const right = await table(page).evaluate((table) => {
+      const [first, second] = table.querySelectorAll('thead th');
+      const link = first?.querySelector('a') ?? table;
+      link.replaceChildren('Name of the customer in full');
+      const words = document.createRange();
+      words.selectNodeContents(link);
+      return {
+        words: words.getBoundingClientRect().right,
+        next: second?.getBoundingClientRect().left ?? 0,
+      };
+    });
+    expect(right.words).toBeLessThanOrEqual(right.next);
+  });
+
+  test('has a width where its place has none', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await open(page);
+    const width = await frame(page).evaluate((frame) => {
+      const place = document.createElement('div');
+      place.style.width = 'fit-content';
+      frame.before(place);
+      place.append(frame);
+      return frame.getBoundingClientRect().width;
+    });
+    // With its two edges.
+    expect(width).toBe(322);
+  });
+
   test('is no stop for the keyboard when everything fits', async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 700 });
     await open(page);
@@ -183,7 +214,7 @@ test.describe('a time', () => {
 
     await page.getByRole('button', { name: 'An hour earlier' }).click();
     await expect(minutes(page)).toHaveText('66 min ago');
-    await page.clock.runFor(60_000);
+    await page.clock.runFor(30_000);
     await expect(minutes(page)).toHaveText('67 min ago');
   });
 

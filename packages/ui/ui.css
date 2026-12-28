@@ -576,6 +576,8 @@
     width: 100%;
     /* The first column can take a part of the frame, and not of the window. */
     container-type: inline-size;
+    /* What it asks for where its place is as wide as what is in it, as in a popover. */
+    contain-intrinsic-inline-size: 20rem;
     overflow-x: auto;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -630,9 +632,9 @@
     :is(th, td):first-child {
       box-sizing: border-box;
       max-width: 45cqi;
-      border-right: 1px solid transparent;
       /* Only a word that is longer than that breaks. */
       overflow-wrap: break-word;
+      white-space: normal;
     }
     tbody th {
       font-weight: 500;
@@ -650,7 +652,8 @@
     position: sticky;
     left: 0;
     z-index: 1;
-    border-right-color: var(--border);
+    /* Not a border, which would change its size. */
+    box-shadow: inset -1px 0 var(--border);
     /* Not see-through, also in a look with cards that are. */
     background: linear-gradient(var(--card), var(--card)) var(--background);
   }
