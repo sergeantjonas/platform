@@ -213,7 +213,7 @@ async function startServer(project: Project) {
     stop,
     notes: async () => {
       const answer = await (await fetch(`${url}/api/notes`)).json();
-      return (answer as { notes: { body: string }[] }).notes.map(({ body }) => body);
+      return (answer as { items: { body: string }[] }).items.map(({ body }) => body);
     },
     /** With another command, because the project's route only reads. */
     add: (body: string) => {

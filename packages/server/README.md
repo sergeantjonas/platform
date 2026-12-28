@@ -119,6 +119,35 @@ await migrate(join(import.meta.dirname, 'db/migrations'));
 - **When the server stops,** the connections close after the last request, and after the `onClose` hooks of the project's plugins.
 - **`migrate`** runs every migration in the folder that the database does not have yet. It throws when one fails, or when the folder has none. When a table stays in use, it ends the process with exit code 75, so nothing after it runs.
 
+### The next page of a list
+
+```ts
+import { pageOf } from '@vyoh/server/database';
+
+app.get('/notes', { schema: { querystring, response } }, ({ query: { limit, after } }) => {
+  const newestFirst = { column: notes.createdAt, descending: true };
+  const page = pageOf([newestFirst, { column: notes.id, descending: true }], limit, after);
+  return page.answer(
+    db
+      .select({ id: notes.id, title: notes.title, cursor: page.cursor })
+      .from(notes)
+      .where(and(eq(notes.archived, false), page.where))
+      .orderBy(...page.orderBy)
+      .limit(page.limit),
+  );
+});
+```
+
+The answer has `items`, and in `next` where the next page starts, which is `null` at the end. The page sends `next` back as `after`, and `pagesOf` does that by itself (see "With TanStack Query"). Give every list these two fields, also one that is short today: an answer that is a bare list can never get a second field.
+
+- **The last column has to be one that is never the same twice,** such as the id. When two rows at the edge of a page are in the same place, `answer` throws, because one of them would be lost.
+- **Postgres writes the cursor.** A `Date` has only milliseconds, so with one in the cursor a list loses rows that were made in the same millisecond.
+- **A list needs an index on the same columns.** When all go in one direction, a plain one is right for both ways: `index().on(createdAt, id)`. For two directions it is `index().on(createdAt.desc().nullsFirst(), id)`. Drizzle makes something else of `desc()` alone, and Postgres then sorts the whole list for every page. After 150,000 rows a page took 0.2 ms, against 3.6 ms with an `offset`.
+- **Empty values come last,** in both directions. Such a column needs `desc()` in its index, without `nullsFirst()`. Far down it is still as slow as an `offset`, so sort by a column that is never empty where you can.
+- **Sort by columns of the table that the list is of.** One that comes with a `leftJoin` can be empty where its table says that it cannot.
+- **A cursor of another order,** or one that somebody wrote by hand, is a 400. So give `answer` the query itself, and not its rows. On a request with a cursor, any value that Postgres cannot read or count with is taken for this. A fault of that kind in your own query is then a 400 too, and a 500 on the first page.
+- **`limit`** comes from the visitor, so its schema needs a most.
+
 ## Work that starts by itself
 
 A new version is first tested in a container beside the old one, on the same data. `app.deployment.isCheck` is true there and nowhere else, so work such as sending notifications can wait until the version is live:
@@ -160,9 +189,35 @@ const made = await ask('/api/notes', noteSchema, { body: { title: 'First' } });
 | `Unreachable`      | no answer, or a 500 and above                                                                                                                 | asking again             |
 | `UnexpectedAnswer` | an answer that does not fit the schema. The message and the console say where                                                                 | a repair                 |
 
+A `File` or a `Blob` as the `body` goes along as it is, with its own type. When it has none, that is the `content-type` of the `headers`, or `application/octet-stream`. The route needs a parser for that type (`addContentTypeParser` of Fastify), and answers 415 without one.
+
 An answer without content fits a schema that expects none, such as `z.undefined()`. What was cancelled with `signal` throws what `fetch` throws. The texts of these errors leave out what follows the `?` in the address, because the page can report them.
 
-`retry` is the rule for TanStack Query: `new QueryClient({ defaultOptions: { queries: { retry } } })`. It asks once more, and only after `Unreachable`. Leave it out of mutations, because what they ask for could then happen twice.
+### With TanStack Query
+
+```tsx
+import { ask, report } from '@vyoh/server/page';
+import { createQueryClient, from, pagesOf } from '@vyoh/server/query';
+
+const queryClient = createQueryClient({ report });
+
+const note = useQuery(from('/api/notes/12', noteSchema));
+const list = useInfiniteQuery(pagesOf('/api/notes', notesSchema, { sort: '-created' }));
+const rename = useMutation({
+  mutationFn: (title: string) =>
+    ask('/api/notes/12', noteSchema, { method: 'PATCH', body: { title } }),
+  meta: { changes: ['/api/notes'] },
+});
+```
+
+The project installs `@tanstack/react-query` itself. `from` and `pagesOf` make options for its own hooks, so everything else in its documentation is as it says there.
+
+- **An answer stays fresh for a minute.** With 0, as TanStack Query has it, a page can ask a second time for what its loader or a hover asked just before. After that minute, coming back to the tab asks again. A query that has to be fresher sets its own `staleTime`.
+- **A query asks once more,** and only after `Unreachable`. A mutation does not, because what it asks for could then happen twice. For a client of your own, `retry` of `@vyoh/server/page` is this rule.
+- **The key is the address in parts,** so nobody writes one. For `setQueryData` it is `from(…).queryKey`. The third argument is what stands after the `?`, and what is `undefined` in it is left out.
+- **`meta.changes`** names the addresses that a change makes old. `/api/notes` stands for the list, each of its pages and `/api/notes/12`, and not for `/api/notes-of-others`. What is on the screen is asked again before the mutation is done, so its button stays busy until then. The rest is asked again when a page needs it. After a refusal nothing is old. After any other error it is, because the server can have done it all the same.
+- **`pagesOf`** is for an answer with `items` and `next`. Its `data` is one list of all items. After a change nobody waits for it, because its pages are asked one after another.
+- **`report`** hears of a change that failed, of a first answer that did not come, and of every answer that breaks its contract. It does not hear of a refusal, because somebody meant that, nor of a refresh without an answer, because the page still shows the last one.
 
 ### Errors in the page
 
@@ -180,7 +235,7 @@ createRoot(root, {
 
 The server writes the errors of a page in its log, as `an error in the page`, with the message, the stack and the path of the page. Without this, nobody hears of a page that stays blank.
 
-- **`reportErrors()`** takes what nothing caught. What React or a query caught never gets there, so `report(kind, error)` tells those. The template does that in `main.tsx` and `query-client.ts`. The hook of TanStack Router, `defaultOnCatch`, is only called for a route that has an `errorComponent`, of its own or as the default of the router.
+- **`reportErrors()`** takes what nothing caught. What React or a query caught never gets there, so `report(kind, error)` tells those. The template does that in `main.tsx`, where `createQueryClient` gets it too. The hook of TanStack Router, `defaultOnCatch`, is only called for a route that has an `errorComponent`, of its own or as the default of the router.
 - **The first five errors of a page** are sent, each once. `Refused` and `Unreachable` are not, because the server knows those or cannot be told.
 - **Anyone can post to `/api/page-errors`.** So the server refuses more than 8 kB and writes ten a minute at most. One line then says how many it left out. Who posts nonsense can use up those ten, and real errors are then only counted. The route is only there when `createServer` gets a `webRoot`, and it is not in `contract.json`.
 - **What is not in that line:** who the visitor is, their browser, and what follows the path in the address. A message can hold what your own code puts in it.

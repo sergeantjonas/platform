@@ -33,7 +33,7 @@ export class UnexpectedAnswer extends Error {
 }
 
 type Options = Omit<RequestInit, 'body'> & {
-  /** Sent as JSON, with POST unless `method` says otherwise. */
+  /** Sent as JSON, and a file as it is. With POST unless `method` says otherwise. */
   body?: unknown;
 };
 
@@ -54,12 +54,16 @@ export async function ask<Schema extends StandardSchemaV1>(
     throw new Unreachable(`${asked} did not answer.`, { cause: error });
   };
 
+  const isFile = body instanceof Blob;
   if (body !== undefined) {
     const headers = new Headers(options.headers);
-    headers.set('content-type', 'application/json');
+    // A browser does not know the type of every file, and Fastify refuses one without.
+    const own = isFile && (body.type || headers.get('content-type') || 'application/octet-stream');
+    headers.set('content-type', own || 'application/json');
     options = { ...options, method: options.method ?? 'POST', headers };
   }
-  const response = await fetch(address, { ...options, body: JSON.stringify(body) }).catch(lost);
+  const sent = isFile ? body : JSON.stringify(body);
+  const response = await fetch(address, { ...options, body: sent }).catch(lost);
   if (response.status >= 500) throw new Unreachable(`${asked} answered with ${response.status}.`);
 
   // An answer without content, or one that is no JSON, is left to the schema. Any other

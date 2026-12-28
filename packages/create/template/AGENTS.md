@@ -28,9 +28,14 @@ What is unusual here. The README has the commands and the layout.
   another project: `pnpm platform contract take <account>/<repo>`. Take it over
   again when `pnpm verify` says that the other project changed.
 - **`src/contract` uses `zod/mini`,** because the page loads it too.
-- **The page asks the server with `ask()`** from `@vyoh/server/page`, and never with
-  `fetch`. It checks the answer against the contract, and its errors say whether
-  asking again can help.
+- **The page reads with `useQuery(from('/api/…', schema))`,** from `@vyoh/server/query`,
+  and changes something with `ask()` from `@vyoh/server/page` in a mutation. Never use
+  `fetch`, and write no key by hand. Both check the answer against the contract, and
+  their errors say whether asking again can help.
+- **A mutation names what it makes old:** `meta: { changes: ['/api/books'] }`. That is the
+  address and all below it. An answer is otherwise good for a minute.
+- **A list answers with `items` and `next`,** also when it is short. The page reads it
+  with `useInfiniteQuery(pagesOf('/api/…', schema))`.
 - **Refuse a request with `Refusal`** from `@vyoh/server`. Its text and its list are for
   the visitor. `ask()` gives both to the page, so a form can show each message beside
   its field.
@@ -74,6 +79,8 @@ What is unusual here. The README has the commands and the layout.
   needs a migration by hand that makes it optional. Once this is live, the second
   merge runs `pnpm db:generate`. Read "Migrations" in the README of
   `@vyoh/platform` first.
+- **A list that can grow comes from `pageOf()`,** as in `src/server/notes.ts`, and needs
+  an index on the columns it is sorted by. The README of `@vyoh/server` says which.
 - **These places are fixed:** `src/server/db/schema.ts`, which exports every
   table, `src/server/db/migrations`, and `src/server/migrate.ts`, which the
   deployer starts.

@@ -45,14 +45,17 @@ README.md, AGENTS.md
 .github/workflows/pipeline.yml       managed: rewritten by the starter, not edited
 src/contract/hello.ts                zod schema of the API's answer
 src/server/main.ts, app.ts, hello.ts the start, the list of routes, the example route
-src/web/                             router, example page, styles, and the look in look.css
+src/web/                             router, example page, what stands in for a page, styles, and the
+                                     look in look.css
 docs/look.md                         what the look is for: six questions
 tests/api.test.ts, page.spec.ts, image.spec.ts
 ```
 
 A project with a database has more files, which are in [`database.md`](database.md) under "What a project does".
 
-Three things that the page does with the server are in `@vyoh/server/page`, so that a fix reaches every project: the reload of an old tab after a deploy, asking the server and checking its answer, and telling it about errors in the page. The query client in `src/web/query-client.ts` is a project's own: it is a few lines that a project may want to change.
+Three things that the page does with the server are in `@vyoh/server/page`, so that a fix reaches every project: the reload of an old tab after a deploy, asking the server and checking its answer, and telling it about errors in the page. The client of TanStack Query is in `@vyoh/server/query`, since vyoh.gg, Engram and the template each had other rules for how long an answer is fresh and when to ask again. It has no hooks of its own.
+
+The router asks for what a page needs once the mouse is on its link, and leaves it to that client how long the answer is good. It goes back to the same place on a page. `src/web/instead.tsx` has what it shows in the place of a page: one that breaks, one that is not there, and one that takes longer than a second.
 
 The look file is the project's own, and starts neutral. The questions in `docs/look.md` are answered before the first screen. The button comes from `@vyoh/ui`, and so do the styles that every look builds on (see [`design-system.md`](design-system.md)).
 
@@ -137,7 +140,8 @@ When the second run is stopped while it waits for the first deploy, the next one
 - Each file is its own route, listed when the server starts. With one catch-all route, `/` and every folder answered 403 to a browser that accepts no compression (@fastify/static 11.0.0).
 - A `DEPLOY_NUMBER` that is set but is not a whole number above zero stops the start.
 - `app.deployment` tells the code what runs: the name, the commit, the deploy number, and in `isCheck` whether this is the check container of a new version. Work that starts by itself waits for the live one. In `hasExampleSecrets` it says whether the secrets are only the examples of the project file.
-- `@vyoh/server/database` opens the project's database and runs its migrations. In a project with a database, `/health` answers 503 when that does not answer (see [`database.md`](database.md), "In the server's code").
+- `@vyoh/server/database` opens the project's database, runs its migrations, and makes the next page of a list. In a project with a database, `/health` answers 503 when that does not answer (see [`database.md`](database.md), "In the server's code").
+- `@vyoh/server/query` is the page's half of that: an answer is fresh for a minute, a change names the addresses that it makes old, and the key of a query comes from its address. TanStack Query is an optional peer dependency of it. With this client and the settings of the router, the first visit to the template's page went from 99.7 to 100.1 kB, compressed.
 - An error that nobody catches is answered without its own text, unless the error itself has a status below 500. Fastify sends that text by default, and it can hold anything, such as the address of a database. The log has it in full.
 - `request.ip` is the address of the visitor, which nginx puts at the end of `X-Forwarded-For`. The server trusts only that last one, because the visitor can have typed the others. That is safe because only nginx and what else runs on that machine can reach the port of a project. It ignores `X-Forwarded-Host`, which nginx passes on as it came. The address of the visitor stays out of the log.
 - It writes errors of the page in its log, which the page sends to `/api/page-errors`. Ten a minute at most, because anyone can post there. Otherwise nobody hears of a page that stays blank, because pulse only sees that the site answers. A full error tracker waits.
@@ -159,6 +163,7 @@ app.get('/hello', {
 ```
 
 - Schemas are written in `zod/mini`, because the page checks answers against them too. Checking with it makes the first visit 4.0 kB larger after compression, against 18.9 kB for the full zod and 1.1 kB for valibot, the lightest. zod was chosen over valibot because it is far more widely used and writes JSON Schema itself. Tools and scripts use the full zod.
+- A list answers with `items` and `next`, also when it is short. `next` is what the next page starts after, and `null` at the end. An answer that is a bare list can never get a second field.
 - A request that does not fit gets a 400 that names the field, in a line of text and in a list that a form in the page can use. A project refuses in the same form with `Refusal` from `@vyoh/server`. Its schema may not check asynchronously: Fastify would then let every request through, so the server answers with a 500 instead. `zod/mini` on its own only says "Invalid input", so a server that takes input loads zod's English texts.
 - An answer goes through Fastify's own serializer, with the JSON Schema of its contract. That leaves out every field the contract does not have, which the type check does not notice, and gives a 500 when a required one is missing. It does not check the rest: a number where text belongs is sent as text, and a wrong date passes. An answer of 200 rows takes 44 µs this way, 25 without a schema, and 95 when zod checks every value.
 - `@vyoh/server`, whose `createServer` makes the Fastify server, does not know zod. It accepts any schema that follows Standard Schema, an agreement between validation libraries on how to check a value and pass on its type. A project can then change library without a new version of the package. Standard Schema does not cover JSON Schema, so the project gives `createServer` the converter of its library, in one line. For zod that line has to ask for the input form (`io: 'input'`). The default form forbids unknown fields, and every new field in an answer would then count as breaking.

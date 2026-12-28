@@ -1,11 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
-import {
-  createRootRouteWithContext,
-  createRoute,
-  createRouter,
-  Link,
-} from '@tanstack/react-router';
+import { createRootRouteWithContext, createRoute, createRouter } from '@tanstack/react-router';
 import { HelloPage, helloQuery } from './hello.tsx';
+import { Broken, NotFound, Waiting } from './instead.tsx';
 
 const rootRoute = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   notFoundComponent: NotFound,
@@ -22,24 +18,18 @@ const helloRoute = createRoute({
   component: HelloPage,
 });
 
-function NotFound() {
-  return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center gap-4 px-5 py-12 sm:px-8">
-      <h1 className="text-4xl font-semibold tracking-tight">Nothing here</h1>
-      <p className="text-lg text-muted-foreground">This address does not lead anywhere.</p>
-      <p>
-        <Link to="/" className="font-medium underline underline-offset-4">
-          Back to the start
-        </Link>
-      </p>
-    </main>
-  );
-}
-
 export function createAppRouter(queryClient: QueryClient) {
   return createRouter({
     routeTree: rootRoute.addChildren([helloRoute]),
     context: { queryClient },
+    // Asks for what a page needs once the mouse is on its link. How long an answer stays
+    // good is for the query client alone, so the router keeps none itself.
+    defaultPreload: 'intent',
+    defaultPreloadStaleTime: 0,
+    // Going back leads to the same place on the page.
+    scrollRestoration: true,
+    defaultPendingComponent: Waiting,
+    defaultErrorComponent: Broken,
   });
 }
 

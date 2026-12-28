@@ -1,15 +1,12 @@
-import { queryOptions, useQuery } from '@tanstack/react-query';
-import { ask } from '@vyoh/server/page';
+import { useQuery } from '@tanstack/react-query';
+import { from } from '@vyoh/server/query';
 import { Button } from '@vyoh/ui/button';
 import { useRef } from 'react';
 import { helloSchema } from '../contract/hello.ts';
 
-export const helloQuery = queryOptions({
-  queryKey: ['hello'],
-  // Checks the answer against the contract, so one of another shape fails here and not
-  // somewhere in the middle of a render.
-  queryFn: ({ signal }) => ask('/api/hello', helloSchema, { signal }),
-});
+// Checks the answer against the contract, so one of another shape fails here and not
+// somewhere in the middle of a render.
+export const helloQuery = from('/api/hello', helloSchema);
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 

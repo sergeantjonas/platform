@@ -1,16 +1,16 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { isNotFound, RouterProvider } from '@tanstack/react-router';
 import { reloadAfterDeploy, report, reportErrors } from '@vyoh/server/page';
+import { createQueryClient } from '@vyoh/server/query';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createQueryClient } from './query-client.ts';
 import { createAppRouter } from './router.tsx';
 import './styles.css';
 
 reloadAfterDeploy();
 reportErrors();
 
-const queryClient = createQueryClient();
+const queryClient = createQueryClient({ report });
 const router = createAppRouter(queryClient);
 
 const root = document.getElementById('root');
