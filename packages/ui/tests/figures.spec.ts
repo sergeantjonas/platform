@@ -212,8 +212,10 @@ test.describe('a time', () => {
     await expect(minutes(page)).toHaveAttribute('datetime', '2026-12-28T12:00:00Z');
     await expect(minutes(page)).toHaveAttribute('title', '28 Dec 2026, 13:00');
 
+    // Not from the start, because React asks a few times while it draws the page.
+    await page.clock.runFor(1_000);
     const before = await asked(page);
-    await page.clock.runFor(19_000);
+    await page.clock.runFor(18_000);
     await expect(minutes(page)).toHaveText('5 min ago');
     expect(await asked(page)).toBe(before);
     await page.clock.runFor(1_000);
@@ -235,8 +237,9 @@ test.describe('a time', () => {
         document.dispatchEvent(new Event('visibilitychange'));
       }, hidden);
     await show(true);
+    await page.clock.runFor(1_000);
     const before = await asked(page);
-    await page.clock.runFor(600_000);
+    await page.clock.runFor(599_000);
     expect(await asked(page)).toBe(before);
     await expect(minutes(page)).toHaveText('5 min ago');
 

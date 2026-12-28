@@ -49,7 +49,8 @@ test('shows more at a click, keeps the focus, and says what came', async ({ page
 });
 
 test('says only the count of the rows that came last', async ({ page }) => {
-  await open(page, true);
+  // Slow enough to be drawn as loading.
+  await open(page, true, { wait: () => new Promise((done) => setTimeout(done, 300)) });
   await expect(rows(page)).toHaveCount(10);
   const said = await status(page).evaluateHandle((status) => {
     const said: (string | null)[] = [];
