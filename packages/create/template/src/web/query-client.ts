@@ -1,14 +1,13 @@
-import { QueryClient } from '@tanstack/react-query';
-
-/** The server answered, but not as the contract says. Asking again will not help. */
-export class UnexpectedAnswer extends Error {}
+import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
+import { report, retry } from '@vyoh/server/page';
 
 export function createQueryClient(): QueryClient {
+  // A query keeps its error to itself, so the server would not hear of an answer that
+  // breaks its contract.
+  const onError = (error: Error) => report('query', error);
   return new QueryClient({
-    defaultOptions: {
-      queries: {
-        retry: (failures, error) => failures < 1 && !(error instanceof UnexpectedAnswer),
-      },
-    },
+    queryCache: new QueryCache({ onError }),
+    mutationCache: new MutationCache({ onError }),
+    defaultOptions: { queries: { retry } },
   });
 }

@@ -84,7 +84,7 @@ test('keeps the data when checking again fails', async ({ page }) => {
   await expect(again).toBeFocused();
 });
 
-test('says in the console when the answer breaks the contract, and asks once', async ({ page }) => {
+test('tells when the answer breaks the contract, and asks once', async ({ page }) => {
   let broken = false;
   let asked = 0;
   await page.route('**/api/hello', (route) => {
@@ -93,6 +93,7 @@ test('says in the console when the answer breaks the contract, and asks once', a
     return route.fulfill({ json: { unexpected: true } });
   });
   const logged = page.waitForEvent('console', (message) => message.text().includes('contract'));
+  const reported = page.waitForRequest('**/api/page-errors');
   // Not on the first load: a request that fails before React renders is asked
   // again when the page appears, which would count as a second one.
   await page.goto('/');
@@ -103,6 +104,7 @@ test('says in the console when the answer breaks the contract, and asks once', a
 
   await expect(page.getByRole('alert')).toBeVisible();
   await logged;
+  await reported;
   expect(asked).toBe(1);
 });
 

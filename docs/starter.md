@@ -52,7 +52,7 @@ tests/api.test.ts, page.spec.ts, image.spec.ts
 
 A project with a database has more files, which are in [`database.md`](database.md) under "What a project does".
 
-The reload of an old tab after a deploy is in `@vyoh/server/page`, because it is the browser's half of how the server answers a missing file, so a fix has to reach every project. The query client in `src/web/query-client.ts` is a project's own: it is a few lines that a project may want to change.
+Three things that the page does with the server are in `@vyoh/server/page`, so that a fix reaches every project: the reload of an old tab after a deploy, asking the server and checking its answer, and telling it about errors in the page. The query client in `src/web/query-client.ts` is a project's own: it is a few lines that a project may want to change.
 
 The look file is the project's own, and starts neutral. The questions in `docs/look.md` are answered before the first screen. The button comes from `@vyoh/ui`, and so do the styles that every look builds on (see [`design-system.md`](design-system.md)).
 
@@ -140,6 +140,7 @@ When the second run is stopped while it waits for the first deploy, the next one
 - `@vyoh/server/database` opens the project's database and runs its migrations. In a project with a database, `/health` answers 503 when that does not answer (see [`database.md`](database.md), "In the server's code").
 - An error that nobody catches is answered without its own text, unless the error itself has a status below 500. Fastify sends that text by default, and it can hold anything, such as the address of a database. The log has it in full.
 - `request.ip` is the address of the visitor, which nginx puts at the end of `X-Forwarded-For`. The server trusts only that last one, because the visitor can have typed the others. That is safe because only nginx and what else runs on that machine can reach the port of a project. It ignores `X-Forwarded-Host`, which nginx passes on as it came. The address of the visitor stays out of the log.
+- It writes errors of the page in its log, which the page sends to `/api/page-errors`. Ten a minute at most, because anyone can post there. Otherwise nobody hears of a page that stays blank, because pulse only sees that the site answers. A full error tracker waits.
 - Once it is asked to stop, every answer closes its connection. A request in flight on a connection that stays open otherwise held the stop until the timeout of 8 seconds, with exit code 1. A live stream has no end of its own and held it too, so the server ends that one.
 
 ## Contracts

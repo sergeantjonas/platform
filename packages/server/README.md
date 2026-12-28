@@ -122,14 +122,60 @@ if (deployNumber !== null && !isCheck && !hasExampleSecrets) fetchMatchesEveryNi
 
 ## In the page
 
+Vite bundles `@vyoh/server/page`, and it loads nothing of the server.
+
+### Asking the server
+
 ```ts
-// src/web/main.tsx
+import { ask } from '@vyoh/server/page';
+
+const hello = await ask('/api/hello', helloSchema);
+const made = await ask('/api/notes', noteSchema, { body: { title: 'First' } });
+```
+
+`ask` checks the answer against the schema of the contract, from any library that follows Standard Schema, and gives it back with its type. A `body` goes along as JSON, with POST unless `method` says otherwise. The other options are those of `fetch`. It throws one of three errors:
+
+| Error              | When                                                                                                                | What helps               |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------- | ------------------------ |
+| `Refused`          | the server said no, such as a 401, a 404 or a 409. It has the `status`, and the text of the server as its `message` | what the visitor changes |
+| `Unreachable`      | no answer, or a 500 and above                                                                                       | asking again             |
+| `UnexpectedAnswer` | an answer that does not fit the schema. The message and the console say where                                       | a repair                 |
+
+An answer without content fits a schema that expects none, such as `z.undefined()`. What was cancelled with `signal` throws what `fetch` throws. The texts of these errors leave out what follows the `?` in the address, because they end in the log.
+
+`retry` is the rule for TanStack Query: `new QueryClient({ defaultOptions: { queries: { retry } } })`. It asks once more, and only after `Unreachable`. Leave it out of mutations, because what they ask for could then happen twice.
+
+### Errors in the page
+
+```tsx
+import { report, reportErrors } from '@vyoh/server/page';
+
+reportErrors();
+createRoot(root, {
+  onCaughtError(error, { componentStack }) {
+    console.error(error, componentStack);
+    if (!isNotFound(error)) report('react', error); // of TanStack Router
+  },
+});
+```
+
+The server writes the errors of a page in its log, as `an error in the page`, with the message, the stack and the path of the page. Without this, nobody hears of a page that stays blank.
+
+- **`reportErrors()`** takes what nothing caught. What React or a query caught never gets there, so `report(kind, error)` tells those. The template does that in `main.tsx` and `query-client.ts`. The hook of TanStack Router, `defaultOnCatch`, is only called for a route that has an `errorComponent`, of its own or as the default of the router.
+- **The first five errors of a page** are sent, each once. `Refused` and `Unreachable` are not, because the server knows those or cannot be told.
+- **Anyone can post to `/api/page-errors`.** So the server refuses more than 8 kB and writes ten a minute at most. One line then says how many it left out. Who posts nonsense can use up those ten, and real errors are then only counted. The route is only there when `createServer` gets a `webRoot`, and it is not in `contract.json`.
+- **What is not in the log:** who the visitor is, their browser, and what follows the path in the address. A message can hold what your own code puts in it.
+- **Names in the stack are those of the built files.** Nothing groups the errors, and nobody gets a message.
+
+### After a deploy
+
+```ts
 import { reloadAfterDeploy } from '@vyoh/server/page';
 
 reloadAfterDeploy();
 ```
 
-After a deploy, a tab that was already open asks for files that are gone, and the server answers 404. This reloads the page then, once a minute at most. It needs a browser that allows storage, because it could go on forever without. Vite bundles this part, and it loads nothing of the server.
+A tab that was already open asks for files that are gone, and the server answers 404. This reloads the page then, once a minute at most. It needs a browser that allows storage, because it could go on forever without.
 
 ## For tools
 
