@@ -136,6 +136,7 @@ When the second run is stopped while it waits for the first deploy, the next one
 - `app.deployment` tells the code what runs: the name, the commit, the deploy number, and in `isCheck` whether this is the check container of a new version. Work that starts by itself waits for the live one. In `hasExampleSecrets` it says whether the secrets are only the examples of the project file.
 - `@vyoh/server/database` opens the project's database and runs its migrations. In a project with a database, `/health` answers 503 when that does not answer (see [`database.md`](database.md), "In the server's code").
 - An error that nobody catches is answered without its own text, unless the error itself has a status below 500. Fastify sends that text by default, and it can hold anything, such as the address of a database. The log has it in full.
+- `request.ip` is the address of the visitor, which nginx puts at the end of `X-Forwarded-For`. The server trusts only that last one, because the visitor can have typed the others. It ignores `X-Forwarded-Host`, which nginx passes on as it came. The address of the visitor stays out of the log.
 - Once it is asked to stop, every answer closes its connection. A request in flight on a connection that stays open otherwise held the stop until the timeout of 8 seconds, with exit code 1.
 
 ## Contracts
