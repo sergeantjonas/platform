@@ -1,6 +1,6 @@
 # Pulse and the console
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1, 2 and 12 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. The first version after 0.6.0 can take over a contract. No project has a secret yet, none is on the second server, and nothing of pulse runs.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1, 2, 3 and 12 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. The first version after 0.6.0 can take over a contract. `vyoh-argus` answers on the web since 2026-12-28, and has no deployer yet. No project has a secret yet, none is on the second server, and nothing of pulse runs.
 
 Every deploy, backup and server tells pulse what happened, and by when it will report again. When something fails or stays away, pulse sends one message to Discord, which changes to "solved" by itself. It replaces `notify.vyoh.gg`, which only passes on messages. The console shows the owner what runs where and what needs them. Both are projects on the second server, `vyoh-argus`. Grafana shows the logs and numbers of both servers there. Until 2026-12-28 pulse was called the hub and the console the devhub, so older pull requests and notes use those names.
 
@@ -50,16 +50,16 @@ The list in `infra` stays one file. An entry can say `"server": "vyoh-argus"`, a
 - `pnpm platform launch --server vyoh-argus` puts a project there. The other commands find the server in the list.
 - A project moves to another server by hand: its database does not go along.
 
-**argus runs the same programs as `vyoh`:** the deployer, the nightly backups, and one nginx entry for all projects. Ansible puts them there from `infra`, where `servers/` sets up argus already. Two files need a change for that:
+**argus runs the same programs as `vyoh`:** the deployer, the nightly backups, and one nginx entry for all projects. Ansible puts them there from `infra`, where `servers/` sets up argus already. Two files needed a change for that, and the first has it since step 3:
 
-- `nginx/platform.conf` sends everything on port 80 to https, and needs an exception for the proof of a certificate.
+- `nginx/platform.conf` sent everything on port 80 to https. Now the folder where Let's Encrypt asks for its proof is an exception.
 - `deployer/compose.yaml` wants the key with which `vyoh` sends copies to argus. That key moves to a second file, for `vyoh` only.
 
 What is different on argus:
 
 - **Its certificate** names each address on argus and is proven over port 80. argus cannot get one for `*.vyoh.gg`, because only `vyoh` can answer for that name. It is called `projects` there too, so the nginx entry can stay the same.
 - **Its password** in nginx is another one than on `vyoh`.
-- **By hand, once:** ports 80 and 443 in Hetzner's firewall. **By hand, per address:** a DNS record at Namecheap, because `*.vyoh.gg` points to `vyoh`, and the name in `servers/inventory.yaml`.
+- **By hand, once:** ports 80 and 443 in Hetzner's firewall, the two DNS records of `argus.vyoh.gg` for IPv4 and IPv6, and the password. **By hand, per address:** a DNS record at Namecheap that leads to `argus.vyoh.gg`, because `*.vyoh.gg` points to `vyoh`. After that the name in `servers/inventory.yaml`, and the setup once more. An address that goes takes the other way around, because one name that no longer leads to argus stops the renewal for all of them. So would an nginx entry of its own on port 80 for one of them, such as `logs.vyoh.gg`.
 - **The nightly backup** of its databases is tested on argus and sent to Backblaze only. argus gets only the public key. So it still cannot open the copies that come from `vyoh`.
 - Hetzner's own backups stay off. With the disk of argus, the logs, the numbers and the copies of more than 30 days old would be lost.
 
@@ -279,7 +279,12 @@ Each step fits one session and can be merged on its own. What goes to a server, 
    - **On `vyoh`** only the deployer and the nightly backups got new containers, and 198 visits to three sites meanwhile were all answered.
    - **The new script for nginx** gave the same answers as the old one, and 49 visits during the change were all answered. On `vyoh` every site answers as before. With `ports` in the list, the old one writes a file that nginx refuses, and then nothing changes.
    - **`platform secret`** refuses a project that is not on the list and in no open pull request for it. It would have to guess the server.
-3. **argus answers on the web,** in `infra`. The role for nginx, its certificate and its password, tried on an empty Debian first. The firewall, and four DNS records: the three of this plan and one for a throwaway project. Done when each address says over https that nothing is there, a trial renewal passes, and all is back after a restart. On `vyoh` the changed entry gives the same answers as before. It takes requests of 8 MB and waits 120 seconds for an answer, for Engram's library walk of about 3 MB.
+3. **argus answers on the web,** in `infra`. Done on 2026-12-28. The role for nginx, its certificate and its password, tried on an empty Debian first. The password is made by hand. The firewall, and the DNS records: two for argus itself, the three of this plan and one for a throwaway project. Done when each address says over https that nothing is there, a trial renewal passes, and all is back after a restart. On `vyoh` the changed entry gives the same answers as before. It takes requests of 8 MB and waits 120 seconds for an answer, for Engram's library walk of about 3 MB.
+
+   - **`pulse`, `console`, `logs` and `trial.vyoh.gg`** say that nothing is there, over IPv4 and IPv6, with one certificate from Let's Encrypt. The trial renewal passed. After a restart argus answered again within half a minute, without help.
+   - **On `vyoh`** every answer that was measured is the same as before, except that requests of 1 to 8 MB now reach the project. 648 visits to three sites, before, during and after the change, were all answered as usual. The 120 seconds were only seen in the trial, because no project on `vyoh` has an answer that slow.
+   - **Without a deployer** there is no list, and nginx then knows no project. In the trial it knew them as soon as the list was there.
+   - **Nothing warns yet** when a renewal on argus fails. From step 11 on, pulse warns when a quarter of the certificate's time is left. The first one is valid until 2027-03-27.
 4. **argus runs projects,** in `infra`. The role for the deployer and the backups, with their keys, and `make-backup-keys.mjs` that also makes those for argus. Done when a throwaway project with a database and a secret goes live there through `launch`, a broken version of it goes back, and its backup is opened with `platform backup drill`.
 5. **Pulse finds problems.** The project `pulse`: `/facts`, the list of senders, the states and `GET /state`, with their contract. Done when the tests, with a clock of their own, cover each state and each rule for one cause. They also cover a double, a wrong key, a sender that never came, pulse being away for five minutes and for a day, and the check container. The list of senders starts with those of the tests only. Steps 7, 9, 10 and 15 each add their own, or pulse would call them late before they exist.
 6. **Pulse tells the owner.** Discord, the table of messages, the reminder, and pulse goes live on argus. Done when a fact sent by hand becomes late, gives a message, and that message changes after the next fact. In the tests, a changed row changes the message, a good fact can send one, and a row without a message still gives a problem in `GET /state`. Discord that is away for a while loses nothing.
