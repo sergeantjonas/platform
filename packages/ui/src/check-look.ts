@@ -26,6 +26,8 @@ const FOLLOWS: Record<string, string> = {
   'primary-press': 'color',
   hover: 'color',
   'destructive-hover': 'color',
+  tooltip: 'color',
+  'tooltip-foreground': 'color',
   ground: 'background-image',
 };
 
@@ -60,6 +62,7 @@ const PAIRS = [
   },
   { colour: 'warning', on: GROUNDS, needs: 4.5, what: 'Text' },
   { colour: 'success', on: GROUNDS, needs: 4.5, what: 'Text' },
+  { colour: 'tooltip-foreground', on: [['tooltip']], needs: 4.5, what: 'Text' },
   { colour: 'input', on: GROUNDS, needs: 3, what: 'The edge of a field' },
   { colour: 'ring', on: GROUNDS, needs: 3, what: 'The focus ring' },
   { colour: 'brand', on: GROUNDS, needs: 3, what: 'A line or a mark' },

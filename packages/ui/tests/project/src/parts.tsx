@@ -5,8 +5,11 @@ import { Checkbox } from '@vyoh/ui/checkbox';
 import { Dialog } from '@vyoh/ui/dialog';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
+import { Messages, tell } from '@vyoh/ui/message';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
+import { Popover } from '@vyoh/ui/popover';
 import { Select } from '@vyoh/ui/select';
+import { Tooltip } from '@vyoh/ui/tooltip';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Editor } from './form.tsx';
 
@@ -54,12 +57,26 @@ export const parts: Record<string, ReactNode> = {
     </>
   ),
   form: <Editor />,
+  message: (
+    <>
+      <Button onClick={() => tell('Saved.')}>Save</Button>
+      <Messages close="Close" />
+    </>
+  ),
   'mode-switch': <ModeSwitch />,
+  popover: <Popover button={(props) => <Button {...props}>Share</Button>}>Ann may look.</Popover>,
   select: (
     <Select label="Who may see it" defaultValue="family">
       <option value="me">Only me</option>
       <option value="family">Family</option>
     </Select>
+  ),
+  tooltip: (
+    // In a line of text, where a `div` would be wrong.
+    <p>
+      Gone in 30 days.{' '}
+      <Tooltip text="With every copy of it">{(props) => <Button {...props}>Bin</Button>}</Tooltip>
+    </p>
   ),
 
   // Wrong on purpose, to see that the test finds it.

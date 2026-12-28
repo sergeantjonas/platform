@@ -16,6 +16,9 @@ const PARTS = [
   'disclosure',
   'mode-switch',
   'file',
+  'popover',
+  'tooltip',
+  'message',
 ];
 /** Parts of the test page, where the browser's own styles are still there. */
 const WITHOUT_REACT = {

@@ -11,6 +11,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `looks/platform.css`                            | the look of sign-in, the gate and the console, for the reasons in `looks/platform.md` |
 | `field`, `select`, `checkbox`                   | what a form asks with, in React                                                       |
 | `form`                                          | the hook that checks a form and sends it                                              |
+| `tooltip`, `popover`, `message`                 | what appears above the page, in React                                                 |
 | `button`, `dialog`, `disclosure`, `mode-switch` | the other parts in React                                                              |
 | `vite`                                          | the plugin for Vite                                                                   |
 | `mode.js`                                       | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
@@ -90,6 +91,8 @@ import { Select } from '@vyoh/ui/select';
 </Dialog>;
 ```
 
+And what appears above the page, under "Tooltip, popover and message" below.
+
 Each takes what its element takes in React, such as `className`, `id` and `ref`. None has words of its own but the switch: the app gives them.
 
 - **`Button`** is `primary` unless `variant` says `outline`, `quiet` or `danger`. While it is `busy` it ignores a click and does not send its form, and it keeps the focus, which `disabled` would take away.
@@ -104,7 +107,44 @@ A test finds a choice by its role, as in `page.getByRole('radio', { name: 'Dark'
 
 A test that measures colours in a dialog right after it opens asks for less movement first, with `page.emulateMedia({ reducedMotion: 'reduce' })`. The dialog is still appearing otherwise, and paler.
 
-What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The styles of all parts together add 1.7 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The styles of all parts together add 2.0 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+
+## Tooltip, popover and message
+
+All three are on the browser's own `popover`, which puts them above everything else. Our code gives them their place.
+
+```tsx
+import { Messages, tell } from '@vyoh/ui/message';
+import { Popover } from '@vyoh/ui/popover';
+import { Tooltip } from '@vyoh/ui/tooltip';
+
+<Popover button={(props) => <Button {...props} variant="outline">{texts.share}</Button>}>
+  <p>{texts.whoMayLook}</p>
+</Popover>
+
+<Tooltip text={texts.goneIn30Days}>
+  {(props) => <Button {...props} variant="danger" onClick={remove}>{texts.remove}</Button>}
+</Tooltip>
+
+// Once, in the layout of the app.
+<Messages close={texts.close} />
+
+tell(texts.saved);
+tell(texts.pageRemoved, { label: texts.undo, onClick: putBack });
+```
+
+The function draws the button, with `props` on it. Spread them, and leave their names to the part: `onFocus` of the app would take the place of the one in there.
+
+- **`Popover`** opens at a click on its button. It closes at Escape, at another click on the button and at a click beside it, and it gives the focus back. The focus stays on the button when it opens, and Tab goes in. What is in it is rendered while it is closed too, so load what is heavy in `onToggle`. To close it from inside, give it an `id`, and a button in it that `id` as `popoverTarget`. Everything but `button` is for the box itself.
+- **`Tooltip`** says a few words about a button. It shows half a second after a mouse gets there, and at once for the keyboard. It goes at Escape and at a click, and stays while the mouse is on its text. A screen reader reads it after the name of the button. When the button has only an icon and the text is its name, say `isName`, and leave out `aria-label`.
+- **A tooltip does not show on a phone,** because a finger does not hover. VoiceOver and TalkBack still read it. So never put something in it that someone has to know: that stands on the page, or in a `Popover`, which opens at a tap. A button that is `disabled` shows it only under a mouse, because the keyboard cannot get there. One that is `busy` shows it to both.
+- **`tell()`** shows a message, from anywhere in the page. It goes after 8 seconds, or later when it has more than 80 letters. It waits while the mouse or the focus is on it, and while the tab is not in front. One with a button stays until someone closes it or uses that button. There are at most three, and then the oldest without a button goes first. A screen reader reads each once.
+- **`Messages`** is where they appear. Everything outside an open `Dialog` is dead, so put one in each dialog too, as its last child. Then the dialog shows them while it is open, and the page does after that. Without it they stand behind the dialog, where nobody can use them.
+- **A message is not the place for an error in a form.** That stands beside its field, or in `form.refusal`.
+- **On a phone** the messages stand at the bottom, and at the top while the keyboard is open.
+- **Near an edge** a popover and a tooltip go above their button when there is more room, and always stay inside the window. A long one scrolls.
+
+A test finds a message by its text in the list, as in `page.getByRole('listitem').filter({ hasText: 'Saved.' })`. The same words stand in a `role="status"` that only a screen reader sees, so `getByText` alone finds two.
 
 ## A form
 
@@ -279,6 +319,8 @@ The script stands in the head, without `defer`. A page that is only dark has `da
 - **Select:** `ui-select` beside `ui-input`.
 - **Checkbox:** the words stand in the same `ui-check` as the box, so that a click on them counts. Help or an error comes after it, in the `ui-field`.
 - **Dialog:** a script of the page opens it with `showModal()`, because only then does the browser keep the focus inside. `ui-dialog-buttons` puts the buttons in a row on the right, in a page with React too.
+- **Popover, tooltip and message:** `ui-popover`, `ui-tooltip`, and `ui-message` for each `<li>` in an `<ol class="ui-messages">`, all on elements with the attribute `popover`. A script of the page has to give the first two their place. Without one they stand where they are in the page.
+- **For a screen reader only:** `ui-only-read`.
 - **The switch:** the page writes the cookie itself, with the same domain as in `mode.js`. With another one it would be a second cookie.
 - **On a phone,** every part is 44 px high, whatever the look says. A field has text of at least 16 px there, because an iPhone zooms in on smaller text.
 - **Who asked for less movement gets none.** A look cannot change that.
@@ -300,7 +342,7 @@ test('has a look that everyone can read', async ({ page }) => {
 
 The check sets the page to light and to dark for a moment, and puts it back. Each problem is a sentence that names the token, such as ``In dark, `--input` on `--card` is 2.41 to 1. The edge of a field needs 3.`` A token that the look does not write itself, such as `--primary-hover`, follows from others in `tokens.css`. The look can give it a value of its own.
 
-- **What it measures:** all text, the edge of a field, the focus ring, and a line or a mark in `--brand`, on the background, a card and a popover, in light and dark. The text of a button is measured on the button, also under the pointer and while it is pressed. The list is at the top of the file. A colour that is see-through is first laid over what is under it. A colour that only some screens can show is measured as the other screens show it.
+- **What it measures:** all text, the edge of a field, the focus ring, and a line or a mark in `--brand`, on the background, a card and a popover, in light and dark. The text of a tooltip is measured on its own ground, and that of a button on the button, also under the pointer and while it is pressed. The list is at the top of the file. A colour that is see-through is first laid over what is under it. A colour that only some screens can show is measured as the other screens show it.
 - **What it leaves out:** `--border`, because it is only decoration, and the names for components copied from shadcn that no part here uses, such as `--card-foreground`.
 - **A look with a `--ground`:** the check takes a picture of the ground, as large as the window of the test, and measures at its worst spot. Run it at the size of a phone too, because gradients can overlap there. The picture takes about 0.1 seconds for each mode, and 0.6 for one with as many colours as a photo.
 - **A look with one mode** writes `--only-mode: dark` and the reason in `--only-mode-because`. Only that mode is measured, so the page has to have `data-mode="dark"` on `<html>`.

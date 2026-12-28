@@ -69,6 +69,21 @@ function Audience(props: Omit<SelectProps, 'children'>) {
   );
 }
 
+/** A message as `Messages` draws it. */
+function Told({ action, children }: { action?: string; children: ReactNode }) {
+  return (
+    <li className="ui-message">
+      <span>{children}</span>
+      {action && <Button variant="outline">{action}</Button>}
+      <Button variant="quiet" icon aria-label="Close">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+          <path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" strokeWidth="1.5" />
+        </svg>
+      </Button>
+    </li>
+  );
+}
+
 export function Sheets() {
   return (
     <main className="grid justify-items-start gap-8">
@@ -190,6 +205,35 @@ export function Sheets() {
           error="This file is 6.2 MB, and the most is 5 MB."
         />
         <Field type="file" label="Disabled" disabled />
+      </Sheet>
+
+      {/* These three as they are when they are open, in their place on the sheet. */}
+      <Sheet part="popover">
+        <div className="ui-popover static">
+          <p className="mb-3">Ann may look, and Ben may change what is on this page.</p>
+          <Button>Add someone</Button>
+        </div>
+      </Sheet>
+
+      <Sheet part="tooltip">
+        <span className="ui-tooltip static">Goes in 30 days</span>
+        <span className="ui-tooltip static">
+          With so many words that they do not fit beside each other on one line
+        </span>
+      </Sheet>
+
+      <Sheet part="message">
+        {/* As wide as the column, which the longest one would make wider. */}
+        <div className="w-112">
+          <ol className="ui-messages static">
+            <Told>Saved.</Told>
+            <Told action="Undo">Page removed.</Told>
+            <Told action="Undo">
+              The page that you made last summer in Rome is removed, with every copy of it.
+            </Told>
+          </ol>
+        </div>
+        <p className="ui-only-read">Nobody sees this.</p>
       </Sheet>
     </main>
   );

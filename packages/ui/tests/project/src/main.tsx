@@ -8,6 +8,7 @@ import { Select } from '@vyoh/ui/select';
 import { type ReactNode, StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { FormPage } from './form.tsx';
+import { CornersPage, LayersPage } from './layers.tsx';
 import { Alert, AlertDescription, AlertTitle } from './shadcn/alert.tsx';
 import { Textarea } from './shadcn/textarea.tsx';
 import { Sheets } from './sheets.tsx';
@@ -174,6 +175,11 @@ function NewPage() {
 
 const root = document.getElementById('root');
 if (root) {
-  const pages: Record<string, ReactNode> = { '?sheets': <Sheets />, '?form': <FormPage /> };
+  const pages: Record<string, ReactNode> = {
+    '?sheets': <Sheets />,
+    '?form': <FormPage />,
+    '?layers': <LayersPage />,
+    '?corners': <CornersPage />,
+  };
   createRoot(root).render(<StrictMode>{pages[location.search] ?? <Page />}</StrictMode>);
 }

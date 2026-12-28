@@ -37,13 +37,25 @@
       "types": "./dist/form.d.ts",
       "default": "./dist/form.js"
     },
+    "./message": {
+      "types": "./dist/message.d.ts",
+      "default": "./dist/message.js"
+    },
     "./mode-switch": {
       "types": "./dist/mode-switch.d.ts",
       "default": "./dist/mode-switch.js"
     },
+    "./popover": {
+      "types": "./dist/popover.d.ts",
+      "default": "./dist/popover.js"
+    },
     "./select": {
       "types": "./dist/select.d.ts",
       "default": "./dist/select.js"
+    },
+    "./tooltip": {
+      "types": "./dist/tooltip.d.ts",
+      "default": "./dist/tooltip.js"
     },
     "./vite": {
       "types": "./dist/vite.d.ts",
@@ -75,7 +87,7 @@
     "approve": "node scripts/approve.ts",
     "build": "rm -rf dist && tsc",
     "page": "vite --open /page/",
-    "project": "pnpm run build && vite tests/project --open",
+    "project": "pnpm run build && cp ../server/page/ask.ts tests/project/src && vite tests/project --open",
     "test": "playwright test",
     "verify": "pnpm run build && tsc -p tests && node ../platform/scripts/install-browsers.ts chromium firefox webkit && playwright test",
     "prepack": "pnpm run build"

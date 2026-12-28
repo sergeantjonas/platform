@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useRef,
 } from 'react';
+import { OPEN } from './open.ts';
 
 export type DialogProps = Omit<ComponentProps<'dialog'>, 'open' | 'onClose' | 'title'> & {
   /** Its name, which stands above the rest. */
@@ -44,9 +45,6 @@ export function Dialog({ title, open, onClose, className = '', children, ...prop
     </dialog>
   );
 }
-
-/** A list or a popover that is open in a dialog, which Escape closes first. */
-const OPEN = ':is(select:open, [popover]:not([popover="manual"]):popover-open)';
 
 /**
  * The browser asks `onCancel` only a few times, and then closes the dialog at the next
