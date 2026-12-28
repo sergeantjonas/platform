@@ -1,24 +1,14 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
+import { ask } from '@vyoh/server/page';
 import { Button } from '@vyoh/ui/button';
 import { useRef } from 'react';
-import { type Hello, helloSchema } from '../contract/hello.ts';
-import { UnexpectedAnswer } from './query-client.ts';
+import { helloSchema } from '../contract/hello.ts';
 
 export const helloQuery = queryOptions({
   queryKey: ['hello'],
-  queryFn: async ({ signal }): Promise<Hello> => {
-    const response = await fetch('/api/hello', { signal });
-    if (!response.ok) throw new Error(`The server answered with ${response.status}.`);
-    // Checked against the contract, so an answer of another shape fails here
-    // and not somewhere in the middle of a render.
-    const answer = helloSchema.safeParse(await response.json());
-    if (!answer.success) {
-      // The page shows the same error as for an outage, so the cause goes here.
-      console.error('/api/hello does not answer as its contract says.', answer.error);
-      throw new UnexpectedAnswer();
-    }
-    return answer.data;
-  },
+  // Checks the answer against the contract, so one of another shape fails here and not
+  // somewhere in the middle of a render.
+  queryFn: ({ signal }) => ask('/api/hello', helloSchema, { signal }),
 });
 
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });

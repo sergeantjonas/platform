@@ -1,6 +1,9 @@
 // For the page in the browser, which Vite bundles. The rest of this package is
 // for Node, so this part is checked and built with settings of its own.
 
+export { ask, type Issue, Refused, retry, UnexpectedAnswer, Unreachable } from './ask.ts';
+export { report, reportErrors } from './report.ts';
+
 const KEY = 'reloaded-for-deploy';
 
 /**

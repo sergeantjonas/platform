@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 import { takeDatabaseCheck } from './database-check.ts';
 import { readDeployment } from './deployment.ts';
+import { pageErrors } from './page-errors.ts';
 import type { Contract } from './schemas.ts';
 
 const A_YEAR = 'public, max-age=31536000, immutable';
@@ -61,6 +62,9 @@ async function platform(
       return { status: GOOD, commit, deployNumber };
     },
   );
+
+  // Also when the page is not built, because `pnpm dev` serves it from elsewhere.
+  if (options.webRoot !== undefined) app.register(pageErrors);
 
   const webRoot = findWebRoot(app, options.webRoot);
   if (webRoot !== undefined) {

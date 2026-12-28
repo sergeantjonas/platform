@@ -1,5 +1,6 @@
 import { STATUS_CODES } from 'node:http';
 import type { FastifyInstance } from 'fastify';
+import { Refusal } from './refusal.ts';
 
 /** Anything can be thrown, and a library may give its errors a status under either name. */
 type Thrown = { message?: string; statusCode?: unknown; status?: unknown } | null | undefined;
@@ -19,6 +20,14 @@ export function hideServerErrors(app: FastifyInstance): void {
     const status = [error?.statusCode, error?.status].find(isErrorStatus) ?? 500;
     reply.code(status);
     if (status < 500) {
+      // Only from a refusal of our own: the issues of a library can hold what was sent.
+      if (error instanceof Refusal && error.issues.length > 0) {
+        request.log.info({ res: reply, err: error }, error.message);
+        // Fastify adds a `code` when the request did not fit its schema.
+        const { code, message, issues } = error as Refusal & { code?: string };
+        reply.send({ statusCode: status, code, error: STATUS_CODES[status], message, issues });
+        return;
+      }
       // About the request, so whoever asked gets its text. The next handler,
       // which is Fastify's own, logs it and sends it.
       reply.send(error);

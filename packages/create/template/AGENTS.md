@@ -28,6 +28,14 @@ What is unusual here. The README has the commands and the layout.
   another project: `pnpm platform contract take <account>/<repo>`. Take it over
   again when `pnpm verify` says that the other project changed.
 - **`src/contract` uses `zod/mini`,** because the page loads it too.
+- **The page asks the server with `ask()`** from `@vyoh/server/page`, and never with
+  `fetch`. It checks the answer against the contract, and its errors say whether
+  asking again can help.
+- **Refuse a request with `Refusal`** from `@vyoh/server`. Its text and its list are for
+  the visitor. `ask()` gives both to the page, so a form can show each message beside
+  its field.
+- **Errors in the page end in the log of the server,** as `an error in the page`. An
+  error that your own code catches is only there when it calls `report()`.
 - **The look is `src/web/look.css`, for the reasons in `docs/look.md`.** When the
   answers there are still empty, ask the owner for them before the first screen.
   Colours, fonts and corners come from the look, with classes such as `bg-card` and

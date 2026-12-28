@@ -9,6 +9,8 @@ import type {
   RawServerDefault,
 } from 'fastify';
 
+import { type Issue, issuesSchema, Refusal } from './refusal.ts';
+
 /** What a route that others use says besides the shape of its data: all three, or none. */
 export type Contract = {
   /** Who uses it. */
@@ -78,6 +80,8 @@ export function useSchemas(
     return { ...convert(schema as never) };
   };
 
+  const toRefusalSchema = (schema: unknown) => withIssues(toJsonSchema(schema));
+
   app.addHook('onRoute', (route) => {
     const { schema, method, url } = route;
     if (schema === undefined) return;
@@ -92,7 +96,7 @@ export function useSchemas(
     if (response) {
       const answers = Object.entries(response).map(([status, answer]) => [
         status,
-        convertAnswer(answer, toJsonSchema),
+        convertAnswer(answer, /^(4|default$)/.test(status) ? toRefusalSchema : toJsonSchema),
       ]);
       route.schema = { ...schema, response: Object.fromEntries(answers) };
     }
@@ -100,6 +104,14 @@ export function useSchemas(
 
   return toJsonSchema;
 }
+
+/** What Fastify calls the parts of a request, and what an issue calls them. */
+const PARTS: Record<string, Issue['in']> = {
+  body: 'body',
+  querystring: 'query',
+  params: 'path',
+  headers: 'header',
+};
 
 const checkRequest: FastifySchemaCompiler<unknown> = ({ schema, method, url, httpPart }) => {
   if (!isStandard(schema)) {
@@ -117,13 +129,27 @@ const checkRequest: FastifySchemaCompiler<unknown> = ({ schema, method, url, htt
       );
     }
     if (result.issues === undefined) return { value: result.value };
-    const said = result.issues.slice(0, MOST_ISSUES).map((issue) => {
-      const path = (issue.path ?? []).map((part) => (typeof part === 'object' ? part.key : part));
-      return `${[httpPart, ...path].join('.')}: ${issue.message}`;
-    });
-    return { error: new Error(said.join('; ')) };
+    const issues = result.issues.slice(0, MOST_ISSUES).map(
+      ({ path = [], message }): Issue => ({
+        in: PARTS[httpPart ?? ''] ?? 'body',
+        // JSON has no symbols, and a key that is one is in no request either.
+        path: path
+          .map((part) => (typeof part === 'object' ? part.key : part))
+          .map((key) => (typeof key === 'number' ? key : String(key))),
+        message,
+      }),
+    );
+    const said = issues.map(({ path, message }) => `${[httpPart, ...path].join('.')}: ${message}`);
+    return { error: new Refusal(400, said.join('; '), issues) };
   };
 };
+
+/** The serializer leaves out what a schema does not name, and a refusal would lose its issues. */
+function withIssues(schema: unknown): unknown {
+  const { type, properties } = Object(schema) as { type?: unknown; properties?: object };
+  if (type !== 'object' || properties === undefined || 'issues' in properties) return schema;
+  return { ...Object(schema), properties: { ...properties, issues: issuesSchema } };
+}
 
 function convertAnswer(answer: unknown, toJsonSchema: (schema: unknown) => unknown): unknown {
   if (!isPerContentType(answer)) return toJsonSchema(answer);
