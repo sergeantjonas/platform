@@ -241,4 +241,7 @@ jobs:
           # The version is compared with the commit before this one.
           fetch-depth: 2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # Each package is built before it is offered. By itself the next command installs
+      # only what `create` and the packages that it uses need.
+      - run: pnpm --filter './packages/*' install
       - run: pnpm --filter @vyoh/create run release
