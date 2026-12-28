@@ -32,7 +32,7 @@ What is unusual here. The README has the commands and the layout.
   and changes something with `ask()` from `@vyoh/server/page` in a mutation. Never use
   `fetch`, and write no key by hand. Both check the answer against the contract, and
   their errors say whether asking again can help.
-- **A mutation names what it makes old:** `meta: { changes: ['/api/notes'] }`. That is the
+- **A mutation names what it makes old:** `meta: { changes: ['/api/books'] }`. That is the
   address and all below it. An answer is otherwise good for a minute.
 - **A list answers with `items` and `next`,** also when it is short. The page reads it
   with `useInfiniteQuery(pagesOf('/api/…', schema))`.
