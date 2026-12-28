@@ -31,6 +31,8 @@ pnpm stage approve
 
 `approve` lets you choose, and asks for the second factor. What is approved can never be replaced. With a passkey, choose one package each time, because pnpm accepts the passkey for the first one it approves and wants a typed code for the next. If it asks for that code, stop it and run `approve` again for what is left. Approve `create` last: a project that it makes asks for the others in the same version.
 
+On every pull request the job `offer` builds and packs all four as `release` would, and uploads nothing. So a package that cannot be built there shows before the merge. It cannot try the sign-in to npm, pnpm's own checks of the branch, or whether npm takes the version.
+
 - **Nothing waits after a merge that raised the version:** the run of that merge failed before its job `release`. Repeat its failed jobs on GitHub.
 - **`release` itself failed:** turn down what waits already with `pnpm stage reject`, because npm refuses a number that already waits. Then repeat the job. A fault in the code or the pipeline stays in a job that is repeated: repair it in a pull request that raises the version once more, and still turn down what waits, so that it never goes out alone.
 
