@@ -223,13 +223,16 @@ export function Sheets() {
       </Sheet>
 
       <Sheet part="message">
-        <ol className="ui-messages static">
-          <Told>Saved.</Told>
-          <Told action="Undo">Page removed.</Told>
-          <Told action="Undo">
-            The page that you made last summer in Rome is removed, with every copy of it.
-          </Told>
-        </ol>
+        {/* As wide as the column, which the longest one would make wider. */}
+        <div className="w-112">
+          <ol className="ui-messages static">
+            <Told>Saved.</Told>
+            <Told action="Undo">Page removed.</Told>
+            <Told action="Undo">
+              The page that you made last summer in Rome is removed, with every copy of it.
+            </Told>
+          </ol>
+        </div>
         <p className="ui-only-read">Nobody sees this.</p>
       </Sheet>
     </main>
