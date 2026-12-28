@@ -22,7 +22,14 @@ function OpenDialog() {
     <>
       <Button onClick={() => setOpen(true)}>Open it again</Button>
       <output>Closed {closed} times</output>
-      <Dialog title="New page" open={open} onClose={close}>
+      <Dialog
+        title="New page"
+        open={open}
+        onClose={close}
+        onCancel={(event) => {
+          if (location.hash === '#stay') event.preventDefault();
+        }}
+      >
         <Field label="First" />
         <Field label="Second" autoFocus />
       </Dialog>

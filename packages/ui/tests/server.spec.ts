@@ -80,6 +80,17 @@ test('a dialog that was open on the server opens, and again after it was closed'
 
   await page.getByRole('button', { name: 'Open it again' }).press('Enter');
   await expect(page.getByLabel('Second')).toBeFocused();
+
+  // An app can keep it open at Escape.
+  await page.evaluate(() => {
+    location.hash = 'stay';
+  });
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(page.getByText('Closed 1 times')).toBeAttached();
+  await page.evaluate(() => {
+    location.hash = '';
+  });
   await page.keyboard.press('Escape');
   await expect(page.getByText('Closed 2 times')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Open it again' })).toBeFocused();
