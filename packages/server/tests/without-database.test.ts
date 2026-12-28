@@ -50,8 +50,9 @@ test('it runs without them, and its /health knows no other answer', () => {
       }),
     });
     const { statusCode, body } = await app.inject('/health');
+    const { repeat } = await import('@vyoh/server/jobs');
     const missing = await import('@vyoh/server/database').catch(({ code }) => code);
-    console.log(JSON.stringify({ statusCode, body, answers, missing }));
+    console.log(JSON.stringify({ statusCode, body, answers, missing, repeat: typeof repeat }));
   `);
 
   expect(JSON.parse(said)).toEqual({
@@ -59,5 +60,6 @@ test('it runs without them, and its /health knows no other answer', () => {
     body: '{"status":"ok","commit":"abc","deployNumber":3}',
     answers: ['200'],
     missing: 'ERR_MODULE_NOT_FOUND',
+    repeat: 'function',
   });
 });

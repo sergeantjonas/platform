@@ -25,6 +25,10 @@
       "types": "./dist/dates/index.d.ts",
       "default": "./dist/dates/index.js"
     },
+    "./jobs": {
+      "types": "./dist/jobs/index.d.ts",
+      "default": "./dist/jobs/index.js"
+    },
     "./page": {
       "types": "./dist/page/index.d.ts",
       "default": "./dist/page/index.js"
