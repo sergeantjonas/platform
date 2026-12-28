@@ -15,12 +15,12 @@ import {
 import { dumpBefore, removeOldDumps } from './dump.ts';
 import { saveEvidence } from './evidence.ts';
 import { type Facts, readFacts, type UnderWay, writeFacts } from './files.ts';
-import { addToHistory } from './history.ts';
+import { addToHistory, type Line } from './history.ts';
 import { migrate } from './migrate.ts';
 import { appIn, faultInNeeds, newInNeeds } from './needs.ts';
 import { forgetSecrets, keepSecrets, keptSecrets, type OpenSecrets } from './secrets.ts';
 import { endLeftovers } from './swap.ts';
-import { waitForAnswer, waitForCheck, watch } from './watch.ts';
+import { ANSWER_MS, answers, waitForAnswer, waitForCheck, watch } from './watch.ts';
 
 export type Project = {
   name: string;
@@ -238,7 +238,10 @@ export async function deploy(
   if (tooNew) return notYet(`run ${wanted.deployNumber}`, tooNew);
   // Before its migration, so the data never waits for a value in its new form.
   const { secrets, missing: closed } = await job.openSecrets(project, appIn(labels).secrets);
-  if (closed !== undefined) return notYet(`give ${wanted.deployNumber} its secrets`, closed);
+  if (closed !== undefined) {
+    await record(job, wanted, 'waits', `it waits for its secrets: ${closed}`);
+    return notYet(`give ${wanted.deployNumber} its secrets`, closed);
+  }
   await keepSecrets(directory, wanted.deployNumber, secrets);
   if (labels.database) {
     const { missing } = await pull(job, DATABASE_IMAGE);
@@ -449,6 +452,7 @@ async function swapAndWatch(job: Job, version: Version, given: Given): Promise<O
   const previous = job.facts.lastGood;
   job.facts.lastGood = { deployNumber, commit, image };
   job.facts.underWay = undefined;
+  job.facts.down = undefined;
   await writeFacts(job.directory, job.facts);
   job.log(`${deployNumber} is live`);
   await forgetOtherSecrets(job);
@@ -492,12 +496,20 @@ async function watchWithDatabase(
 /**
  * Adds a deploy to the history. Before the facts are written: stopped in
  * between, the version is watched again, and the same line is not added twice.
+ * Returns whether it is there.
  */
-async function record(job: Job, version: Version, result: 'live' | 'failed'): Promise<void> {
+async function record(
+  job: Job,
+  version: Version,
+  result: Line['result'],
+  reason?: string,
+): Promise<boolean> {
   try {
-    await addToHistory(job.stateDirectory, job.project.name, version, result);
+    await addToHistory(job.stateDirectory, job.project.name, version, result, reason);
+    return true;
   } catch (error) {
     job.log(`could not add ${version.deployNumber} to the history: ${error}`);
+    return false;
   }
 }
 
@@ -517,7 +529,7 @@ async function fail(
     // Bringing the site back matters more than knowing why it broke.
     job.log(`could not save why ${deployNumber} failed: ${error}`);
   }
-  await record(job, version, 'failed');
+  await record(job, version, 'failed', reason);
   // Before anything changes, so it is not watched again after a reboot from here on.
   job.facts.failed.push(deployNumber);
   job.facts.underWay = undefined;
@@ -555,6 +567,10 @@ export async function settle(job: Job): Promise<void> {
   if (started && !stopped && !outdated && others.length === 0) {
     // Docker can still be stopping it, for a restore that was cut off just then.
     if (!facts.restoring) await forgetStop(job);
+    if (!facts.down) return;
+    // It can have needed longer than anyone waited for it.
+    if (await answers(project.port, ANSWER_MS)) await noteBack(job, lastGood);
+    else await noteDown(job, lastGood, 'it does not answer');
     return;
   }
 
@@ -563,10 +579,29 @@ export async function settle(job: Job): Promise<void> {
   const fault = await bringBack(job, lastGood, others).catch(String);
   if (fault || !(await waitForAnswer(project))) {
     const why = fault ?? 'it does not answer';
+    await noteDown(job, lastGood, why);
     throw new Error(`The site is down. ${lastGood.deployNumber} did not come back: ${why}`);
   }
   await forgetStop(job);
   log(`${lastGood.deployNumber} is back`);
+  if (facts.down) await noteBack(job, lastGood);
+}
+
+/** In every round again: the history takes it once, and could be full the first time. */
+async function noteDown(job: Job, version: Version, why: string): Promise<void> {
+  const { directory, facts } = job;
+  const reason = `the site is down, and ${version.deployNumber} did not come back: ${why}`;
+  await record(job, version, 'down', reason);
+  if (facts.down) return;
+  facts.down = true;
+  await writeFacts(directory, facts);
+}
+
+async function noteBack(job: Job, version: Version): Promise<void> {
+  // The next round tries again, or pulse would think that it is still down.
+  if (!(await record(job, version, 'back'))) return;
+  job.facts.down = undefined;
+  await writeFacts(job.directory, job.facts);
 }
 
 async function forgetStop({ directory, facts }: Job): Promise<void> {

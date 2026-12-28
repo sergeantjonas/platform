@@ -4,7 +4,7 @@ import { beforeEach, expect, inject, test } from 'vitest';
 import type { Version } from '../src/deploy.ts';
 import { keepCopy } from '../src/files.ts';
 import { fileIn } from '../src/git.ts';
-import { addToHistory } from '../src/history.ts';
+import { addToHistory, type Line, linesOf, readHistory } from '../src/history.ts';
 import { commitFile } from './repos.ts';
 
 let directory: string;
@@ -44,6 +44,29 @@ test('a git that was killed does not hold up the next one', async () => {
   await writeFile(join(copy, 'refs', 'heads', 'deploy.lock'), '');
   commitFile(repo, 'deploy', 'deploy.json', 'second');
   expect(await fileIn(copy, 'deploy', 'deploy.json')(`file://${repo}`)).toBe('second');
+});
+
+test('the history says once that a site is down and that a version waits', async () => {
+  const add = (deployNumber: number, ...line: [Line['result'], string?]) =>
+    addToHistory(directory, 'one', { deployNumber, commit: 'a'.repeat(40), image: '' }, ...line);
+  await add(1, 'live');
+  for (let round = 1; round <= 3; round += 1) {
+    await add(1, 'down', `it does not answer, in round ${round}`);
+    await add(2, 'waits', round < 3 ? 'for ONE and TWO' : 'for TWO');
+  }
+  await add(1, 'back');
+  await add(1, 'back');
+  await add(1, 'down', 'again');
+
+  const lines = linesOf(await readHistory(directory));
+  expect(lines.map((line) => `${line?.deployNumber} ${line?.result} ${line?.reason}`)).toEqual([
+    '1 live undefined',
+    '1 down it does not answer, in round 1',
+    '2 waits for ONE and TWO',
+    '2 waits for TWO',
+    '1 back undefined',
+    '1 down again',
+  ]);
 });
 
 test('the history has one line per deploy, also when it was stopped while writing', async () => {

@@ -2,10 +2,11 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { serverOf } from '../../packages/platform/src/lib/servers.ts';
-import { deploy, resume, type Version } from './deploy.ts';
+import { deploy, resume } from './deploy.ts';
 import { keepCopy } from './files.ts';
 import { fileIn, findIn } from './git.ts';
-import { type Entry, listFor, parseDeploy, parseList } from './list.ts';
+import { type Entry, listFor, parseDeploy, parseList, type Wanted } from './list.ts';
+import { teller } from './pulse/tell.ts';
 import { restoreIfAsked } from './restore.ts';
 import { opener } from './secrets.ts';
 
@@ -27,6 +28,8 @@ export type Settings = {
   registry: string;
   /** From the start of one look to the start of the next. */
   intervalMs: number;
+  /** Where to report, and the file with the key for that. Without it nothing is reported. */
+  pulse?: { address: string; key: string } | undefined;
   log: (message: string) => void;
 };
 
@@ -41,7 +44,9 @@ export async function run(settings: Settings): Promise<void> {
   const wholeCopy = join(stateDirectory, 'list.json');
   const ownCopy = join(stateDirectory, 'projects.json');
   const firstLook = Promise.withResolvers<void>();
-  let entries = new Map<string, Entry>();
+  let entries: Map<string, Entry> | undefined;
+  /** What each of them asked for the last time. */
+  const wishes = new Map<string, Wanted>();
   const followed = new Set<string>();
 
   const ownIn = (text: string) => parseList(text).filter((entry) => serverOf(entry) === server);
@@ -63,27 +68,29 @@ export async function run(settings: Settings): Promise<void> {
       (message) => log(`${name}: ${message}`),
       async (say) => {
         const options = { stateDirectory, backupsDirectory, openSecrets, log: say };
-        const known = entries.get(name);
+        const known = entries?.get(name);
         // Before anything from outside is asked, which a restore does not need.
         const resumed =
           known && (await restoreIfAsked(known, options, await resume(known, options)));
         // The copy may be old: a project that was taken off the list meanwhile
         // is only finished, and gets no new version.
         await firstLook.promise;
-        const entry = entries.get(name);
+        const entry = entries?.get(name);
         if (!resumed || !entry) {
           followed.delete(name);
+          wishes.delete(name);
           say(`it is not on the list for ${server} any more, and is left as it is`);
           return 'stop';
         }
-        let wanted: Version;
+        let wanted: Wanted;
         try {
           const url = `${settings.repos}/${entry.repo}.git`;
           wanted = parseDeploy(await readDeploy(url), entry, registry);
         } catch (error) {
           throw new Error(`cannot use its deploy.json: ${messageOf(error)}`);
         }
-        const { result } = await deploy(entry, wanted, options, resumed);
+        wishes.set(name, wanted);
+        const { result } = await deploy(entry, wanted.version, options, resumed);
         const wrong = resumed.lost ?? resumed.trouble;
         return wrong && result !== 'live' ? 'still wrong' : 'go on';
       },
@@ -99,6 +106,14 @@ export async function run(settings: Settings): Promise<void> {
   } catch (error) {
     // There is none on a new server, and the list itself comes next.
     log(`starting without a copy of the list: ${messageOf(error)}`);
+  }
+
+  if (settings.pulse) {
+    const projects = () =>
+      entries && [...entries.values()].map((entry) => ({ entry, wanted: wishes.get(entry.name) }));
+    const tell = teller({ server, stateDirectory, ...settings.pulse, projects });
+    // Beside everything else, so that no deploy waits for pulse.
+    void repeat(intervalMs, (message) => log(`reporting: ${message}`), tell);
   }
 
   await repeat(intervalMs, log, async (say) => {

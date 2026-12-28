@@ -10,7 +10,7 @@ const START_MS = HEALTHY_WITHIN_SECONDS * 1000;
 // Docker's own check needs 10 to 24 seconds to call a version unhealthy, which
 // is too long for one that visitors are already using.
 const SILENCE_MS = 5_000;
-const ANSWER_MS = 2_000;
+export const ANSWER_MS = 2_000;
 
 /** Returns what is wrong with the version in the check container, if anything. */
 export async function waitForCheck(project: Project): Promise<string | undefined> {
@@ -85,7 +85,7 @@ export async function waitForAnswer(project: Project): Promise<boolean> {
 }
 
 /** Asks for `/health` the way nginx reaches a project, on a new connection. */
-function answers(port: number, timeout: number): Promise<boolean> {
+export function answers(port: number, timeout: number): Promise<boolean> {
   if (timeout <= 0) return Promise.resolve(false);
   return new Promise((resolve) => {
     const signal = AbortSignal.timeout(Math.ceil(timeout));

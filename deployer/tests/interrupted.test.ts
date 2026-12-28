@@ -1,8 +1,11 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { USUAL } from '../../packages/platform/src/lib/needs.ts';
+import { start } from '../src/compose.ts';
 import { deploy, resume } from '../src/deploy.ts';
-import { writeFacts } from '../src/files.ts';
+import { containersOf, docker } from '../src/docker.ts';
+import { readFacts, writeFacts } from '../src/files.ts';
 import { historyOf, killAt, liveProject, stateOf } from './halfway.ts';
 import {
   folders,
@@ -95,6 +98,27 @@ describe.concurrent('a deploy that was killed halfway', () => {
     });
     expect(said).toContainEqual(expect.stringMatching(/^The site is down\. 1 did not come back/));
     expect(await deploy(project, good, quiet)).toEqual({ result: 'live', running: 3 });
+    // Once, though each of the calls tried to bring it back.
+    expect(await historyOf(project)).toEqual(['1 down', '3 live']);
+    expect((await readFacts(directory)).down).toBeUndefined();
+  });
+
+  test('tells once that the site is down, and when it answers again', async (context) => {
+    const live = await liveProject('answers', 2142, context, ['never healthy', 'none']);
+    const { project, directory, good } = live;
+    // As after a deploy that failed, when nobody waited any longer for the one before it.
+    await writeFacts(directory, { lastGood: good, failed: [2], down: true });
+    for (let round = 0; round < 2; round += 1) await resume(project, quiet);
+    expect(await historyOf(project)).toEqual(['1 down']);
+
+    await docker(['rm', '--force', ...(await containersOf(project.name)).map(({ id }) => id)]);
+    const answering = versionOf(project, 1, 'none');
+    await start(project, answering, directory, { limits: USUAL, secrets: {} });
+    await expect
+      .poll(async () => (await resume(project, quiet)).facts.down, { timeout: 20_000 })
+      .toBeUndefined();
+    await resume(project, quiet);
+    expect(await historyOf(project)).toEqual(['1 down', '1 back']);
   });
 
   test('goes back first when the next version cannot be pulled yet', async (context) => {

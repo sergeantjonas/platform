@@ -7,6 +7,7 @@ import { moveInPlace, PRIVATE, syncFolder } from './files.ts';
 
 /** For the dump and for reading it back, together. */
 const LIMIT_MS = 2 * 60 * 1000;
+const LIST_MS = 10_000;
 const KEPT = 5;
 const PARTIAL = '.partial';
 /** Of the dump from before a deploy. */
@@ -71,7 +72,7 @@ export async function dump(container: string, path: string): Promise<void> {
  * nothing. Everything belongs to `app` then, also what somebody else owned where
  * the dump was made, and rights for other roles are left out: a project has none.
  */
-export function restoreDump(
+export async function restoreDump(
   container: string,
   database: string,
   path: string,
@@ -81,13 +82,30 @@ export function restoreDump(
   const into = ['--username', 'postgres', '--dbname', database];
   const owner = ['--no-owner', '--no-privileges', '--role', 'app'];
   const whole = ['--exit-on-error', '--single-transaction'];
-  return readDump(container, [...into, ...owner, ...whole], path, deadline);
+  await readDump(container, [...into, ...owner, ...whole], path, deadline);
 }
 
-async function readDump(container: string, options: string[], path: string, deadline: number) {
+/**
+ * When a dump was made, as it says itself. The time of the file can be that of a copy,
+ * and would then be too late.
+ */
+export async function madeAt(container: string, path: string): Promise<Date> {
+  const list = await readDump(container, ['--list'], path, performance.now() + LIST_MS);
+  // Without a zone of its own, because the containers of databases have none but this one.
+  const [, day, time] = /^; Archive created at (\S+) (\S+) UTC$/m.exec(list) ?? [];
+  if (!day || !time) throw new Error(`${path} does not say when it was made`);
+  return new Date(`${day}T${time}Z`);
+}
+
+async function readDump(
+  container: string,
+  options: string[],
+  path: string,
+  deadline: number,
+): Promise<string> {
   const input = await open(path);
   try {
-    await inDatabase(container, ['pg_restore', ...options], { input: input.fd }, deadline);
+    return await inDatabase(container, ['pg_restore', ...options], { input: input.fd }, deadline);
   } finally {
     await input.close();
   }
@@ -102,7 +120,7 @@ function inDatabase(
   command: string[],
   files: { input?: number; output?: number },
   deadline: number,
-): Promise<void> {
+): Promise<string> {
   const left = timeLeft(deadline);
   const limit = ['timeout', String(Math.ceil(left / 1000))];
   return dockerWithFile(['exec', '--interactive', container, ...limit, ...command], files, left);

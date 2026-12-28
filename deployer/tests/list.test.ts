@@ -102,12 +102,13 @@ describe("a project's deploy.json", () => {
   };
 
   test("names only a digest, of the project's own image", () => {
-    expect(read({})).toEqual(version);
-    expect(read({ image: 'ghcr.io/other/other', name: 'other' })).toEqual(version);
+    expect(read({})).toEqual({ version, hold: null });
+    expect(read({ image: 'ghcr.io/other/other', name: 'other' })).toEqual({ version, hold: null });
   });
 
   test('is followed while it is on hold', () => {
-    expect(read({ hold: { since: '2026-12-24T20:00:00.000Z' } })).toEqual(version);
+    const hold = { since: '2026-12-24T20:00:00.000Z' };
+    expect(read({ hold })).toEqual({ version, hold });
   });
 
   test.each([

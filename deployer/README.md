@@ -110,7 +110,7 @@ The secrets of a project are files in the repo with the list, `secrets/<project>
 
 ## Running it
 
-It is a container that needs Docker's socket, the server's own network, a volume on `/state` and a folder of the server on `/backups`. Without that last one it dumps nothing, and so brings no version live that has a database. Only one may run at a time. It can be stopped at any point, and goes on where it was when it starts again.
+It is a container that needs Docker's socket on `/var/run/docker.sock`, the server's own network, a volume on `/state` and a folder of the server on `/backups`. Without that last one it dumps nothing, and so brings no version live that has a database. Only one may run at a time. It can be stopped at any point, and goes on where it was when it starts again.
 
 It needs more memory with every project, because at its start it asks Docker about all of them at once: 89 MB with 2 projects, 147 MB with 8 and 203 MB with 16, measured without a deploy. On the server it has 512 MB, and used at most 107 MB with two projects and their deploys. When it runs out of memory at its start, it does so again every time, so give it more in time.
 
@@ -126,8 +126,10 @@ The Compose file it runs from on the server is in the private repo `infra`. That
 | `STATE_DIRECTORY`   | where it keeps what is below                   | `/state`                   |
 | `BACKUPS_DIRECTORY` | where the dumps of databases go                | `/backups`                 |
 | `SECRETS_KEY`       | the file with the private key of `age`         | `/run/secrets/secrets-key` |
+| `PULSE`             | the address of [pulse](#what-it-tells-pulse)   | it reports nothing         |
+| `PULSE_KEY`         | the file with its key for pulse                | `/run/secrets/pulse-key`   |
 
-Without that key it still runs, and only a version that names a secret waits.
+Without the key for secrets it still runs, and only a version that names a secret waits. Without the one for pulse it says so in its log and reports nothing.
 
 **A deployer from before commit `95a2baa`** starts the projects of every server on its own one and gives them to nginx there, and refuses the whole list when an entry has `ports`. So do not go back to it once the list has a `server` or `ports`. The script for nginx has to know `ports` as well before the first entry has them, or nginx refuses what it writes. The same goes for every field that a later deployer adds to the list: an older one then refuses the whole list, and changes nothing until that field is gone.
 
@@ -140,6 +142,27 @@ docker image ls --all --digests --format '{{.Repository}}@{{.Digest}}' ghcr.io/<
 ```
 
 The last line is for its images, which only a later deploy of the same project would clean up. All of this leaves its database, when it has one, and its sealed secrets in the repo with the list.
+
+## What it tells pulse
+
+[Pulse](https://github.com/sergeantjonas/pulse) works out what is wrong and tells the owner. The deployer sends it facts, as `deployer.<server>` and with a key of its own. What a fact looks like is in the `contract.json` there, and why it works this way in [`docs/pulse.md`](../docs/pulse.md).
+
+| Fact                | When                                                | It is a failure when                                                                                  |
+| ------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `gg.vyoh.server`    | every minute                                        | less than 25 GB of disk is free                                                                       |
+| `gg.vyoh.container` | when one turned bad, and when it is good again      | it restarted three times in an hour, or did not run in two looks in a row though Docker has to run it |
+| `gg.vyoh.deploy`    | for every line in the history                       | the deploy failed, it waits for a secret, or the site could not be brought back                       |
+| `gg.vyoh.restore`   | for a day after a dump took the place of a database | never: who asked for a restore sees that on the laptop                                                |
+
+- **The report of every minute** has the disk and the memory of the server, every project with what is live, what it wants and its hold, every container with its memory, its processor time and its restarts, and the names of all databases. What it leaves out does not exist any more for pulse. So when Docker does not answer there is no report.
+- **A container** is called after its project and its own name, such as `hello/app`, and the one of its database `hello/database`. One that Compose did not start is `docker/<name>`. Everything on the server counts, also what the deployer did not start.
+- **One cause is told once.** A new version in its first minute, one that broke and a site that could not be brought back are told by the deploy, and not by the container. The one of its database always counts.
+- **In its first 3 minutes** the deployer says nothing about containers, and restarts of that time do not count. After a restart of the server a container can stop a few times until its database is there.
+- **Nothing waits for pulse.** When it does not answer, that report is dropped, because the next one says more. The rest goes the next time, also after a restart: `pulse.json` says how far the history was sent, and `containers.json` what was said about each container. The newest deploy of each project goes first, so one that failed and was put right meanwhile gives no message.
+- **Once an hour,** and at its start, the newest fact about each deploy and container goes again. After a restore of its database pulse has lost some of them, and a double does no harm.
+- **When pulse says that a fact is wrong,** with a 400, the log says why and the deployer goes on with the next. With any other answer it tries again a minute later.
+
+Its log says all of this behind `reporting:`, and each thing once until it is over.
 
 ## Databases
 
@@ -155,7 +178,7 @@ A project whose image asks for one gets a Postgres of its own. Its Compose proje
 
 The next round of the project puts the dump in a new database, runs the migrations of the live version on it, stops the project, swaps the two and starts it again. A new version waits for that. Everything in the dump belongs to the project afterwards, whoever owned it where it was made, and rights for other roles are left out. So a dump from another server works too. What only the administrator can make stops it, such as the extension `pg_stat_statements`.
 
-- **`restored`:** the data from before is still there, under the name in `replaced`. It takes room until you remove it, and what was written after the dump is only in there. The command says how, with this line behind `ssh`:
+- **`restored`:** the data from before is still there, under the name in `replaced`. `dumpedAt` says when the dump was made. It takes room until you remove it, and what was written after the dump is only in there. The command says how, with this line behind `ssh`:
 
   ```sh
   docker compose --project-name <name>_database exec --no-TTY database psql --username postgres --command 'drop database <replaced>'
@@ -251,11 +274,19 @@ disk: 41.3 GB free
 
 ## What it keeps
 
-A deploy that was overtaken by a newer one before it had a result has no line in the history. When a number has two lines, the last one counts.
+A deploy that was overtaken by a newer one before it had a result has no line in the history. When a number has two lines, the last one counts. The result in a line is one of these:
+
+- **`live`** and **`failed`,** once for each deploy.
+- **`waits`:** it names a secret that this server cannot open yet.
+- **`down`:** the last good version could not be brought back, and the site is down. **`back`** comes after it when that did work later.
+
+`failed`, `waits` and `down` have a `reason`. Lines from before 2026-12-28 have none.
 
 | File                            | Holds                                                                                                      |
 | ------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `history.jsonl`                 | one line per deploy: project, number, commit, result and time                                              |
+| `history.jsonl`                 | what became of each deploy: project, number, commit, result, time and reason                               |
+| `pulse.json`                    | how many lines of the history pulse has                                                                    |
+| `containers.json`               | for every container its restarts of the last hour, and what pulse heard about it                           |
 | `list.json`                     | the last list that could be read, with the projects of every server, for a start without a network         |
 | `projects.json`                 | the same with only the projects of this server, for the script that tells nginx about them                 |
 | `<name>/facts.json`             | the last good version, the deploy numbers that failed, and what a deploy or a restore without a result did |

@@ -14,6 +14,8 @@ export type Facts = {
   restoring?: Restoring | undefined;
   /** The deployer stopped the project for a restore, and has to start it again. */
   stoppedToRestore?: true | undefined;
+  /** The last good version could not be brought back, and the history says so. */
+  down?: true | undefined;
 };
 
 export type Restoring = {
