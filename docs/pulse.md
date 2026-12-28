@@ -1,6 +1,6 @@
 # Pulse and the console
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 5 and step 12 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. The first version after 0.6.0 can take over a contract. `vyoh-argus` answers on the web since 2026-12-28, and runs projects since that day too. The first one there, `argus-trial`, is a throwaway project with a database and a secret, and stays until step 11. Nothing of pulse runs yet. Its code is in [`pulse`](https://github.com/sergeantjonas/pulse) since 2026-12-28.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 6 and step 12 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. The first version after 0.6.0 can take over a contract. `vyoh-argus` answers on the web since 2026-12-28, and runs projects since that day too. The first one there, `argus-trial`, is a throwaway project with a database and a secret, and stays until step 11. Pulse is live at `pulse.vyoh.gg` since 2026-12-28 and can tell the owner on Discord. Nothing reports to it before step 7. Its code is in [`pulse`](https://github.com/sergeantjonas/pulse).
 
 Every deploy, backup and server tells pulse what happened, and by when it will report again. When something fails or stays away, pulse sends one message to Discord, which changes to "solved" by itself. It replaces `notify.vyoh.gg`, which only passes on messages. The console shows the owner what runs where and what needs them. Both are projects on the second server, `vyoh-argus`. Grafana shows the logs and numbers of both servers there. Until 2026-12-28 pulse was called the hub and the console the devhub, so older pull requests and notes use those names.
 
@@ -173,7 +173,7 @@ All problems go to one Discord channel, with a mention of the owner. Times are t
 ```
 @Jonas  Nightly backups of vyoh are late
 Expected before 06:30. Last good one: 26 Dec 03:30.
-First: docker logs platform_deployer-backups-1 on vyoh
+First: `docker logs --tail 50 platform_deployer-backups-1` on vyoh
 ```
 
 **What is sent is one table in pulse,** with a row for each kind of message. Most kinds are a type of fact with an outcome: good, failed or late. A waiting restart and a certificate that runs out are kinds of their own. So is what pulse finds out itself: a silent server, a group of sites, nothing that reaches pulse, a database without a backup, and that it was away itself. "Solved" and the morning reminder are rows too. A row says whether there is no message, one without a mention or one with a mention, between which hours, and with which text. The text has places for what pulse knows, such as the name, the server, the last good time and the reason. No other part of pulse decides about a message or holds a text.
@@ -181,7 +181,7 @@ First: docker logs platform_deployer-backups-1 on vyoh
 - **In this plan the table is in pulse's code.** Every problem sends a message with a mention, and good facts send none. Later the owner changes the rows in the console (see "Later").
 - **A row without a message only stops the message.** The console still shows the problem, and says that no message is sent for it. The morning reminder says how many of those are open.
 - **"First"** comes from this table, and never from a sender. What a sender writes in `text` cannot mention anyone and is shown as plain text, whatever the text of the row is.
-- **It closes itself.** Pulse changes the same message to "Solved after 2 h 10 min: …". A webhook can change its own message (Discord's documentation). Whether that notifies anyone is not documented, and is tried in step 6.
+- **It closes itself.** Pulse changes the same message to "Solved after 2 h 10 min: …". A webhook can change its own message (Discord's documentation). A change notifies nobody, as a trial with a phone showed on 2026-12-28. The notification that came before it keeps its old text.
 - **A problem that comes back within an hour** first uses its old message again, without a mention. When it is still open 10 minutes later, a new message with a mention takes its place.
 - **A problem that is over before its message could leave** is not sent. The console still shows it.
 - **Every morning at 9** one reminder names all that is still open.
@@ -312,8 +312,15 @@ Each step fits one session and can be merged on its own. What goes to a server, 
    - **The addresses are under `/api`,** as in every project. The plan first had `/facts` and `/state`.
    - **Tried with random faults,** 203 runs of 25 steps on the merged code: servers that fall silent, sites, containers and deploys that fail, and pulse that is away, with everything repaired at the end. Every problem closed, nothing stayed wrong without a problem, and nothing was in two problems at once.
    - **A round** with 136 signals takes 2 ms on the laptop, and an answer of the state 2 ms and 51 kB.
-   - **The repo exists and nothing is live.** The pipeline checks and uploads the image, and leaves out the deploy until `launch` runs in step 6.
-6. **Pulse tells the owner.** Discord, the table of messages, the reminder, and pulse goes live on argus. Done when a fact sent by hand becomes late, gives a message, and that message changes after the next fact. In the tests, a changed row changes the message, a good fact can send one, and a row without a message still gives a problem in `GET /api/state`. Discord that is away for a while loses nothing.
+6. **Pulse tells the owner.** Done on 2026-12-28. Discord, the table of messages, the reminder, and pulse goes live on argus. Done when a fact sent by hand becomes late, gives a message, and that message changes after the next fact. In the tests, a changed row changes the message, a good fact can send one, and a row without a message still gives a problem in `GET /api/state`. Discord that is away for a while loses nothing.
+
+   - **On the live pulse,** the fact sent by hand was late at 14:26:43. Its message came 9 seconds later, on the phone too, and changed 12 seconds after the next fact. The sender for it is off the list again.
+   - **Not built yet:** the rows for the update bot and a waiting restart (step 10), and for a certificate that runs out (step 11), because no fact brings them before that. The hours that a row can have are there. `/messages` for Engram comes with step 15.
+   - **Two secrets:** the address of the channel, and the owner's id at Discord, because the repo is public.
+   - **A message can come twice** when Discord took it and its answer got lost. The first one then stays as it was. Discord gives a webhook no way to find it again.
+   - **Hostile text** was tried at Discord itself, and all of it showed as plain text. The notification on a phone shows Discord's raw text, so pulse puts a backslash only where Discord gives a sign a meaning.
+   - **Too much at once:** of 40 messages in 16 seconds, Discord refused three and asked for a wait of at most 1.4 seconds. Pulse tries again after 5.
+   - **A round** with 139 signals takes 2.2 ms on the laptop, and took 1.6 before.
 7. **The deployers report.** The report of every minute, containers, deploys with their reason in the history, and the numbers that Prometheus will fetch. A container is named by its project and its own name, such as `vyoh-gg/api`, and a project is live when all of its containers are. Done when a failed deploy of the throwaway project, a container that keeps stopping and a deployer that is stopped each give one message, and a restart of argus gives none.
 8. **`vyoh` watches pulse.** The deployer's own message and its daily repeat, the outside check, and the daily look at both ways out. Done when `vyoh` sends a message once pulse is stopped, and also when pulse has a wrong address of Discord. With both addresses wrong, the mail comes, after about 50 minutes, and the check stays down.
 9. **The backups report,** and `platform backup drill` too. Done when a night with a database that does not run gives one message, and doing it again after the repair closes that. The two checks of the nightly backups at healthchecks.io go, one for each server.
