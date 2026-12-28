@@ -291,9 +291,9 @@ importers:
       '@vyoh/platform':
         specifier: workspace:*
         version: link:../../platform
-      class-variance-authority:
-        specifier: 0.7.1
-        version: 0.7.1
+      '@vyoh/ui':
+        specifier: workspace:*
+        version: link:../../ui
       drizzle-kit:
         specifier: 1.0.0-rc.6
         version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@types/pg@8.23.1)(pg@8.23.1)(valibot@1.6.0(typescript@7.1.2))(zod@4.6.7))

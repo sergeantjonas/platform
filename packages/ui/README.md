@@ -16,7 +16,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 
 ## In a project
 
-Install it in the version of the project's other packages from here, which `pnpm verify` checks. It has no dependencies, and names the versions of React, Tailwind, Vite and Playwright that it works with.
+A new project has all of this from the start. For one from before, install it in the version of the project's other packages from here, which `pnpm verify` checks. It has no dependencies, and names the versions of React, Tailwind, Vite and Playwright that it works with.
 
 ```sh
 pnpm add --save-dev @vyoh/ui
@@ -41,7 +41,7 @@ export default defineConfig({
 ```
 
 - **The plugin does three things.** It puts `mode.js` in the head of the page. It writes `data-mode` on `<html>` when the look says that it has only one mode. And it keeps Vite from rewriting `light-dark()` for old browsers.
-- **The look is in `src/web/look.css`.** For another place, name it: `ui({ look: 'src/look.css' })`. The plugin does not see an `--only-mode` in a file that the look imports. Leave `build.cssTarget` out of `vite.config.ts`: Vite would add those browsers to ours.
+- **The look is in `src/web/look.css`.** For another place inside `src/web`, name it: `ui({ look: 'src/web/styles/look.css' })`. The image is built with only that folder. The plugin does not see an `--only-mode` in a file that the look imports. Leave `build.cssTarget` out of `vite.config.ts`: Vite would add those browsers to ours.
 - **Every colour and font has a class,** such as `bg-card`, `text-muted-foreground`, `border-brand` or `font-figures`. `rounded-lg` is the corner of the look, and a border without a colour gets `--border`. `transition-colors` moves as the look does, and not at all for who asked for less movement.
 - **`dark:` follows the system,** a choice by hand, and a part of the page with its own `data-mode`, but not a dark part in a light part of a dark page.
 - **A component copied from shadcn** takes on the look by itself. One that moves by another class, such as `animate-spin` or `duration-200`, needs `motion-reduce:` too.

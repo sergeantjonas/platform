@@ -28,6 +28,18 @@ What is unusual here. The README has the commands and the layout.
   another project: `pnpm platform contract take <account>/<repo>`. Take it over
   again when `pnpm verify` says that the other project changed.
 - **`src/contract` uses `zod/mini`,** because the page loads it too.
+- **The look is `src/web/look.css`, for the reasons in `docs/look.md`.** When the
+  answers there are still empty, ask the owner for them before the first screen.
+  Colours, fonts and corners come from the look, with classes such as `bg-card` and
+  `text-muted-foreground`: write none of your own in a component. Each colour has
+  both of its values in `light-dark()`.
+- **Buttons, rows that open and the switch for light and dark come from `@vyoh/ui`,**
+  and so do the classes for a field. Its README has the list. For another look, set a
+  token in `look.css` first, and otherwise write a rule on the class of the part in
+  `styles.css`. Make a part of your own only when neither is enough. A component that
+  is copied from shadcn takes on the look by itself.
+- **`checkLook` in `tests/page.spec.ts` measures whether the look can be read.**
+  `pnpm verify` refuses a project whose tests do not call it.
 - **Only `dependencies` reach the image.** What the server imports goes there.
   What the page imports goes in `devDependencies`, because Vite bundles it.
 - **`.github/workflows/pipeline.yml` is the same in every project.** The
@@ -36,7 +48,7 @@ What is unusual here. The README has the commands and the layout.
   `github.com/sergeantjonas/platform`.
 - **After a new version of `@vyoh/platform`, run `pnpm platform update`** and
   commit what it writes. Until then `pnpm verify` can fail at its first check.
-  `@vyoh/server` always gets the same version.
+  `@vyoh/server` and `@vyoh/ui` always get the same version.
 - **Install scripts of dependencies do not run,** and a version must be a day
   old before pnpm installs it. Both are settings in `pnpm-workspace.yaml`. A new
   dependency that needs its script stops the install until it is listed there.

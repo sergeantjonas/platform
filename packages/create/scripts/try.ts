@@ -1,6 +1,6 @@
 // Makes a project of each kind the way a person does: with this package as npm
-// would send it, and with the two others from this commit. That runs every check
-// of the project, so a fault in one of the three packages, or in how they fit,
+// would send it, and with the three others from this commit. That runs every check
+// of the project, so a fault in one of the four packages, or in how they fit,
 // shows here.
 
 import assert from 'node:assert/strict';
@@ -91,7 +91,8 @@ function makeProject(command: string, name: string, database: boolean): void {
     .split('\n')
     .filter((file) => !LEFT_BEHIND.test(file) && (database || !isForDatabase(file)))
     .map((file) => file.replace(/(^|\/)_([^/]*)$/, '$1$2'));
-  wanted.push('contract.json', 'pnpm-lock.yaml', 'vyoh-platform-….tgz', 'vyoh-server-….tgz');
+  wanted.push('contract.json', 'pnpm-lock.yaml');
+  wanted.push(...['platform', 'server', 'ui'].map((name) => `vyoh-${name}-….tgz`));
   const project = join(folder, name);
   const committed = git(project, 'ls-files').replace(/-[0-9a-f]{10}\.tgz$/gm, '-….tgz');
   assert.deepEqual(committed.split('\n').sort(), wanted.sort());

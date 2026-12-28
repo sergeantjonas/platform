@@ -81,6 +81,7 @@ export function newDatabaseProject(name: string) {
     const packages = {
       '@vyoh/platform': pack('platform', folder),
       '@vyoh/server': pack('server', folder),
+      '@vyoh/ui': pack('ui', folder),
     };
     writeFiles(folder, name, packages);
 
@@ -106,7 +107,8 @@ export function newLinkedProject(name: string) {
   const root = mkdtempSync(join(tmpdir(), 'linked-'));
   const folder = join(root, 'project');
   mkdirSync(folder);
-  writeFiles(folder, name, { '@vyoh/platform': 'linked', '@vyoh/server': 'linked' });
+  const linked = { '@vyoh/platform': 'linked', '@vyoh/server': 'linked', '@vyoh/ui': 'linked' };
+  writeFiles(folder, name, linked);
   const { must, ...checkout } = checkoutIn(folder, linkPackages(folder));
   must('git', 'init', '--quiet', '--initial-branch=main');
   return {
@@ -131,7 +133,8 @@ export function newCheckout(name: string) {
   const root = mkdtempSync(join(tmpdir(), 'checkout-'));
   const folder = join(root, 'project');
   mkdirSync(folder);
-  writeFiles(folder, name, { '@vyoh/platform': pack('platform', folder), '@vyoh/server': 'none' });
+  const own = pack('platform', folder);
+  writeFiles(folder, name, { '@vyoh/platform': own, '@vyoh/server': 'none', '@vyoh/ui': 'none' });
   const checkout = checkoutIn(folder);
   checkout.git('init', '--quiet', '--initial-branch=main');
   return { ...checkout, removeAll: () => rmSync(root, { recursive: true, force: true }) };

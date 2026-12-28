@@ -1,3 +1,4 @@
+import { needLookCheck } from '../lib/look.ts';
 import { readProject } from '../lib/project.ts';
 import { CheckFailed } from '../lib/run.ts';
 import {
@@ -8,7 +9,7 @@ import {
   readVersion,
 } from '../lib/setup.ts';
 
-/** Whether the project fits the version of this package that it has. */
+/** Whether the project fits the version of this package that it has, and measures its look. */
 export function setup(): void {
   // First, because the server decides which Drizzle is right.
   needSameVersion();
@@ -22,5 +23,6 @@ export function setup(): void {
       `this project does not fit the ${version} that is installed:\n  ${wrong.join('\n  ')}\nRun \`pnpm platform update\`, and commit what it writes.`,
     );
   }
+  needLookCheck();
   console.log(`This project fits ${version}.`);
 }
