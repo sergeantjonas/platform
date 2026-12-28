@@ -40,7 +40,7 @@ export async function standInForBackblaze(
   },
 ) {
   /** With `sha1`, one that is not what it was any more. */
-  const copies: { name: string; content: Buffer; sha1?: string }[] = [];
+  const copies: { name: string; content: Buffer; sha1?: string; isAway?: true }[] = [];
   const calls: string[] = [];
   const address = await listen(context, async (request, response) => {
     const { pathname, searchParams } = new URL(request.url ?? '', 'http://localhost');
@@ -91,6 +91,7 @@ export async function standInForBackblaze(
       if (authorization !== 'reader') return refuse();
       const copy = copies.find(({ name }) => pathname === `/file/${BUCKET}/${name}`);
       if (!copy) return json(response, 404, { status: 404, code: 'not_found', message: 'no' });
+      if (copy.isAway) return json(response, 503, busy);
       const sha1 = createHash('sha1').update(copy.content).digest('hex');
       response.writeHead(200, { 'x-bz-content-sha1': copy.sha1 ?? sha1 });
       return response.end(copy.content);
@@ -225,6 +226,8 @@ export async function standInForPulse(context: Context) {
     isAway: false,
     /** Of a type that it says is wrong. */
     refuses: undefined as Fact['type'] | undefined,
+    /** Something before it says that, and not pulse. */
+    isBehindAnother: false,
     /** When it stopped to work out what is wrong, although it answers. */
     lastRoundAt: undefined as number | undefined,
     /** What Discord did not take. */
@@ -238,6 +241,9 @@ export async function standInForPulse(context: Context) {
     if (pulse.isAway) return response.writeHead(502).end('<h1>Not running</h1>');
     if (request.headers.authorization !== `Bearer ${key}`) {
       return json(response, 401, { message: 'This needs a key' });
+    }
+    if (fact.type === pulse.refuses && pulse.isBehindAnother) {
+      return response.writeHead(400).end('<h1>Bad Request</h1>');
     }
     if (fact.type === pulse.refuses) return json(response, 400, { message: 'body.data: is wrong' });
     const duplicate = facts.some((one) => one.source === source && one.fact.id === fact.id);

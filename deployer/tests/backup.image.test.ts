@@ -257,7 +257,21 @@ describe('a night', () => {
     expect(blind.status).toBe(1);
     expect(blind.output).toContain('the copies could not all be tested');
     expect(pulse.facts).toEqual([]);
-    copies[0] = { name: `other/${DUMP}.age`, content: sealed };
+
+    const good1 = { name: `other/${DUMP}.age`, content: sealed };
+    const away = { name: `seen/${DUMP}.age`, content: sealed, isAway: true as const };
+    copies.length = 0;
+    copies.push(good1, away);
+    const half = await drill();
+    expect(half.status).toBe(1);
+    expect(half.output).toMatch(/could not all be tested:\n {2}seen\/.*503/);
+    expect(pulse.facts).toEqual([]);
+    copies.push({ name: `broken/${DUMP}.age`, content });
+    expect((await drill()).output).toMatch(/cannot all be used:\n {2}broken\/.*\n {2}seen\//);
+    const told = pulse.facts.pop()?.fact.data;
+    expect(told).toMatchObject({ outcome: 'failed', text: expect.not.stringContaining('seen') });
+    copies.length = 0;
+    copies.push(good1);
 
     // While the dump is there in plain.
     const slow = join(home, 'slow');
@@ -586,16 +600,29 @@ test('what pulse did not take goes again as it was, until it has it or refuses i
   const log = (message: string) => said.push(message);
   const real = toPulse({ address: pulse.address, key, server: 'vyoh', log });
   const tried: string[] = [];
+  const triedAt: number[] = [];
+  /** How long pulse waits for the next one, at each try. */
+  const left: number[] = [];
+  const HOUR = 60 * 60 * 1000;
+  // Far from the start of a night, which would come in between.
+  const at = new Date(Date.now() + 12 * HOUR).toISOString().slice(11, 16);
+  let takes = 0;
   const stop = new AbortController();
   const nights = everyNight({
-    at: '00:00',
+    at,
     notePath,
-    doNight: async () => ({ ok: true, report: 'done', faults: [], databases: [] }),
+    doNight: async () => {
+      if (takes > 0) vi.setSystemTime(Date.now() + takes);
+      takes = 0;
+      return { ok: true, report: 'done', faults: [], databases: [] };
+    },
     report: async () => {},
     pulse: {
       ...real,
       tell: (fact) => {
         tried.push(fact.id);
+        triedAt.push(performance.now());
+        left.push(Date.parse(String(fact.data.nextBefore)) - Date.now());
         return real.tell(fact);
       },
     },
@@ -608,6 +635,9 @@ test('what pulse did not take goes again as it was, until it has it or refuses i
   pulse.isAway = true;
   await expect.poll(() => tried.length).toBeGreaterThan(2);
   expect(new Set(tried).size).toBe(1);
+  expect((triedAt[2] ?? 0) - (triedAt[0] ?? 0)).toBeGreaterThanOrEqual(95);
+  // The night began 12 hours ago.
+  expect(Math.round((left[0] ?? 0) / HOUR)).toBe(15);
   expect(said.filter((line) => line.startsWith('trying again'))).toHaveLength(1);
   pulse.isAway = false;
   await expect.poll(() => pulse.facts.length).toBe(1);
@@ -625,6 +655,14 @@ test('what pulse did not take goes again as it was, until it has it or refuses i
   await sleep(150);
   expect(tried).toHaveLength(count + 1);
   expect(said).toContain('pulse refused this report: 400 body.data: is wrong');
+
+  // Pulse did not say this, so a later try can work.
+  pulse.isBehindAnother = true;
+  // It ends 30 hours after it had to begin, so the next one begins right after it.
+  takes = 18 * HOUR;
+  vi.setSystemTime(Date.now() + 24 * HOUR);
+  await expect.poll(() => said.join()).toContain('pulse does not take it: 400 without a reason');
+  expect(left).toContain(3 * HOUR);
   stop.abort();
   await nights;
 });

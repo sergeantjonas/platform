@@ -77,8 +77,9 @@ export async function everyNight(schedule: Schedule): Promise<void> {
       log(`${result.report.split('\n')[0]}`);
       // healthchecks.io warns by itself when it hears nothing.
       await report(result).catch((error) => log(`could not report this night: ${error.message}`));
-      // Of now, because one that began late can end after the next one had to begin.
-      const nextBefore = new Date(Date.parse(lastDue(new Date(), at)) + DAY_MS + TAKES_AT_MOST_MS);
+      // One that began late can end after the next one had to begin. That one begins now.
+      const nextBegins = Math.max(Date.parse(due) + DAY_MS, Date.now());
+      const nextBefore = new Date(nextBegins + TAKES_AT_MOST_MS);
       last = { ...last, done: true, fact: pulse?.factOf(result, nextBefore) };
       toldAt = undefined;
       fault = undefined;

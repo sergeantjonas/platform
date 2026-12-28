@@ -171,8 +171,9 @@ async function testNewest(
     const found = await restoreCopy(dump);
     return { name, copy: newest, bytes: statSync(dump).size, ...found };
   } catch (error) {
-    if (!(error instanceof CheckFailed) || error instanceof CouldNotLook) throw error;
-    throw new CheckFailed(`${newest}: ${error.message}`);
+    if (!(error instanceof CheckFailed)) throw error;
+    const Fault = error instanceof CouldNotLook ? CouldNotLook : CheckFailed;
+    throw new Fault(`${newest}: ${error.message}`);
   } finally {
     rmSync(own, { recursive: true, force: true });
   }
