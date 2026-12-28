@@ -38,6 +38,10 @@ app.register(async (api: Server) => {
     reply.raw.writeHead(200, { 'content-type': 'application/json', 'content-length': '100' });
     reply.raw.write('{"title": "Fi', () => reply.raw.destroy());
   });
+  api.get('/stuck', (_request, reply) => {
+    reply.raw.writeHead(200, { 'content-type': 'application/json' });
+    reply.raw.write('{"title": "Fi');
+  });
   api.get('/odd', (_request, reply) => reply.code(400).send({ message: { not: 'a text' } }));
   api.get('/broken', async () => {
     throw new Error('no answer from 10.0.0.4:5432');
@@ -48,7 +52,11 @@ let server: string;
 beforeAll(async () => {
   server = await app.listen();
 });
-afterAll(() => app.close());
+afterAll(() => {
+  // Some answers never end.
+  app.server.closeAllConnections();
+  return app.close();
+});
 
 test('gives back what fits the contract', async () => {
   expect(await ask(`${server}/note`, noteSchema)).toEqual(NOTE);
@@ -128,6 +136,40 @@ test('what was cancelled is no error of the server', async () => {
   const asked = ask(`${server}/never`, noteSchema, { signal: cancel.signal });
   cancel.abort();
   await expect(asked).rejects.toMatchObject({ name: 'AbortError' });
+});
+
+test.each(['never', 'stuck'])('%s: what takes too long is no answer', async (path) => {
+  const late = await ask(`${server}/${path}?search=typed`, noteSchema, { timeout: 100 }).catch(
+    (error) => error,
+  );
+  expect(late).toBeInstanceOf(Unreachable);
+  expect(late.message).toBe(`${server}/${path} did not answer within 0.1 seconds.`);
+});
+
+test('what was cancelled stays that, also with a limit', async () => {
+  const cancel = new AbortController();
+  const options = { signal: cancel.signal, timeout: 10_000 };
+  const asked = ask(`${server}/stuck`, noteSchema, options);
+  setTimeout(() => cancel.abort(), 100);
+  await expect(asked).rejects.toMatchObject({ name: 'AbortError' });
+  // The limit counts beside a signal that nobody uses.
+  const unused = { signal: new AbortController().signal, timeout: 100 };
+  await expect(ask(`${server}/never`, noteSchema, unused)).rejects.toThrow(Unreachable);
+});
+
+test('a larger file gets more time, unless the app says how much', async () => {
+  const limits = vi.spyOn(AbortSignal, 'timeout');
+  const send = async (options: { body?: unknown; timeout?: number }) => {
+    // Too large for the server, which says so. Only the limit counts here.
+    await ask(`${server}/file`, z.any(), options).catch(() => {});
+    return limits.mock.lastCall?.[0];
+  };
+  const file = new Blob([new Uint8Array(5_000_000)]);
+  expect(await send({ body: file })).toBe(115_000);
+  expect(await send({ body: file, timeout: 60_000 })).toBe(60_000);
+  expect(await send({ body: NOTE })).toBe(15_000);
+  expect(await send({})).toBe(15_000);
+  limits.mockRestore();
 });
 
 test('only what did not answer is asked again, and once', () => {

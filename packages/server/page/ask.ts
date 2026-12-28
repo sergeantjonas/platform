@@ -35,7 +35,14 @@ export class UnexpectedAnswer extends Error {
 type Options = Omit<RequestInit, 'body'> & {
   /** Sent as JSON, and a file as it is. With POST unless `method` says otherwise. */
   body?: unknown;
+  /** After how many milliseconds it gives up. Left out, 15 seconds, and longer for a file. */
+  timeout?: number;
 };
+
+// More than the server needs for its slowest query, with the wait for a connection.
+const TIME_LIMIT_MS = 15_000;
+// A slow phone sends about this much, and a page cannot see how far a file has come.
+const FILE_BYTES_PER_MS = 50;
 
 /**
  * Asks the server, and gives back what it answers once that fits the contract. Otherwise
@@ -45,16 +52,20 @@ type Options = Omit<RequestInit, 'body'> & {
 export async function ask<Schema extends StandardSchemaV1>(
   address: string,
   schema: Schema,
-  { body, ...options }: Options = {},
+  { body, timeout, ...options }: Options = {},
 ): Promise<StandardSchemaV1.InferOutput<Schema>> {
   // What comes after it can hold what someone typed, and these texts end in the log.
   const [asked] = address.split('?');
+  const isFile = body instanceof Blob;
+  const limit = timeout ?? TIME_LIMIT_MS + (isFile ? Math.ceil(body.size / FILE_BYTES_PER_MS) : 0);
+  const outOfTime = AbortSignal.timeout(limit);
+  const cancelled = options.signal;
   const lost = (error: unknown) => {
-    if (options.signal?.aborted) throw error;
-    throw new Unreachable(`${asked} did not answer.`, { cause: error });
+    if (cancelled?.aborted) throw error;
+    const within = outOfTime.aborted ? ` within ${limit / 1_000} seconds` : '';
+    throw new Unreachable(`${asked} did not answer${within}.`, { cause: error });
   };
 
-  const isFile = body instanceof Blob;
   if (body !== undefined) {
     const headers = new Headers(options.headers);
     // A browser does not know the type of every file, and Fastify refuses one without.
@@ -63,7 +74,9 @@ export async function ask<Schema extends StandardSchemaV1>(
     options = { ...options, method: options.method ?? 'POST', headers };
   }
   const sent = isFile ? body : JSON.stringify(body);
-  const response = await fetch(address, { ...options, body: sent }).catch(lost);
+  // Also for the content of the answer, which can stop halfway.
+  const signal = cancelled ? AbortSignal.any([cancelled, outOfTime]) : outOfTime;
+  const response = await fetch(address, { ...options, signal, body: sent }).catch(lost);
   if (response.status >= 500) throw new Unreachable(`${asked} answered with ${response.status}.`);
 
   // An answer without content, or one that is no JSON, is left to the schema. Any other

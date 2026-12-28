@@ -66,6 +66,8 @@ export async function notes(app: Server): Promise<void> {
 - **A route that describes its own 400 or 409,** or a `default`, gets `issues` in that schema by itself, when it is a plain object. It is then in `contract.json` too. Otherwise the list is a promise of this package to every project, as `/health` is: a field may come, and none is renamed or removed.
 - **An answer** loses the fields its schema does not have, and becomes a 500 when a required one is missing. The rest is not checked.
 - **An error that nobody catches** gives a 500 without its text, which is only in the log. An error that has a `statusCode` or `status` keeps that. Below 500 its text is sent too. That is right for a 404 that you throw yourself, but a library can do the same, so catch its errors. To say something with a 503, send that answer instead of throwing it.
+- **nginx compresses an answer in JSON or HTML** from 1 kB on, with gzip, so the server does not. A live stream goes out as it is. In `pnpm dev` and the tests nothing is compressed.
+- **An answer with a secret beside something that the visitor sent** should not be compressed. Its size then says how much the two are alike, and another site can try one text after another and guess the secret. Keep the two in different answers, or let the route set `content-encoding: identity`, which nginx leaves alone.
 - **`contract`** is for a route that others use. It says who they are, how often to expect the data, and what a caller does when it is down: all three, or none. A route that will go gets `deprecated: true` in its `schema` first.
 - **`request.ip`** is the address of the visitor, `request.host` the name that was asked for, and `request.protocol` is `https`. All three come from nginx. Without nginx, as in `pnpm dev` and the tests, they are what the server sees itself.
 - **A change that a page of another site sends is refused,** with a 403, before the route hears of it. The browser of a visitor adds their password or cookie to such a request by itself, so it would count as theirs. This holds for every method but `GET`, `HEAD` and `OPTIONS`. So a `GET` never changes anything: a link on any site can send one. The server looks at `Sec-Fetch-Site`, and without that at `Origin`, which both come from the browser. A program such as `curl` sends neither and gets through. Another name under `vyoh.gg` counts as another site.
@@ -191,10 +193,12 @@ const made = await ask('/api/notes', noteSchema, { body: { title: 'First' } });
 | Error              | When                                                                                                                                          | What helps               |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------ |
 | `Refused`          | the server said no, such as a 401, a 404 or a 409. It has the `status`, the text of the server as its `message`, and the `issues` of its list | what the visitor changes |
-| `Unreachable`      | no answer, or a 500 and above                                                                                                                 | asking again             |
+| `Unreachable`      | no answer, none in time, or a 500 and above                                                                                                   | asking again             |
 | `UnexpectedAnswer` | an answer that does not fit the schema. The message and the console say where                                                                 | a repair                 |
 
 A `File` or a `Blob` as the `body` goes along as it is, with its own type. When it has none, that is the `content-type` of the `headers`, or `application/octet-stream`. The route needs a parser for that type (`addContentTypeParser` of Fastify), and answers 415 without one.
+
+An answer has to be there in full within 15 seconds. A file gets a second more for every 50 kB, so 115 seconds for 5 MB, because a page cannot see how far it has come. For an answer that takes longer, or one that has to be there sooner, give `ask` a `timeout` in milliseconds. A change that ran out of time can have happened all the same, as with any `Unreachable`.
 
 An answer without content fits a schema that expects none, such as `z.undefined()`. What was cancelled with `signal` throws what `fetch` throws. The texts of these errors leave out what follows the `?` in the address, because the page can report them.
 
