@@ -149,7 +149,9 @@
         &:checked {
           font-weight: var(--weight-control);
         }
+        /* Paler once: the browser has a colour of its own for it too. */
         &:disabled {
+          color: inherit;
           opacity: 0.6;
         }
       }
