@@ -34,7 +34,7 @@ pnpm stage approve
 - **Nothing waits after a merge that raised the version:** the run of that merge failed before its job `release`. Repeat its failed jobs on GitHub.
 - **`release` itself failed:** turn down what waits already with `pnpm stage reject`, because npm refuses a number that already waits. Then repeat the job. A fault in the code or the pipeline stays in a job that is repeated: repair it in a pull request that raises the version once more, and still turn down what waits, so that it never goes out alone.
 
-npm accepts a version only from the job `release` on `main`, and only as an offer. Each package has these settings on npmjs.com, and a new package needs them too, after a first upload by hand. `pnpm publish --recursive`, on `main`, uploads only what npm does not have yet:
+npm accepts a version only from the job `release` on `main`, and only as an offer. Each package has these settings on npmjs.com, and a new package needs them too, after a first upload by hand. `pnpm publish --recursive`, on `main`, uploads only what npm does not have yet. npm then takes some five minutes to show the package, and names only a version `0.0.0-stage` until then. Release a next version within two days, because the first of these settings expires when nothing used it:
 
 - Trusted Publisher: GitHub Actions, `sergeantjonas`, `platform`, `pipeline.yml`, environment `npm`, and only `npm stage publish` allowed
 - Publishing access: two-factor authentication, and no tokens
