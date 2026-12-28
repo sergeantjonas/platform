@@ -1,6 +1,6 @@
 # Design system
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 4 of the build steps at the end are done: the tokens, two looks, the parts as CSS, the first three in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The sign-in page uses its CSS. No project uses the package yet, and it is not on npm.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 5 of the build steps at the end are done: the tokens, two looks, the parts as CSS, the first three in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The package is on npm since 2026-12-28, and in the releases of the others from 0.7.1 on. The sign-in page uses its CSS. No project uses the package yet.
 
 Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
 
@@ -88,7 +88,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 
 ## The package
 
-`@vyoh/ui` lives in `packages/ui` of `platform` and gets the version number of the other packages at its release.
+`@vyoh/ui` lives in `packages/ui` of `platform`, has the version number of the other packages, and is released with them. A project lists it in `devDependencies`, because Vite bundles what comes from it. `verify` refuses another version than that of `@vyoh/platform`.
 
 | Part | Holds |
 |---|---|
@@ -199,9 +199,9 @@ Each step fits one session and is merged on its own. A release and every setting
 
    **Then step 2 of sign-in, the sign-in page,** which uses these files. Done on 2026-12-27 too. It added the font that stands in until ours is there, and a page that is as high as the window, so that a ground does not start again below a short one.
 
-3. **The package.** Done on 2026-12-28. The button, the rows that open and the switch in React, `tailwind.css` and the Vite plugin. Done when the tests cover the keyboard for each part, the height on a phone and less movement for the new ones, and the six combinations of system and choice, also for a look with one mode. A build without the plugin has to fail the test on `light-dark()`. A small project that installs the packed file shows a component copied from shadcn in the right look. The tests make that project themselves, from `packages/ui/tests/project`. The package is still `private`.
+3. **The package.** Done on 2026-12-28. The button, the rows that open and the switch in React, `tailwind.css` and the Vite plugin. Done when the tests cover the keyboard for each part, the height on a phone and less movement for the new ones, and the six combinations of system and choice, also for a look with one mode. A build without the plugin has to fail the test on `light-dark()`. A small project that installs the packed file shows a component copied from shadcn in the right look. The tests make that project themselves, from `packages/ui/tests/project`. The package was still `private` then.
 4. **Pictures and sizes.** Done on 2026-12-28. The tests of `@vyoh/ui` compare 20 pictures and weigh each part. Done when one changed corner makes the pipeline red with a picture of the difference, and the command that approves it makes it green. A part above its limit makes it red too.
-5. **The release.** `private` goes, and the tests and scripts that name our three packages get the fourth. The first version goes to npm by hand, as with the other packages. Done when that version is on npm, the pipeline may offer the next one, and `private` is nowhere left.
+5. **The release.** Done on 2026-12-28. `private` is gone, and the tests and scripts that name our packages know the fourth. The first version, 0.6.0, went to npm by hand, as with the other packages. The next one, 0.7.1, came from the pipeline with the other three, with a signed origin. 0.7.0 never got there: the job that offers the packages had not installed what this one needs to be built. Done when the first version is on npm, the pipeline may offer the next one, and `private` is nowhere left.
 6. **The template and `create`.** The look file, the brief, the plugin and the look check. The template's button comes from the package. The release goes through the pipeline. `verify` gets the rule about a look file without its check. Done when a new project passes, and fails with a colour below the floor and without the call of the check. After the release, `hello` has taken it over and looks as it did. Its first visit, 98.7 kB in `starter.md`, grew by 3 kB at most.
 
    **Then step 13 of pulse, the console,** the first screen with all of it.
