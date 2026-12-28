@@ -4,7 +4,12 @@ const MOST_TEXT = 500;
 /** The part of a CloudEvent that differs, as `contract.json` of pulse describes it. */
 export type Fact = {
   id: string;
-  type: 'gg.vyoh.server' | 'gg.vyoh.container' | 'gg.vyoh.deploy' | 'gg.vyoh.restore';
+  type:
+    | 'gg.vyoh.server'
+    | 'gg.vyoh.container'
+    | 'gg.vyoh.deploy'
+    | 'gg.vyoh.restore'
+    | 'gg.vyoh.way-out';
   subject: string;
   time: string;
   data: { outcome: 'ok' | 'failed'; text?: string; [more: string]: unknown };
@@ -19,14 +24,26 @@ export type Pulse = {
   source: string;
 };
 
+/** The messages of pulse that Discord did not take yet. */
+export type Waiting = { since: number; count: number; titles: string[] };
+
+export type Answer = {
+  /** Why pulse will never take this fact. */
+  refused?: string;
+  /** When pulse last worked out what is wrong. */
+  lastRoundAt?: number | undefined;
+  /** Only for the deployer that watches pulse. */
+  waiting?: Waiting | undefined;
+};
+
 /**
- * Sends one fact. Returns why pulse will never take it, if so. Throws when a later try
- * can work, also when pulse does not know the key: its list can get that later.
+ * Sends one fact. Throws when a later try can work, also when pulse does not know the
+ * key: its list can get that later.
  */
 export async function send(
   { address, key, source }: Pulse,
   { data, ...fact }: Fact,
-): Promise<string | undefined> {
+): Promise<Answer> {
   const text = data.text === undefined ? {} : { text: cut(data.text) };
   let status: number;
   let answer: string;
@@ -45,10 +62,12 @@ export async function send(
     const { message, cause } = error as Error;
     throw new Error(`pulse gave no answer: ${cause instanceof Error ? cause.message : message}`);
   }
-  const { duplicate, message } = parse(answer);
-  if (status === 200 && typeof duplicate === 'boolean') return undefined;
+  const { duplicate, message, lastRoundAt, waiting } = parse(answer);
+  if (status === 200 && typeof duplicate === 'boolean') {
+    return { lastRoundAt: timeIn(lastRoundAt), waiting: waitingIn(waiting) };
+  }
   const why = `${status} ${typeof message === 'string' ? message : 'without a reason'}`;
-  if (status === 400) return why;
+  if (status === 400) return { refused: why };
   throw new Error(`pulse does not take it: ${why}`);
 }
 
@@ -60,7 +79,22 @@ export function cut(text: string): string {
   return `${whole.slice(0, MOST_TEXT - 1).replace(/[\uD800-\uDBFF]$/, '')}…`;
 }
 
-function parse(text: string): { duplicate?: unknown; message?: unknown } {
+// `contract.json` of pulse has both. An answer in another form must not stop the reports.
+function timeIn(value: unknown): number | undefined {
+  const time = typeof value === 'string' ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(time) ? undefined : time;
+}
+
+function waitingIn(value: unknown): Waiting | undefined {
+  const { since, count, titles } = (value ?? {}) as Record<string, unknown>;
+  const time = timeIn(since);
+  if (time === undefined || typeof count !== 'number' || !Array.isArray(titles)) return undefined;
+  return { since: time, count, titles: titles.map(String) };
+}
+
+type Said = Record<'duplicate' | 'message' | 'lastRoundAt' | 'waiting', unknown>;
+
+function parse(text: string): Partial<Said> {
   try {
     return JSON.parse(text) ?? {};
   } catch {

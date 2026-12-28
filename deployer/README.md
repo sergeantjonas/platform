@@ -116,18 +116,19 @@ It needs more memory with every project, because at its start it asks Docker abo
 
 The Compose file it runs from on the server is in the private repo `infra`. That file runs the [nightly backups](#nightly-backups) too. A second file there sets `SERVER`, because each server has its own. The list is in `infra` as well, so git reads it over ssh with a key. The Compose file sets `GIT_SSH_COMMAND` for it.
 
-| Variable            | Holds                                          | Without it                 |
-| ------------------- | ---------------------------------------------- | -------------------------- |
-| `SERVER`            | what the list calls the server that it runs on | it does not start          |
-| `LIST_REPO`         | the address of the repo with the list, for git | it does not start          |
-| `REPOS`             | where the projects' repos are                  | `https://github.com`       |
-| `REGISTRY`          | where their images are                         | `ghcr.io`                  |
-| `INTERVAL_SECONDS`  | the time between two looks at a repo           | 60                         |
-| `STATE_DIRECTORY`   | where it keeps what is below                   | `/state`                   |
-| `BACKUPS_DIRECTORY` | where the dumps of databases go                | `/backups`                 |
-| `SECRETS_KEY`       | the file with the private key of `age`         | `/run/secrets/secrets-key` |
-| `PULSE`             | the address of [pulse](#what-it-tells-pulse)   | it reports nothing         |
-| `PULSE_KEY`         | the file with its key for pulse                | `/run/secrets/pulse-key`   |
+| Variable            | Holds                                                         | Without it                 |
+| ------------------- | ------------------------------------------------------------- | -------------------------- |
+| `SERVER`            | what the list calls the server that it runs on                | it does not start          |
+| `LIST_REPO`         | the address of the repo with the list, for git                | it does not start          |
+| `REPOS`             | where the projects' repos are                                 | `https://github.com`       |
+| `REGISTRY`          | where their images are                                        | `ghcr.io`                  |
+| `INTERVAL_SECONDS`  | the time between two looks at a repo                          | 60                         |
+| `STATE_DIRECTORY`   | where it keeps what is below                                  | `/state`                   |
+| `BACKUPS_DIRECTORY` | where the dumps of databases go                               | `/backups`                 |
+| `SECRETS_KEY`       | the file with the private key of `age`                        | `/run/secrets/secrets-key` |
+| `PULSE`             | the address of [pulse](#what-it-tells-pulse)                  | it reports nothing         |
+| `PULSE_KEY`         | the file with its key for pulse                               | `/run/secrets/pulse-key`   |
+| `WAYS_OUT`          | the file with what it needs to [watch pulse](#watching-pulse) | it does not watch pulse    |
 
 Without the key for secrets it still runs, and only a version that names a secret waits. Without the one for pulse it says so in its log and reports nothing.
 
@@ -147,12 +148,13 @@ The last line is for its images, which only a later deploy of the same project w
 
 [Pulse](https://github.com/sergeantjonas/pulse) works out what is wrong and tells the owner. The deployer sends it facts, as `deployer.<server>` and with a key of its own. What a fact looks like is in the `contract.json` there, and why it works this way in [`docs/pulse.md`](../docs/pulse.md).
 
-| Fact                | When                                                | It is a failure when                                                                                  |
-| ------------------- | --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `gg.vyoh.server`    | every minute                                        | less than 25 GB of disk is free                                                                       |
-| `gg.vyoh.container` | when one turned bad, and when it is good again      | it restarted three times in an hour, or did not run in two looks in a row though Docker has to run it |
-| `gg.vyoh.deploy`    | for every line in the history                       | the deploy failed, it waits for a secret, or the site could not be brought back                       |
-| `gg.vyoh.restore`   | for a day after a dump took the place of a database | never: who asked for a restore sees that on the laptop                                                |
+| Fact                | When                                                                               | It is a failure when                                                                                  |
+| ------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `gg.vyoh.server`    | every minute                                                                       | less than 25 GB of disk is free                                                                       |
+| `gg.vyoh.container` | when one turned bad, and when it is good again                                     | it restarted three times in an hour, or did not run in two looks in a row though Docker has to run it |
+| `gg.vyoh.deploy`    | for every line in the history                                                      | the deploy failed, it waits for a secret, or the site could not be brought back                       |
+| `gg.vyoh.restore`   | for a day after a dump took the place of a database                                | never: who asked for a restore sees that on the laptop                                                |
+| `gg.vyoh.way-out`   | when it is known whether a [way out](#watching-pulse) works, and when that changes | it did not work for an hour                                                                           |
 
 - **The report of every minute** has the disk and the memory of the server, every project with what is live, what it wants and its hold, every container with its memory, its processor time and its restarts, and the names of all databases. What it leaves out does not exist any more for pulse. So when Docker does not answer there is no report.
 - **A container** is called after its project and its own name, such as `hello/app`, and the one of its database `hello/database`. One that Compose did not start is `docker/<name>`. Everything on the server counts, also what the deployer did not start.
@@ -163,6 +165,22 @@ The last line is for its images, which only a later deploy of the same project w
 - **When pulse says that a fact is wrong,** with a 400, the log says why and the deployer goes on with the next. With any other answer it tries again a minute later.
 
 Its log says all of this behind `reporting:`, and each thing once until it is over.
+
+## Watching pulse
+
+With `WAYS_OUT`, the deployer also tells the owner when pulse cannot. Only the one on `vyoh` has it, because the other one is gone together with pulse. It uses the answers that pulse gives to its facts, and looks once a minute.
+
+| It tells                                     | When                                                                                                                |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| "Pulse is silent"                            | 10 minutes without a good answer. One that says that the last round of pulse is more than 2 minutes old is not good |
+| "The messages of pulse do not reach Discord" | pulse says that a message waits for 15 minutes. It names the titles                                                 |
+
+- **Each is one message** with a mention of the owner. It changes to "Solved after …" when it is over, and that notifies nobody. While it lasts, a new one takes its place every day from 9 in Brussels on. One that is over before Discord took it is not sent. After a time without Discord it asks pulse once more first, because this server can have been the one without a network. A new deployer goes on with the message that is there, and counts the 10 minutes and the hour from its start.
+- **A check at healthchecks.io** gets a ping every 5 minutes, from pulse too. The deployer sends none while Discord does not take a message of its own for 15 minutes, or when it did not ask pulse anything for 10. So the mail of that check comes when nobody can tell the owner anything.
+- **Both ways out are tried beforehand.** At its start and once a day the deployer asks Discord whether its address still exists, which sends nothing. It reads what healthchecks.io answers to each ping. What fails is tried again every 5 minutes, and after an hour pulse hears of it.
+- **When it cannot make a report, or pulse refuses it,** the newest facts go again every minute. Otherwise nobody would know whether pulse still works.
+
+`WAYS_OUT` only does something together with `PULSE`. It is a file with two addresses and an id, and is read again each time: `{ "discord": "https://discord.com/api/webhooks/…", "owner": "<the owner's id at Discord>", "check": "https://hc-ping.com/…" }`. Nothing of it is ever in a log. What it does is behind `watching pulse:`.
 
 ## Databases
 
@@ -287,6 +305,7 @@ A deploy that was overtaken by a newer one before it had a result has no line in
 | `history.jsonl`                 | what became of each deploy: project, number, commit, result, time and reason                               |
 | `pulse.json`                    | how many lines of the history pulse has                                                                    |
 | `containers.json`               | for every container its restarts of the last hour, and what pulse heard about it                           |
+| `watch-pulse.json`              | the messages about pulse, and what pulse heard about the ways out                                          |
 | `list.json`                     | the last list that could be read, with the projects of every server, for a start without a network         |
 | `projects.json`                 | the same with only the projects of this server, for the script that tells nginx about them                 |
 | `<name>/facts.json`             | the last good version, the deploy numbers that failed, and what a deploy or a restore without a result did |

@@ -6,6 +6,7 @@ import { RESULT } from '../restore.ts';
 import { factsIn } from './deploys.ts';
 import { type Fact, type Pulse, send } from './send.ts';
 import { type Listed, reporter } from './server.ts';
+import type { Watcher } from './watcher.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 /** Pulse takes a restore as something of now, so an old one must not come again. */
@@ -24,6 +25,8 @@ export type Settings = {
   projects: () => Listed[] | undefined;
   /** How long nothing is said about containers after the start. */
   settleMs?: number;
+  /** On the server that watches pulse. */
+  watcher?: Watcher | undefined;
 };
 
 /**
@@ -32,7 +35,7 @@ export type Settings = {
  * more. The rest goes the next time.
  */
 export function teller(settings: Settings) {
-  const { server, stateDirectory, address, key, projects, settleMs } = settings;
+  const { server, stateDirectory, address, key, projects, settleMs, watcher } = settings;
   const look = reporter(server, stateDirectory, settleMs);
   /** The newest fact that pulse has about something, by its id. */
   const last = new Map<string, string>();
@@ -49,9 +52,15 @@ export function teller(settings: Settings) {
     if (!listed) throw new Error('no report before the list is known');
     const pulse: Pulse = { address, key: secret, source: `deployer.${server}` };
     const tell = async (fact: Fact) => {
-      const refused = await send(pulse, fact);
+      const answer = await send(pulse, fact).catch((error) => {
+        watcher?.hear(error);
+        throw error;
+      });
+      watcher?.hear(answer);
+      const { refused } = answer;
       // Kept back, it would hold up everything after it.
       if (refused) say(`pulse refused a ${fact.type} about ${fact.subject}: ${refused}`);
+      return refused === undefined;
     };
 
     // When Docker does not answer, the deploys can still be told.
@@ -60,7 +69,9 @@ export function teller(settings: Settings) {
       fault = new Error(`no report of this server: ${error.message}`);
       return undefined;
     });
-    if (seen) await tell(seen.report);
+    const isTaken = seen !== undefined && (await tell(seen.report));
+    // Then something else has to go, or the watcher does not know whether pulse works.
+    if (watcher && !isTaken) last.clear();
 
     // Once an hour the newest about everything goes again. After a restore of its
     // database pulse does not have them any more, and a double does no harm.
@@ -75,6 +86,7 @@ export function teller(settings: Settings) {
       ...names.map((name) => deploys.findLast((fact) => fact?.subject === name)),
       ...restores,
       ...(seen?.containers ?? []),
+      ...(watcher?.facts() ?? []),
     ];
     for (const fact of newest) {
       if (!fact || last.get(`${fact.type} ${fact.subject}`) === fact.id) continue;
@@ -94,7 +106,7 @@ async function tellRest(
   stateDirectory: string,
   deploys: (Fact | undefined)[],
   known: Set<string>,
-  tell: (fact: Fact) => Promise<void>,
+  tell: (fact: Fact) => Promise<unknown>,
 ): Promise<void> {
   const path = join(stateDirectory, SENT);
   const sent = await readSent(path);
