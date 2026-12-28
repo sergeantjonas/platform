@@ -69,13 +69,13 @@ The tools are the project's own, so it lists them in its `devDependencies`. The 
 
 ## A new version
 
-A new version of this package comes together with the one of `@vyoh/server` that has the same number. Put both in `package.json`, and run:
+A new version of this package comes together with those of `@vyoh/server` and `@vyoh/ui` that have the same number. Put it in `package.json` for each of them that the project uses, and run:
 
 ```sh
 pnpm platform update
 ```
 
-pnpm first installs the two, and then the command writes what the new version decides in the project's own files:
+pnpm first installs them, and then the command writes what the new version decides in the project's own files:
 
 - `.github/workflows/pipeline.yml`. It is the same in every project, so a change of your own in it is gone.
 - `drizzle-orm` and `drizzle-kit` in `package.json`, and the lockfile, in a project with a database that uses them. Both get the version that the installed `@vyoh/server` works with.
@@ -83,7 +83,7 @@ pnpm first installs the two, and then the command writes what the new version de
 
 It leaves `schema.ts` and the migrations alone. When `schema.ts` has to change for a new Drizzle, change it in the same pull request, without a migration: `verify` refuses one there, because it cannot read the tables of the version from before.
 
-Without the command, `verify` stops at its first check when the pipeline or Drizzle is not the one of the installed version, and names the command. So a project that forgets it cannot merge the new version. When the two packages do not have the same version, `verify` and the command both stop, and leave it to you which one is right. A project that keeps its old version keeps working as it did, with the pipeline of that version.
+Without the command, `verify` stops at its first check when the pipeline or Drizzle is not the one of the installed version, and names the command. So a project that forgets it cannot merge the new version. When the packages do not have the same version, `verify` and the command both stop, and leave it to you which one is right. A project that keeps its old version keeps working as it did, with the pipeline of that version.
 
 ## A database for the work
 

@@ -117,11 +117,11 @@ When the second run is stopped while it waits for the first deploy, the next one
 | `@vyoh/create` | the template and its questions | run once |
 | `@vyoh/platform` | the `platform` command, project file schema, shared settings, Dockerfile | `devDependencies` |
 | `@vyoh/server` | the Fastify server, described below | `dependencies` |
+| `@vyoh/ui` | the parts and looks that projects share (see [`design-system.md`](design-system.md)) | `devDependencies`, in a project that uses it. The template does not yet |
 
 - They live in this repo, are public on npm, and always carry the same version number. The repo is one pnpm workspace, so they can use each other before a version is on npm. The deployer is in it too, because it uses the same tools.
 - They are published as JavaScript with type files, because Node refuses TypeScript inside `node_modules`.
 - The version is raised by hand in a pull request, without a changelog tool. After the merge, the pipeline uploads it to npm through trusted publishing, so no npm key is stored. The pipeline may only offer a version. The owner approves it with a second factor, with `pnpm stage approve` or on npm's website. In the terminal that is once per package when the second factor is a passkey, because pnpm wants a typed code after the first one (11.29.1). npm's website can approve several at once, but its documentation says that not every account has that yet (read on 2026-12-25). npm looks at the repo and the workflow file, not at the branch. So the job runs in an environment that GitHub opens to `main` only, and npm asks for that too. The pipeline offers a version only after a merge that raised it, because it may not see which ones wait already. The README of this repo has the steps and the settings.
-- A fourth, `@vyoh/ui`, is being built in `packages/ui` (see [`design-system.md`](design-system.md)). It is `private`, so a release leaves it out.
 - The scope belongs to the npm account `vyoh`. An organisation is not needed.
 - Vite, Vitest, Playwright, Biome and TypeScript are listed in the project itself, because the editor and the tests look for them there. `@vyoh/platform` names the versions it works with as peer dependencies.
 - The project lists Fastify itself too, as a peer dependency of `@vyoh/server`. The package adds to Fastify's types, and with a second copy of Fastify the type check of a project fails (tested with 5.12.9 beside 5.12.10). A project with a database lists `pg` and `drizzle-orm` too. For the others these peer dependencies are optional, and pnpm does not install them.
@@ -202,7 +202,7 @@ vyoh.gg can join without a rewrite. NestJS writes the same kind of file, tested 
 
 `verify` stops at the first failure:
 
-1. The setup: `@vyoh/server` has the same version as `@vyoh/platform`, the pipeline is the one of that version, and so is Drizzle in a project with a database
+1. The setup: `@vyoh/server` and `@vyoh/ui` have the same version as `@vyoh/platform`, the pipeline is the one of that version, and so is Drizzle in a project with a database
 2. Formatting and lint
 3. Types
 4. The contract: `contract.json` fits the routes, and breaks nothing that was in it before the change

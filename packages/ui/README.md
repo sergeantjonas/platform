@@ -1,6 +1,6 @@
 # @vyoh/ui
 
-What the projects on `vyoh.gg` share of how they look: the names of the colours and sizes, and the parts that have rules for the keyboard or a screen reader. Each project has a look of its own on top. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md). It is being built, and is not on npm yet: `private` in its `package.json` keeps it out of a release.
+What the projects on `vyoh.gg` share of how they look: the names of the colours and sizes, and the parts that have rules for the keyboard or a screen reader. Each project has a look of its own on top. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md). It is made for my own projects: there is no license to use it, and no support. The fonts in `looks/fonts` have licenses of their own, which are beside them.
 
 | Part                                  | Holds                                                                                 |
 | ------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -15,6 +15,12 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `test`                                | the check of a look                                                                   |
 
 ## In a project
+
+Install it in the version of the project's other packages from here, which `pnpm verify` checks. It has no dependencies, and names the versions of React, Tailwind, Vite and Playwright that it works with.
+
+```sh
+pnpm add --save-dev @vyoh/ui
+```
 
 The styles of the page, in this order:
 
