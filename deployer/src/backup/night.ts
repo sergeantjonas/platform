@@ -26,8 +26,8 @@ export type Options = {
 
 export type Result = {
   ok: boolean;
-  /** For people: a title, and a line about each database. */
-  report: string;
+  /** For the log, which has a line about each database already. */
+  title: string;
   /** Why it failed, each with what it is about. */
   faults: string[];
   databases: Looked[];
@@ -59,16 +59,12 @@ const FAILED = /^nightly-[\dTZ-]+\.dump\.untested$/;
  */
 export async function night(databases: Database[], options: Options): Promise<Result> {
   const { startedAt, log } = options;
-  const lines: string[] = [];
   const wrong: string[] = [];
   const looked: Looked[] = [];
   const add = (name: string, size: string | undefined, faults: string[]) => {
-    const lineOf = (faults: string[]) =>
-      `${name}: ${[size, ...faults.map((fault) => `FAILED: ${fault}`)].filter(Boolean).join(', ')}`;
-    log(lineOf(faults));
-    const shown = faults.map(withoutData);
-    lines.push(lineOf(shown));
-    wrong.push(...shown.map((fault) => `${name}: ${fault}`));
+    const parts = [size, ...faults.map((fault) => `FAILED: ${fault}`)];
+    log(`${name}: ${parts.filter(Boolean).join(', ')}`);
+    wrong.push(...faults.map((fault) => `${name}: ${withoutData(fault)}`));
   };
 
   // One at a time: the projects need the server too.
@@ -91,10 +87,10 @@ export async function night(databases: Database[], options: Options): Promise<Re
   const { free, fault } = await roomIn(options);
   add('disk', free === undefined ? undefined : `${textOf(free)} free`, fault ? [fault] : []);
 
-  const title = `The backup of ${startedAt.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+  const time = startedAt.toISOString().slice(0, 16).replace('T', ' ');
   const ok = wrong.length === 0;
-  const report = [`${title} ${ok ? 'is done' : 'FAILED'}.`, '', ...lines].join('\n');
-  return { ok, report, faults: wrong, databases: looked };
+  const title = `The backup of ${time} UTC ${ok ? 'is done' : 'FAILED'}.`;
+  return { ok, title, faults: wrong, databases: looked };
 }
 
 type BackedUp = Omit<Looked, 'name'> & { faults: string[] };
@@ -158,7 +154,7 @@ async function backUp({ project, volume }: Database, options: Options): Promise<
  * What Postgres says about a fault can have a row in it, and the report leaves
  * the server. The log has all of it.
  */
-const withoutData = (line: string) => line.replace(/ (DETAIL|CONTEXT|HINT|Command was):.*$/, '');
+const withoutData = (fault: string) => fault.replace(/ (DETAIL|CONTEXT|HINT|Command was):.*$/, '');
 
 const because = (what: string) => (error: Error) => {
   throw new Error(`${what}: ${error.message}`);

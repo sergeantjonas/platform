@@ -252,7 +252,7 @@ docker compose --project-name <name>_database logs --tail 50
 | `PULSE_KEY`         | the file with its key for pulse              | `/run/secrets/pulse-backups-key` |
 | `SERVER`            | the server it runs on, for pulse             | it does not start with `PULSE`   |
 
-```jsonc
+```json
 {
   "recipient": "age1…",
   "places": [
@@ -264,8 +264,7 @@ docker compose --project-name <name>_database logs --tail 50
       "identity": "/run/secrets/<the private key>"
     },
     { "kind": "backblaze", "bucket": "<name>", "keyId": "…", "key": "…" }
-  ],
-  "reportTo": "https://hc-ping.com/<the check>" // may be left out
+  ]
 }
 ```
 
@@ -274,14 +273,15 @@ docker compose --project-name <name>_database logs --tail 50
 - **`backblaze`** is a bucket there. Its key has to have `writeFiles` for that one bucket and nothing else, or the copy is not sent.
 - **`server`** is a server of our own that takes copies over SSH. `hostKey` is that server's own ed25519 key. With any other key nothing is sent, because someone in between could answer that a copy is stored. `identity` is a file in the container with the private key that signs in there, which only its owner may read. What that server has to do is below.
 
-**Every night** it takes each volume with the label `gg.vyoh.database-of`, one after the other. It dumps the database to `/backups/<name>/nightly-<time>.dump`, restores that in a Postgres of its own, and sends a sealed copy to every place as `<name>/nightly-<time>.dump.age`. The log says how that went, and so does the check at healthchecks.io when the settings have one:
+**Every night** it takes each volume with the label `gg.vyoh.database-of`, one after the other. It dumps the database to `/backups/<name>/nightly-<time>.dump`, restores that in a Postgres of its own, and sends a sealed copy to every place as `<name>/nightly-<time>.dump.age`. The log says how that went:
 
 ```
-The backup of 2026-12-27 02:30 UTC FAILED.
-
+backing up hello
 hello: 1.2 MB
+backing up notes
 notes: FAILED: it does not run
 disk: 41.3 GB free
+The backup of 2026-12-27 02:30 UTC FAILED.
 ```
 
 - **Dumps stay 14 days.** Old ones go only when there is a new one that could be restored, so a database that fails every night keeps its last good dumps. A dump that could not be restored ends in `.untested`, and stays until there is a newer one.
@@ -289,7 +289,7 @@ disk: 41.3 GB free
 - **Pulse hears of every night,** as `backups.<server>` and with a key of its own: the fact `gg.vyoh.backups`, with for each database the size of its dump, whether that could be restored, and where the copy went. It has to hear of the next one within 3 hours after that begins. When pulse does not take it, it goes again every 5 minutes, also after a restart, until the next night takes its place. When pulse says that it is wrong, with a 400, the log says why and it does not go again. The night is then late for pulse the next morning.
 - **To do a night right away,** remove `/backups/last-night.json` and restart the container.
 - **What only the administrator can make,** such as the extension `pg_stat_statements`, fails the test of that database, and then no copy of it is sent. A project cannot make such a thing itself, so someone did it by hand.
-- **What Postgres says about a row** that it cannot restore is only in the log, and not in the report.
+- **What Postgres says about a row** that it cannot restore is only in the log, and pulse does not hear it.
 - **A database that is not the deployer's** is backed up too when its volume has the label, with a name that no other has. Compose has to run it, from an image of Postgres 18 or older. Its database is called `app`, and `postgres` can sign in from inside the container without a password. Whoever owns what is in there, the test gives it to `app`. To restore such a dump where it came from, that owner has to be there first. The test uses `<volume>_test` as the name of a container and a volume, and removes what has that name.
 
 **A server that takes copies** gets `store <name>/nightly-<time>.dump.age <sha256>` as the command, and the copy as its input. It answers `stored <sha256>` once it has the whole copy, also when it had the same one already. It ends with code 2 and says `refused: <why>` when the same try will never work. After anything else the copy is tried again, three times in all. A try ends after 50 minutes, so the server can let one wait for another. The places after it wait as long.

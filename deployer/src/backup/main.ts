@@ -6,7 +6,6 @@ import { SERVERS } from '../../../packages/platform/src/lib/servers.ts';
 import { findDatabases } from './databases.ts';
 import { everyNight } from './every-night.ts';
 import { night } from './night.ts';
-import { reportTo } from './report.ts';
 import { parseSettings } from './settings.ts';
 import { toPulse } from './to-pulse.ts';
 
@@ -25,15 +24,11 @@ if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(BACKUP_AT)) {
 if (PULSE && !SERVERS.includes(SERVER)) {
   throw new Error(`SERVER is "${SERVER}". Set it to ${SERVERS.join(' or ')}.`);
 }
-const {
-  recipient,
-  places,
-  reportTo: address,
-} = parseSettings(await readFile(SETTINGS_FILE, 'utf8'));
+const { recipient, places } = parseSettings(await readFile(SETTINGS_FILE, 'utf8'));
 const RETRY_AFTER_MS = 15_000;
 const log = console.log;
 
-if (!PULSE && address === undefined) log('nobody hears how a night went: set PULSE');
+if (!PULSE) log('nobody hears how a night went: set PULSE');
 
 await everyNight({
   at: BACKUP_AT,
@@ -49,9 +44,6 @@ await everyNight({
       comesBackMs: 30_000,
       log,
     }),
-  report: async (result) => {
-    if (address !== undefined) await reportTo(address, result, RETRY_AFTER_MS, log);
-  },
   pulse: PULSE ? toPulse({ address: PULSE, key: PULSE_KEY, server: SERVER, log }) : undefined,
   log,
 });

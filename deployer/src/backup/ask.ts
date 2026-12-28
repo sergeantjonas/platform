@@ -10,8 +10,8 @@ export class Refused extends Error {}
 
 type Question = {
   headers?: Record<string, string>;
-  /** What to send, as a text or as the path of a file. Without either it only asks. */
-  send?: { text: string } | { file: string };
+  /** The path of a file to send. Without it, it only asks. */
+  send?: { file: string };
   /** For all of it, with the answer. */
   limitMs: number;
 };
@@ -31,7 +31,7 @@ export async function ask(what: string, url: string, question: Question): Promis
   return answer ?? {};
 }
 
-export async function askForText(what: string, url: string, { headers, send, limitMs }: Question) {
+async function askForText(what: string, url: string, { headers, send, limitMs }: Question) {
   const signal = AbortSignal.timeout(limitMs);
   // Not fetch with the file as a Blob: that keeps all of it in memory.
   const start = url.startsWith('https:') ? httpsRequest : httpRequest;
@@ -55,12 +55,12 @@ export async function askForText(what: string, url: string, { headers, send, lim
 }
 
 async function sendIt(request: ClientRequest, send: Question['send']): Promise<void> {
-  if (send && 'file' in send) {
+  if (send) {
     // Known before the first byte: Backblaze refuses a file of an unknown length.
     request.setHeader('content-length', (await stat(send.file)).size);
     await pipeline(createReadStream(send.file), request);
   } else {
-    request.end(send?.text);
+    request.end();
   }
 }
 

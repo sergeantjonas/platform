@@ -10,7 +10,6 @@ export type Schedule = {
   /** Where it keeps which night was the last one. */
   notePath: string;
   doNight: (startedAt: Date) => Promise<Result>;
-  report: (result: Result) => Promise<void>;
   /** Left out when nobody has to be told. */
   pulse?: ToPulse | undefined;
   log: (message: string) => void;
@@ -52,7 +51,7 @@ const TRIES = 3;
  * take yet goes again every five minutes, also after a restart. Never ends.
  */
 export async function everyNight(schedule: Schedule): Promise<void> {
-  const { at, notePath, doNight, report, pulse, log } = schedule;
+  const { at, notePath, doNight, pulse, log } = schedule;
   const { lookMs = LOOK_MS, tellAgainMs = TELL_AGAIN_MS, signal } = schedule;
   let last = await readNote(notePath, log);
   let said: string | undefined;
@@ -74,9 +73,7 @@ export async function everyNight(schedule: Schedule): Promise<void> {
         const { message } = error as Error;
         result = failed(`The backup of ${due} FAILED: ${message}`, message);
       }
-      log(`${result.report.split('\n')[0]}`);
-      // healthchecks.io warns by itself when it hears nothing.
-      await report(result).catch((error) => log(`could not report this night: ${error.message}`));
+      log(result.title);
       // One that began late can end after the next one had to begin. That one begins now.
       const nextBegins = Math.max(Date.parse(due) + DAY_MS, Date.now());
       const nextBefore = new Date(nextBegins + TAKES_AT_MOST_MS);
@@ -112,9 +109,9 @@ export async function everyNight(schedule: Schedule): Promise<void> {
 }
 
 /** One that did not get to its databases. */
-const failed = (report: string, fault: string): Result => ({
+const failed = (title: string, fault: string): Result => ({
   ok: false,
-  report,
+  title,
   faults: [fault],
   databases: [],
 });
