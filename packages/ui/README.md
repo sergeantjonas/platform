@@ -204,6 +204,8 @@ pnpm --filter @vyoh/ui run verify   # the tests, in the engines of Chrome, Safar
 
 The small project is in `tests/project`. Before the tests, `tests/project.ts` copies it to a folder outside this repo, installs this package there as npm would send it, and builds its page with each look and once without the plugin. A second page in it is drawn by a server.
 
+Playwright's engine of Safari does not have the styles that Safari on an iPhone brings along, such as a width and a height of 16 px for a radio button. A test adds that one. Look at a new part on a simulated iPhone as well.
+
 ### Pictures
 
 The pipeline takes a picture of each part and compares it with the one that was approved, in `tests/pictures`. One pixel that differs makes the job `ui` red. A picture shows a part in all its states, in light and in dark. There is one for each look with a mouse, in the engine of Chrome, and one with a finger, in the engine of Safari. Two more show the classes on a page without React, Tailwind and a reset, as the sign-in page has them.

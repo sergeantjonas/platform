@@ -106,6 +106,30 @@ test('a dialog that is higher than the window scrolls, up to its buttons', async
   await expect(dialog).toBeHidden();
 });
 
+// Safari on an iPhone has this in its own styles, and Playwright's engine of Safari does not.
+// The layer is below that of the parts, as the styles of a browser are.
+const onAnIPhone = '@layer theme { input[type="radio"] { width: 16px; height: 16px; } }';
+
+test('puts the edge of the switch around the whole word, also on an iPhone', async ({ page }) => {
+  await openPage(page);
+  await page.addStyleTag({ content: onAnIPhone });
+
+  const sizes = await page.locator('.ui-mode-switch label').evaluateAll((labels) =>
+    labels.map((label) => {
+      const [word, choice] = [label, label.querySelector('input') ?? label].map((part) => {
+        const { width, height } = part.getBoundingClientRect();
+        return [width, height];
+      });
+      return { word, choice };
+    }),
+  );
+  expect(sizes).toHaveLength(3);
+  for (const { word = [], choice = [] } of sizes) {
+    // The edge lies on that of the switch, so it is 1 px larger on each side.
+    expect(choice.map(Math.round)).toEqual(word.map((side) => Math.round(side + 2)));
+  }
+});
+
 // A look of its own, because ours hardly move.
 const moving = ':root { --duration: 200ms; --press: translateY(4px); --enter: translateY(9px); }';
 
