@@ -20,13 +20,11 @@ function countReloads(page: Page): () => number {
  */
 async function breakPage(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const { get } = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, 'format') ?? {};
-    Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', {
-      get() {
-        if ('mended' in window) return get?.call(this);
-        throw new Error('broken on purpose');
-      },
-    });
+    const { formatToParts } = Intl.DateTimeFormat.prototype;
+    Intl.DateTimeFormat.prototype.formatToParts = function (date) {
+      if ('mended' in window) return formatToParts.call(this, date);
+      throw new Error('broken on purpose');
+    };
   });
 }
 

@@ -144,7 +144,7 @@ The answer has `items`, and in `next` where the next page starts, which is `null
 - **Postgres writes the cursor.** A `Date` has only milliseconds, so with one in the cursor a list loses rows that were made in the same millisecond.
 - **A list needs an index on the same columns.** When all go in one direction, a plain one is right for both ways: `index().on(createdAt, id)`. For two directions it is `index().on(createdAt.desc().nullsFirst(), id)`. Drizzle makes something else of `desc()` alone, and Postgres then sorts the whole list for every page. After 150,000 rows a page took 0.2 ms, against 3.6 ms with an `offset`.
 - **Empty values come last,** in both directions. Such a column needs `desc()` in its index, without `nullsFirst()`. Far down it is still as slow as an `offset`, so sort by a column that is never empty where you can.
-- **Sort by columns of the table that the list is of.** One that comes with a `leftJoin` can be empty where its table says that it cannot.
+- **Sort by columns of the table that the list is of.** One that comes with a `leftJoin` can be empty where its table says that it cannot, and the next page is then a 400.
 - **A cursor of another order,** or one that somebody wrote by hand, is a 400. So give `answer` the query itself, and not its rows. On a request with a cursor, any value that Postgres cannot read or count with is taken for this. A fault of that kind in your own query is then a 400 too, and a 500 on the first page.
 - **`limit`** comes from the visitor, so its schema needs a most.
 
@@ -250,6 +250,32 @@ reloadAfterDeploy();
 ```
 
 A tab that was already open asks for files that are gone, and the server answers 404. This reloads the page then, once a minute at most. It needs a browser that allows storage, because it could go on forever without.
+
+## Dates, durations and sizes
+
+```ts
+import { dates, duration, en, size } from '@vyoh/server/dates';
+
+const { moment, day, time, dayOf, ago } = dates('Europe/Brussels', en);
+
+moment('2026-09-03T17:56:00Z'); // 3 Sept 2026, 19:56
+time('2026-09-03T17:56:00Z'); // 19:56
+day('2026-12-28', { weekday: true }); // Mon 28 Dec 2026
+dayOf('2026-09-03T22:30:00Z'); // 2026-09-04, the day it was in Brussels
+ago('2026-12-28T10:00:00Z', new Date()); // { text: '2 hours ago', changesIn: 3600000 }
+
+duration(7_859_000, en); // 2 h 10 min
+size(98_700, en); // 98.7 kB
+```
+
+For the server and for the page, and it loads nothing of either. The texts are the same in every browser and in Node. `Intl` does not promise that: Safari writes "3 Sep 2026 at 19:56" for the first one. React then draws a page again that the server had drawn already.
+
+- **A moment and a day are two things.** A moment has a time and a zone: `z.iso.datetime()` in a contract, and `timestamptz` in the database. A day has neither: `z.iso.date()` and `date`. Each function throws on the one in the place of the other, and on a moment without a zone. A day that is read as a moment is midnight in London, which is the day before in New York.
+- **The zone has no default,** because a server and a browser would each fill in their own. A tool for the owner names its zone in its code. For others, the page takes the zone of the visitor: `Intl.DateTimeFormat().resolvedOptions().timeZone`.
+- **The words come from the project,** `en` and `nl` are here. Another language is an object of the type `Words`, of about twenty words.
+- **`ago`** also says after how many milliseconds its text changes, a day at most. It is for what is over: a moment that is still to come is "just now".
+- **`duration`** takes milliseconds and has two units at most. **`size`** counts in thousands, as a disk and npm do. The 256 MB of memory that a container may have are 268 MB this way, because Docker counts in 1024.
+- **Other numbers** are the same in every browser with `Intl.NumberFormat`, as long as it gets a language.
 
 ## For tools
 
