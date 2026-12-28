@@ -75,6 +75,46 @@ test('a migration that somebody forgot to generate is seen', () => {
   expect(output).toMatch(/notes\.title is not there\nRun `pnpm db:generate`/);
 });
 
+const withTimes = (columns: string) =>
+  schema(`body: text().notNull(), ${columns}`).replace('text,', 'date, text, timestamp,');
+
+test('a new column for a moment without its zone, or a day that is a `Date`, is refused', () => {
+  work('no-zone', {
+    'src/server/db/schema.ts': withTimes(`at: timestamp(), on: date({ mode: 'date' })`),
+  });
+  const { status, output } = check();
+  expect(status, output).toBe(1);
+  expect(output).toMatch(/notes\.at is a moment without its zone\. Write .*withTimezone: true/);
+  expect(output).toMatch(/notes\.on is a day that comes back as a `Date`/);
+});
+
+test('one that is on main already is named, and does not stop another change', () => {
+  work('old-moment', {
+    'src/server/db/schema.ts': withTimes('at: timestamp()'),
+    [sql('20261202090000_at')]: 'alter table notes add at timestamp;',
+  });
+  const main = project.commit();
+  project.git('update-ref', 'refs/remotes/origin/main', main);
+  try {
+    project.write(
+      'src/server/db/schema.ts',
+      withTimes('at: timestamp(), better: timestamp({ withTimezone: true })'),
+    );
+    project.write(sql('20261203090000_better'), 'alter table notes add better timestamptz;');
+    const { status, output } = check();
+    expect(status, output).toBe(0);
+    expect(output).toMatch(/on main already, so they may stay:\n {2}notes\.at is a moment/);
+
+    project.write('src/server/db/schema.ts', withTimes('at: timestamp(), worse: timestamp()'));
+    const worse = check();
+    expect(worse.status, worse.output).toBe(1);
+    expect(worse.output).toContain('notes.worse is a moment');
+    expect(worse.output).not.toContain('notes.at is');
+  } finally {
+    project.git('update-ref', '-d', 'refs/remotes/origin/main');
+  }
+});
+
 test('a required column that is taken out needs a migration by hand first', () => {
   work('taken-out', { 'src/server/db/schema.ts': schema('') });
   const { status, output } = check();
@@ -215,6 +255,19 @@ test('a Drizzle that cannot read the schema.ts from before goes live without a m
   expect(together.output).toMatch(
     /schema\.ts of commit \w+ cannot be read with the packages that are installed now.*relations/s,
   );
+});
+
+test('a column for a moment does not stop an update of Drizzle either', () => {
+  const file = 'src/server/db/schema.ts';
+  work('new-drizzle-old-moment', {
+    [file]: `import { relations } from 'drizzle-orm';\nvoid relations;${withTimes('at: timestamp()')}`,
+    [sql('20261202090000_at')]: 'alter table notes add at timestamp;',
+  });
+  const before = project.commit();
+  project.write(file, withTimes('at: timestamp()'));
+  const update = onGitHub(project.commit(), before);
+  expect(update.status, update.output).toBe(0);
+  expect(update.output).toContain('Nothing says which columns are new');
 });
 
 test('a column that the code always fills in can become required in two halves', () => {
