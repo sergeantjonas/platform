@@ -35,13 +35,27 @@ async function openSheets(page: Page, look: (typeof LOOKS)[number]): Promise<voi
   if (look === 'neutral') await page.addStyleTag({ content: OUR_FONT });
 }
 
+/**
+ * Compares a part of the page that stands alone at the top. Chrome draws a round corner a
+ * little differently in another place, so a part that grows would change those below it.
+ */
+async function compare(page: Page, title: string, picture: string): Promise<void> {
+  const part = page.getByRole('region', { name: title, exact: true });
+  await part.evaluate((part) => {
+    for (let box = part; box.parentElement && box !== document.body; box = box.parentElement) {
+      for (const other of box.parentElement.children) {
+        if (other instanceof HTMLElement && other !== box) other.style.display = 'none';
+      }
+    }
+  });
+  await expect(part).toHaveScreenshot(`${picture}.png`);
+}
+
 for (const look of LOOKS) {
   for (const part of PARTS) {
     test(`${part} looks as approved, look ${look}`, async ({ page }) => {
       await openSheets(page, look);
-      await expect(page.getByRole('region', { name: part, exact: true })).toHaveScreenshot(
-        `${part}-${look}.png`,
-      );
+      await compare(page, part, `${part}-${look}`);
     });
   }
 }
@@ -50,9 +64,7 @@ for (const [name, title] of Object.entries(WITHOUT_REACT)) {
   test(`${name} looks as approved without React, Tailwind and a reset`, async ({ page }) => {
     await serveFiles(page.context());
     await openPage(page);
-    await expect(page.getByRole('region', { name: title, exact: true })).toHaveScreenshot(
-      `${name}.png`,
-    );
+    await compare(page, title, name);
   });
 }
 
