@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
 
 export type MessageAction = {
   /** What stands on the button, such as "Undo". */
@@ -10,6 +10,8 @@ type Message = { id: number; text: string; action: MessageAction | undefined };
 /** More of them would fill the screen of a phone. */
 const MOST = 3;
 const NONE: Message[] = [];
+/** How long nothing is said before a message, in milliseconds. */
+const SILENCE = 200;
 
 let messages = NONE;
 let newest = 0;
@@ -104,23 +106,28 @@ export function Messages({ close }: MessagesProps) {
   const says = last?.id === read.id ? read.place === here : isLast;
   const saying = says ? last?.id : undefined;
   const letters = last?.text.length ?? 0;
+  const [said, setSaid] = useState<number>();
   useEffect(() => {
     if (!saying) return;
+    const silence = setTimeout(() => setSaid(saying), SILENCE);
     // Not at once: a dialog that closes in the meantime can cut it off.
-    const timer = setTimeout(
+    const reading = setTimeout(
       () => {
         read = { id: saying, place: here };
       },
-      Math.max(1000, letters * 70),
+      SILENCE + Math.max(1000, letters * 70),
     );
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(silence);
+      clearTimeout(reading);
+    };
   }, [saying, letters, here]);
   return (
     <>
       {/* Always there, because a screen reader only hears of a change in what it knows. */}
       <div role="status" className="ui-only-read">
-        {/* Another element each time, or it would not hear the same words twice. */}
-        {says && last && <span key={last.id}>{last.text}</span>}
+        {/* Empty for a moment before each, or VoiceOver does not read the same words twice. */}
+        {saying && saying === said && <span>{last?.text}</span>}
       </div>
       <ol
         ref={list}

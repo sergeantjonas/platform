@@ -291,22 +291,33 @@ test.describe('a message', () => {
     await expect(status).toHaveText('');
     await status.evaluate((status) => {
       const heard: string[] = [];
+      let emptied = 0;
       Object.assign(window, { heard });
-      new MutationObserver((changes) => {
-        for (const { addedNodes } of changes) {
-          for (const node of addedNodes) heard.push(node.textContent ?? '');
-        }
+      new MutationObserver(() => {
+        const text = status.textContent ?? '';
+        if (!text) emptied = performance.now();
+        const isTooSoon = text && emptied && performance.now() - emptied < 150;
+        heard.push(isTooSoon ? `${text} Too soon.` : text);
       }).observe(status, { childList: true, characterData: true, subtree: true });
     });
     await button(page, 'Remove').click();
+    await expect(status).toHaveText('Page removed.');
     await button(page, 'Save').click();
+    await expect(status).toHaveText('Saved.');
     await button(page, 'Save').click();
+    await expect(list(page).getByRole('listitem')).toHaveCount(3);
+    await page.waitForTimeout(400);
     await list(page).getByRole('button', { name: 'Close' }).last().click();
     await expect(list(page).getByRole('listitem')).toHaveCount(2);
+    await page.waitForTimeout(400);
+    // VoiceOver needs the silence in between: without it, it does not read the second "Saved.".
     expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([
       'Page removed.',
+      '',
       'Saved.',
+      '',
       'Saved.',
+      '',
     ]);
   });
 
