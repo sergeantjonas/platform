@@ -1,5 +1,5 @@
 {
   "extends": "../../platform/settings/tsconfig.tools.json",
-  "include": [".", "../playwright.config.ts"],
+  "include": [".", "../playwright.config.ts", "../scripts"],
   "exclude": ["project"]
 }

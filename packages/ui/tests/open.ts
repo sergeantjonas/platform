@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 import { type Build, folderOfProject } from './project.ts';
@@ -5,10 +6,19 @@ import { type Build, folderOfProject } from './project.ts';
 const PACKAGE = join(import.meta.dirname, '..');
 
 /** Answers every address with the files of a folder, so any site can be tried without a server. */
-export async function serveFiles(context: BrowserContext, folder = PACKAGE): Promise<void> {
+export async function serveFiles(
+  context: BrowserContext,
+  folder = PACKAGE,
+  changeStyles = (css: string) => css,
+): Promise<void> {
   await context.route('**/*', (route) => {
     const { pathname } = new URL(route.request().url());
-    return route.fulfill({ path: join(folder, pathname.replace(/\/$/, '/index.html')) });
+    const path = join(folder, pathname.replace(/\/$/, '/index.html'));
+    if (!path.endsWith('.css')) return route.fulfill({ path });
+    return route.fulfill({
+      contentType: 'text/css',
+      body: changeStyles(readFileSync(path, 'utf8')),
+    });
   });
 }
 
@@ -17,7 +27,11 @@ export async function openPage(page: Page, look = 'platform', site = 'ui.vyoh.gg
 }
 
 /** Opens the page of the small project, as one of its builds has it. */
-export async function openProject(page: Page, build: Build, site = 'hello.vyoh.gg'): Promise<void> {
-  await serveFiles(page.context(), join(folderOfProject(), 'builds', build));
-  await page.goto(`https://${site}/`);
+export async function openProject(
+  page: Page,
+  build: Build,
+  { path = '/', changeStyles = (css: string) => css } = {},
+): Promise<void> {
+  await serveFiles(page.context(), join(folderOfProject(), 'builds', build), changeStyles);
+  await page.goto(`https://hello.vyoh.gg${path}`);
 }

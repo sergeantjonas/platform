@@ -5,6 +5,7 @@ import { StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Alert, AlertDescription, AlertTitle } from './shadcn/alert.tsx';
 import { Textarea } from './shadcn/textarea.tsx';
+import { Sheets } from './sheets.tsx';
 import './styles.css';
 
 const PROJECTS = [
@@ -103,8 +104,6 @@ function Page() {
 const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
-    <StrictMode>
-      <Page />
-    </StrictMode>,
+    <StrictMode>{location.search === '?sheets' ? <Sheets /> : <Page />}</StrictMode>,
   );
 }
