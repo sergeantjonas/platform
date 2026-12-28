@@ -1,6 +1,6 @@
 # Pulse and the console
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1, 2, 3 and 12 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. The first version after 0.6.0 can take over a contract. `vyoh-argus` answers on the web since 2026-12-28, and has no deployer yet. No project has a secret yet, none is on the second server, and nothing of pulse runs.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1, 2, 3, 5 and 12 of the build steps at the end are done. `vyoh` opens the secrets of projects since that day, and its deployer takes only its own projects from the list. The packages know secrets from version 0.5.0 on, and servers from 0.6.0. The first version after 0.6.0 can take over a contract. `vyoh-argus` answers on the web since 2026-12-28, and has no deployer yet. No project has a secret yet, none is on the second server, and nothing of pulse runs. Its code is in [`pulse`](https://github.com/sergeantjonas/pulse) since 2026-12-28.
 
 Every deploy, backup and server tells pulse what happened, and by when it will report again. When something fails or stays away, pulse sends one message to Discord, which changes to "solved" by itself. It replaces `notify.vyoh.gg`, which only passes on messages. The console shows the owner what runs where and what needs them. Both are projects on the second server, `vyoh-argus`. Grafana shows the logs and numbers of both servers there. Until 2026-12-28 pulse was called the hub and the console the devhub, so older pull requests and notes use those names.
 
@@ -84,7 +84,7 @@ Pulse needs the addresses of its Discord channels, and a project cannot get any 
 
 ## A fact
 
-A sender posts a fact to `https://pulse.vyoh.gg/facts`, as a [CloudEvent](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md), an open standard for the envelope:
+A sender posts a fact to `https://pulse.vyoh.gg/api/facts`, as a [CloudEvent](https://github.com/cloudevents/spec/blob/v1.0.2/cloudevents/spec.md), an open standard for the envelope:
 
 ```json
 {
@@ -112,10 +112,23 @@ Pulse decides on three things in `data`. The rest is for the console.
 | `nextBefore` | the time before which the next fact has to come |
 | `text` | why it failed or was skipped; needed for both, and at most 500 characters |
 
+In these types pulse also reads what the rules below need. Any other field is welcome, and is kept as it is.
+
+| Type | Subject | Pulse reads |
+|---|---|---|
+| `gg.vyoh.server`, the report of every minute | the server | `projects` with `name`, `address` and `live`, `containers` with `name`, and `databases` |
+| `gg.vyoh.container` | the project and the container, such as `vyoh-gg/api` | |
+| `gg.vyoh.deploy` | the project | |
+| `gg.vyoh.restore` | the project whose database was restored | `dumpedAt`, when the dump was made |
+| `gg.vyoh.backups` | the server | `databases` with `name` |
+
+The exact form is in the `contract.json` of pulse. A new type or field can be added at any time, and each step that brings a sender adds what it needs.
+
 - **Doubles.** The standard says that `source` and `id` together are unique. A sender can therefore send the same fact again without harm. The id of a night holds the time at which its round ended, so a night that is done again is a new fact.
 - **Senders are a list in pulse's code.** It says for each one on which server it runs, which types it sends, and whether `nextBefore` has to be there. It also has the hash of its key. The keys are random and long, so the hash may be public. A new sender is a pull request in pulse, and no secret travels to it.
 - **A sender keeps a fact until pulse says that it has it.** For a state, such as "the server is alive", only the newest counts. For deploys, the history file of the deployer is the queue. It has no reason for a failure yet, and no line when a site cannot be brought back, so it gets both. The other programs on the servers keep their last report and try again every five minutes. The bot and the drill try three times and then end with an error.
 - **How long.** Of the reports and checks that come every minute, pulse keeps the newest and each change of state. It keeps all other facts for 180 days.
+- **A report names everything** that its server has, also a container that does not run. What the newest one leaves out no longer exists for pulse, and neither do its problems. So a deployer that cannot read its containers sends no report.
 - **Between projects.** A fact such as "episode ready" fits the same envelope and address. Pulse passes nothing on until the first project listens.
 
 **The time comes from the sender,** because the schedule is there already. A list of schedules in pulse was the other option, and would have to agree with every program.
@@ -127,9 +140,9 @@ A signal is a source, a type and a subject together, such as the nightly backups
 | State | When |
 |---|---|
 | fine | the last fact was `ok` or `skipped`, and the next is not late |
-| failed | the last fact was `failed` |
+| failed | the last fact was `failed`, a site failed three checks in a row, or a report came with a clock that is more than a minute off |
 | late | `nextBefore` has passed |
-| unknown | nothing was heard yet, or the server that reports it is silent |
+| unknown | nothing was heard yet, the server that reports it is silent, or facts could not come in |
 
 Failed and late open a problem, and the next good fact closes it.
 
@@ -137,14 +150,17 @@ Failed and late open a problem, and the next good fact closes it.
 
 **One cause is one problem:**
 
-- When a server is silent, what it reports becomes unknown and opens no problem. Its sites keep a state of their own, because pulse checks them itself. When they answer, the problem says that only the deployer is silent. When none of them does, they are part of the problem of the server.
-- A server is silent after 5 minutes, and a site is down after 3. So a problem with a site waits, for at most 5 minutes, while the last report of its server is more than 2 minutes old.
-- A site that is down while a container or a deploy of the same project has an open problem is part of that problem.
+- When a server is silent, what it reports becomes unknown and opens no problem. Its sites keep a state of their own, because pulse checks them itself. When they answer, the problem says that only the deployer is silent. When none of them does, they are part of the problem of the server. A fact that comes in after the server fell silent still counts, so a backup that fails then is a problem of its own.
+- A server is silent after 5 minutes, and a site is down after 3. So a problem with a site waits, for at most 5 minutes, while the last report of its server is more than 2 minutes old. So does anything of that server that is late. Right after pulse was away it waits for as long as nothing is called late.
+- A site that is down while a container or a deploy of the same project has an open problem is part of that problem. For a deploy that is only so when the site went down with it, and not more than 5 minutes later: that problem stays open until the next good deploy, and would hide every outage until then.
 - Sites that depend on one thing, such as those on the media server, form a group in pulse's code. When a whole group fails, or every site of a server, that is one problem. When both are true, it is the problem of the server.
-- When all servers are silent and outside sites answer, nothing reaches pulse. That is one problem too.
-- When no other server and no outside site can be reached, pulse itself is cut off. Nothing else is sent until a good round after it.
+- When all servers are silent and outside sites answer, nothing reaches pulse. That is one problem too. A server that is down for sure, because its sites do not answer either, keeps its own.
+- When no other server and no outside site can be reached, pulse itself is cut off. Nothing else is sent until a good round after it. That is also so while reports still come in, because pulse then has no way out to Discord either.
+- When the checks of the sites stop, that is one problem, and what was known of a site stays.
 
-**When pulse was away or cut off,** it calls nothing late for 10 minutes, so the senders can catch up. When that took more than an hour, or its database was restored, facts can be missing for good. What is overdue then becomes unknown until its next fact, for at most 26 hours, and one message says since when pulse was away. A restore is done by the deployer, which reports it, so pulse also knows that of itself.
+**When pulse was away or cut off,** it calls nothing late for 10 minutes, so the senders can catch up. When that took more than an hour, or its database was restored, facts can be missing for good. What is overdue then becomes unknown until its next fact, for at most 26 hours, and one message says since when pulse was away. The report of a server is an exception: the next one comes within a minute, so it is late after the 10 minutes. After a restore, what only comes when something changes, such as a deploy, is unknown for 26 hours too. A restore is done by the deployer, which reports it, so pulse also knows that of itself.
+
+**When a server comes back, or facts arrive again after nothing reached pulse,** what is overdue gets the same 10 minutes, and the sites of that server get 3. A server that was away for less than 5 minutes was never called silent, and gets them too.
 
 **A project that leaves the list** takes its deploys and its site with it. Its database stays and is still backed up, so that signal stays too. A sender that stops for good leaves pulse's list.
 
@@ -222,7 +238,7 @@ From top to bottom: what needs the owner, the servers, the projects, the jobs, a
 - **When pulse does not answer,** everything on the page is unknown, with the age of the last answer.
 - **A backup is only fine** when it was made, tested and stored in every place. Until vyoh.gg and Engram have moved onto the platform, their backups are not in the console.
 
-The console has no database: everything comes from `GET /state` of pulse. That is the first contract between two projects. The console keeps a copy of pulse's `contract.json`, with the commit that it came from, and gets its types from it. `pnpm platform contract take` writes both, as [`starter.md`](starter.md) describes under "Contracts".
+The console has no database: everything comes from `GET /api/state` of pulse. That is the first contract between two projects. The console keeps a copy of pulse's `contract.json`, with the commit that it came from, and gets its types from it. `pnpm platform contract take` writes both, as [`starter.md`](starter.md) describes under "Contracts".
 
 ## Logs and numbers
 
@@ -286,8 +302,13 @@ Each step fits one session and can be merged on its own. What goes to a server, 
    - **Without a deployer** there is no list, and nginx then knows no project. In the trial it knew them as soon as the list was there.
    - **Nothing warns yet** when a renewal on argus fails. From step 11 on, pulse warns when a quarter of the certificate's time is left. The first one is valid until 2027-03-27.
 4. **argus runs projects,** in `infra`. The role for the deployer and the backups, with their keys, and `make-backup-keys.mjs` that also makes those for argus. Done when a throwaway project with a database and a secret goes live there through `launch`, a broken version of it goes back, and its backup is opened with `platform backup drill`.
-5. **Pulse finds problems.** The project `pulse`: `/facts`, the list of senders, the states and `GET /state`, with their contract. Done when the tests, with a clock of their own, cover each state and each rule for one cause. They also cover a double, a wrong key, a sender that never came, pulse being away for five minutes and for a day, and the check container. The list of senders starts with those of the tests only. Steps 7, 9, 10 and 15 each add their own, or pulse would call them late before they exist.
-6. **Pulse tells the owner.** Discord, the table of messages, the reminder, and pulse goes live on argus. Done when a fact sent by hand becomes late, gives a message, and that message changes after the next fact. In the tests, a changed row changes the message, a good fact can send one, and a row without a message still gives a problem in `GET /state`. Discord that is away for a while loses nothing.
+5. **Pulse finds problems.** Done on 2026-12-28. The project `pulse`: `/api/facts`, the list of senders, the states and `GET /api/state`, with their contract. Done when the tests, with a clock of their own, cover each state and each rule for one cause. They also cover a double, a wrong key, a sender that never came, pulse being away for five minutes and for a day, and the check container. The list of senders is empty until step 6, and the tests have their own: the key of a test is public, so anyone could report with it. Steps 7, 9, 10 and 15 each add their own senders, or pulse would call them late before they exist.
+
+   - **The addresses are under `/api`,** as in every project. The plan first had `/facts` and `/state`.
+   - **Tried with random faults,** 203 runs of 25 steps on the merged code: servers that fall silent, sites, containers and deploys that fail, and pulse that is away, with everything repaired at the end. Every problem closed, nothing stayed wrong without a problem, and nothing was in two problems at once.
+   - **A round** with 136 signals takes 2 ms on the laptop, and an answer of the state 2 ms and 51 kB.
+   - **The repo exists and nothing is live.** The pipeline checks and uploads the image, and leaves out the deploy until `launch` runs in step 6.
+6. **Pulse tells the owner.** Discord, the table of messages, the reminder, and pulse goes live on argus. Done when a fact sent by hand becomes late, gives a message, and that message changes after the next fact. In the tests, a changed row changes the message, a good fact can send one, and a row without a message still gives a problem in `GET /api/state`. Discord that is away for a while loses nothing.
 7. **The deployers report.** The report of every minute, containers, deploys with their reason in the history, and the numbers that Prometheus will fetch. A container is named by its project and its own name, such as `vyoh-gg/api`, and a project is live when all of its containers are. Done when a failed deploy of the throwaway project, a container that keeps stopping and a deployer that is stopped each give one message, and a restart of argus gives none.
 8. **`vyoh` watches pulse.** The deployer's own message and its daily repeat, the outside check, and the daily look at both ways out. Done when `vyoh` sends a message once pulse is stopped, and also when pulse has a wrong address of Discord. With both addresses wrong, the mail comes, after about 50 minutes, and the check stays down.
 9. **The backups report,** and `platform backup drill` too. Done when a night with a database that does not run gives one message, and doing it again after the repair closes that. The check of the nightly backups at healthchecks.io goes.
@@ -296,7 +317,7 @@ Each step fits one session and can be merged on its own. What goes to a server, 
 12. **A project takes over a contract,** in `platform`. Done on 2026-12-28. The command that fetches the copy and makes the types, and its check in `verify`. Done when a field that the copy uses and the owner removed makes `verify` red.
 
     - **Tried with the contract of `hello`** in a throwaway project. Every check passed, and its image answered with data of the live `hello`, read with the types of the copy. `hello` has not removed anything from its contract, so only the tests show a removed field.
-    - **For step 13:** the route `GET /state` of pulse has to name `console` as a user. Otherwise every route of pulse counts for the console, also those for the senders.
+    - **For step 13:** the route `GET /api/state` of pulse names `console` as its user. Otherwise every route of pulse counts for the console, also those for the senders.
 13. **The console.** Steps 3 to 6 of the design system come right before it ([`design-system.md`](design-system.md)), and the design brief exists since step 1 there. The page uses the parts of `@vyoh/ui` and the look of the platform's own pages, and has the switch for light and dark. Done when it shows each state, also while pulse is stopped, at phone and desktop size, in light and dark, without errors that axe can find. A choice by hand holds after a reload.
 14. **Logs and numbers.** `monitoring/` in `platform`, the Compose files and the entry for `logs.vyoh.gg` in `infra`. Done when a line of `hello` and one of the system log are found in Grafana, and nothing is missing after argus was away for ten minutes. A request without a key cannot write, a container of a project cannot reach the stores, and the memory is measured on both servers.
 15. **The old senders move.** By then Engram and vyoh.gg run on the platform (steps 9 to 21 of the move), so their backups are in the nightly round and vyoh.gg sends nothing. What is left is `/messages` in pulse, Engram's address, and its nightly jobs. Engram keeps the last result of each job in its database, and sends it again until pulse has it. The check of the walker, the program on the media server that reads Engram's library, stays until Engram reads that library itself. Done when a message and a failed job of Engram reached pulse. Then `notify.vyoh.gg` is switched off.
