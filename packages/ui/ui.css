@@ -572,14 +572,16 @@
    * Then the frame has a `tabindex`, for the keyboard.
    */
   .ui-table-frame {
-    --ui-first: min(45vw, 14rem);
     box-sizing: border-box;
+    width: 100%;
+    /* The first column can take a part of the frame, and not of the window. */
+    container-type: inline-size;
     overflow-x: auto;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--card);
     /* What has the focus does not end up below the first column. */
-    scroll-padding-left: var(--ui-first);
+    scroll-padding-left: 45%;
 
     &[tabindex] {
       /* A shade on the right for as long as there is more. The first moves along, over it. */
@@ -619,8 +621,18 @@
       vertical-align: middle;
       white-space: nowrap;
     }
-    tbody :is(th, td) {
+    :is(thead ~ *, tbody ~ *) tr > *,
+    tr ~ tr > * {
       border-top: 1px solid var(--border);
+    }
+    /* Also while everything fits. If the size of a column followed from that, a table could
+       fit only while it scrolls, and go back and forth for ever. */
+    :is(th, td):first-child {
+      box-sizing: border-box;
+      max-width: 45cqi;
+      border-right: 1px solid transparent;
+      /* Only a word that is longer than that breaks. */
+      overflow-wrap: break-word;
     }
     tbody th {
       font-weight: 500;
@@ -638,13 +650,9 @@
     position: sticky;
     left: 0;
     z-index: 1;
-    box-sizing: border-box;
-    max-width: var(--ui-first);
-    border-right: 1px solid var(--border);
+    border-right-color: var(--border);
     /* Not see-through, also in a look with cards that are. */
     background: linear-gradient(var(--card), var(--card)) var(--background);
-    /* Only a word that is longer than that breaks. */
-    overflow-wrap: break-word;
   }
   .ui-table th:has(> .ui-sort) {
     padding: 0;
@@ -702,6 +710,7 @@
 
   /* Bars have the colour of their text, so a project gives them another with `color`. */
   .ui-bar {
+    --share: 0;
     display: block;
     box-sizing: border-box;
     height: 0.25rem;
@@ -740,6 +749,7 @@
     padding: 0;
     color: var(--muted-foreground);
     font: 400 0.75rem / 1.3 var(--font-sans);
+    overflow-wrap: anywhere;
     list-style: none;
     text-align: center;
 

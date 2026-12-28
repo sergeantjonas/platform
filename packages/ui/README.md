@@ -108,7 +108,7 @@ A test finds a choice by its role, as in `page.getByRole('radio', { name: 'Dark'
 
 A test that measures colours in a dialog right after it opens asks for less movement first, with `page.emulateMedia({ reducedMotion: 'reduce' })`. The dialog is still appearing otherwise, and paler.
 
-What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.31 and the time 0.25, or 0.85 for those three together. The styles of all parts together add 2.8 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, and a field, a select or a checkbox 0.3, or 0.42 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.34 and the time 0.16, or 0.98 for those three together. The styles of all parts together add 2.9 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
 
 ## Tooltip, popover and message
 
@@ -153,7 +153,8 @@ A test finds a message by its text in the list, as in `page.getByRole('listitem'
 import { Bar, Bars } from '@vyoh/ui/bars';
 import { RelativeTime } from '@vyoh/ui/relative-time';
 import { SortHeading, Table } from '@vyoh/ui/table';
-import { dates, en } from '@vyoh/server/dates';
+import { dates, en, size } from '@vyoh/server/dates';
+import type { ReactNode } from 'react';
 
 const { ago } = dates('Europe/Brussels', en);
 // The address of the page is checked with the same names as the request to the server.
@@ -194,7 +195,7 @@ const link = (props: { className: string; children: ReactNode }, next: Sort) => 
 />
 ```
 
-- **`Table`** is the browser's own `<table>` in a frame. Where it is too wide, as on a phone, the first column stays in view and the others scroll inside the frame, with a shade where there is more. Only then can the keyboard get to the frame. Words wrap before a table scrolls, so give a cell `white-space: nowrap` where that is ugly. `className` and `style` are for the frame, and the rest is for the table.
+- **`Table`** is the browser's own `<table>` in a frame. Where it is too wide, as on a phone, the first column stays in view and the others scroll inside the frame, with a shade where there is more. Only then can the keyboard get to the frame. Words wrap before a table scrolls, so give a cell `white-space: nowrap` where that is ugly. The first column takes less than half of the frame. The frame is as wide as its place, and has no width of its own from what is in it. `className` and `style` are for the frame, and the rest is for the table.
 - **The first cell of a row** is a `<th scope="row">`, which a screen reader says with each other cell. `ui-number` on a heading and its cells puts figures on the right, below each other.
 - **`SortHeading`** draws a link, so an order can be sent to someone, and the back button undoes it. `sort` is as it stands in the address: `name` goes up and `-name` down. `next` is what a click asks for: this column, or the other direction when it is sorted by it already. A screen reader hears the direction with the heading. The table sorts nothing itself. When the list has a next page, the server has to do it, or only the rows that are there would be sorted.
 - **`Bar`** is how much of a whole is used. It is 4 px high and as wide as its place. A screen reader passes over it, because the numbers belong beside it as text. When they are not there, give them as `label`.

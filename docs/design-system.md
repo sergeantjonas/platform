@@ -107,7 +107,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 
 **The parts are styled with plain CSS classes** that read only tokens. Keycloak can pass a class name to a page and nothing else, so a variant is a class too: `ui-button ui-button-primary`. A class of Tailwind in a project wins over them.
 
-**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.29, and field, select and checkbox 0.42 together. The CSS of all parts together adds 2.8 kB to its styles. It stays one file: the sign-in page would save about 2 kB of its 50 without the parts that it does not use.
+**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.29, and field, select and checkbox 0.42 together. The CSS of all parts together adds 2.9 kB to its styles. It stays one file: the sign-in page would save about 2 kB of its 50 without the parts that it does not use.
 
 **The open list of a select** has our look in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system, below a field that looks the same everywhere. A select of Base UI has its look in every browser, for 43 kB.
 
@@ -122,7 +122,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 - **A tooltip does not show on a phone,** where nothing hovers. A screen reader reads it there too. It is never the only place for something that matters.
 - **A message goes after 8 seconds,** and one with something to do, such as "Undo", stays until someone closes it. In an open dialog the dialog shows the messages, because all that is outside it is dead.
 
-**Table, bars and time are small parts of our own.** They add 0.85 kB together. A library for tables is 36 kB, and one for charts 195.
+**Table, bars and time are small parts of our own.** They add 1.0 kB together. A library for tables is 36 kB, and one for charts 195.
 
 - **A table** is the browser's own, in a frame. On a phone the first column stays in view and the others scroll. A heading that sorts is a link, so the order is in the address, and `aria-sort` says it to a screen reader. The page or the server sorts, and not the table.
 - **Bars** show how much of a whole is used, or a few values after each other. The values stand there as text, so who does not see the bars or their colours reads the same. A bar that is late or broken has a shape too. A line, two series and values below zero wait for a page that needs them.

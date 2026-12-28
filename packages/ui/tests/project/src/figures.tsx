@@ -5,7 +5,7 @@ import { SortHeading, Table } from '@vyoh/ui/table';
 import { type ReactNode, useState } from 'react';
 
 const PROJECTS = [
-  { name: 'hello', server: 'vyoh', memory: 71, live: '2026-12-26' },
+  { name: 'hello', server: 'vyoh', memory: 171, live: '2026-12-26' },
   { name: 'artifacts', server: 'vyoh', memory: 104, live: '2026-12-28' },
   { name: 'status.vyoh.gg', server: 'argus', memory: 18, live: '2026-12-27' },
 ];

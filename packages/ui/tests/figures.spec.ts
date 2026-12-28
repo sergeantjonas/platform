@@ -35,12 +35,12 @@ test.describe('a table', () => {
     await page.keyboard.press('Enter');
     await expect(heading('Memory')).toHaveAttribute('aria-sort', 'descending');
     await expect(heading('Name')).not.toHaveAttribute('aria-sort');
-    expect(await names(page)).toEqual(['artifacts', 'hello', 'status.vyoh.gg']);
+    expect(await names(page)).toEqual(['hello', 'artifacts', 'status.vyoh.gg']);
     await expect(link('Memory')).toBeFocused();
 
     await page.keyboard.press('Enter');
     await expect(heading('Memory')).toHaveAttribute('aria-sort', 'ascending');
-    expect(await names(page)).toEqual(['status.vyoh.gg', 'hello', 'artifacts']);
+    expect(await names(page)).toEqual(['status.vyoh.gg', 'artifacts', 'hello']);
   });
 
   test('is large enough to touch in its headings', async ({ page, isMobile }) => {
@@ -84,6 +84,36 @@ test.describe('a table', () => {
       .toBeGreaterThanOrEqual((first?.x ?? 0) + (first?.width ?? 0) - 1);
   });
 
+  test('comes to rest with a long first word, which leaves room for the others', async ({
+    page,
+  }) => {
+    await open(page);
+    await table(page)
+      .getByRole('rowheader')
+      .first()
+      .evaluate((cell) => cell.replaceChildren('someone.with.a.long.name@'.repeat(3)));
+    const changes = await frame(page).evaluate(async (frame) => {
+      let count = 0;
+      let restless = 0;
+      new MutationObserver((all) => (count += all.length)).observe(frame, { attributes: true });
+      const frames = async (many: number) => {
+        for (let i = 0; i < many; i++) await new Promise(requestAnimationFrame);
+      };
+      const most: number[] = [];
+      for (let width = 200; width <= 900; width += 20) {
+        frame.style.width = `${width}px`;
+        await frames(3);
+        const before = count;
+        await frames(5);
+        restless += count - before;
+        const first = frame.querySelector('th')?.getBoundingClientRect().width ?? 0;
+        if (first > width / 2) most.push(width);
+      }
+      return { restless, most };
+    });
+    expect(changes).toEqual({ restless: 0, most: [] });
+  });
+
   test('is no stop for the keyboard when everything fits', async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 700 });
     await open(page);
@@ -114,7 +144,11 @@ test.describe('bars', () => {
     expect(heights).toEqual([64, 32, 0]);
   });
 
-  test('differ from the page with a few colours of someone’s own', async ({ page }) => {
+  test('differ from the page with a few colours of someone’s own', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(browserName !== 'chromium', 'Only there Playwright forces the colours of a ground.');
     await page.emulateMedia({ forcedColors: 'active' });
     await open(page);
     const colours = await page.evaluate(() => {
@@ -149,6 +183,8 @@ test.describe('a time', () => {
 
     await page.getByRole('button', { name: 'An hour earlier' }).click();
     await expect(minutes(page)).toHaveText('66 min ago');
+    await page.clock.runFor(60_000);
+    await expect(minutes(page)).toHaveText('67 min ago');
   });
 
   test('stands still in a hidden tab, and is right when it is back', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ComponentProps, type ReactNode, useLayoutEffect, useRef, useState } from 'react';
 
 export type TableProps = Omit<ComponentProps<'table'>, 'aria-label'> & {
   /** The name of the table, for a screen reader. */
@@ -12,10 +12,13 @@ export type TableProps = Omit<ComponentProps<'table'>, 'aria-label'> & {
 export function Table({ label, className = '', style, ...props }: TableProps) {
   const frame = useRef<HTMLDivElement>(null);
   const [scrolls, setScrolls] = useState(false);
-  useEffect(() => {
+  // Before the first picture, or the column would only stay in view from the second on.
+  useLayoutEffect(() => {
     const element = frame.current;
     if (!element) return;
-    const size = new ResizeObserver(() => setScrolls(element.scrollWidth > element.clientWidth));
+    const look = () => setScrolls(element.scrollWidth > element.clientWidth);
+    look();
+    const size = new ResizeObserver(look);
     // The frame for a window that changes, and the table for rows that do.
     for (const part of [element, ...element.children]) size.observe(part);
     return () => size.disconnect();
