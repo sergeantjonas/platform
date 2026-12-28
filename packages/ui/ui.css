@@ -47,6 +47,7 @@
     transition-timing-function: var(--ease);
   }
   .ui-button-icon {
+    border-top-left-radius: 7px;
     flex-shrink: 0;
     width: var(--ui-height);
     padding: 0;
