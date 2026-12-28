@@ -1,4 +1,4 @@
-import { createServer, type Server } from '@vyoh/server';
+import { type AppOptions, createServer, type Server } from '@vyoh/server';
 import { afterEach, expect, test } from 'vitest';
 import { startApp } from './start-app.ts';
 
@@ -6,8 +6,13 @@ let app: Server | undefined;
 afterEach(() => app?.close());
 
 /** Asks as nginx does, from its own address, with these headers. */
-async function askAsNginx(headers: Record<string, string>) {
-  app = createServer({ name: 'test', logger: false, toJsonSchema: (schema) => schema });
+async function askAsNginx(headers: Record<string, string>, options: AppOptions = {}) {
+  app = createServer({
+    name: 'test',
+    logger: false,
+    toJsonSchema: (schema) => schema,
+    ...options,
+  });
   app.register(async (api: Server) => {
     api.get('/who', async ({ ip, host, protocol }) => ({ ip, host, protocol }));
   });
@@ -27,13 +32,24 @@ test('without nginx it is the one that the server sees', async () => {
 });
 
 test('a visitor cannot say which site was asked for', async () => {
-  const seen = await askAsNginx({
-    host: 'hello.vyoh.gg',
-    'x-forwarded-host': 'example.com', // nginx passes it on as it came
-    'x-forwarded-proto': 'https', // and writes this one itself
-  });
+  let first: string | undefined;
+  const seen = await askAsNginx(
+    {
+      host: 'hello.vyoh.gg',
+      'x-forwarded-host': 'example.com', // nginx passes it on as it came
+      'x-forwarded-proto': 'https', // and writes this one itself
+    },
+    {
+      // The earliest hook that can be added from outside.
+      beforeRoutes: (early) =>
+        early.addHook('onRequest', async ({ host }) => {
+          first = host;
+        }),
+    },
+  );
 
   expect(seen).toMatchObject({ host: 'hello.vyoh.gg', protocol: 'https' });
+  expect(first).toBe('hello.vyoh.gg');
 });
 
 test('the log says what was asked, and not by whom', async () => {

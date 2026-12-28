@@ -60,7 +60,8 @@ export function createServer(options: ServerOptions): Server {
 /**
  * nginx is right in front of a project, and puts the address that it sees at the end
  * of `X-Forwarded-For`. The visitor can have typed what stands before that, so this
- * trusts one step and no more.
+ * trusts one step and no more. It believes whoever connects, which on the server can
+ * only be nginx or something on that machine: the deployer opens the port to no one else.
  */
 const isNginx = (_address: string, step: number): boolean => step === 0;
 
@@ -75,7 +76,7 @@ function forgetForwardedHost(request: FastifyRequest, _reply: unknown, done: () 
 const describe = ({ method, url, headers }: FastifyRequest) => ({
   method,
   url,
-  // Before the hook above, so not `request.host`.
+  // Not `request.host`: the first line about a request comes before the hook above.
   host: headers.host ?? '',
 });
 
