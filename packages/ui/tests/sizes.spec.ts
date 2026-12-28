@@ -23,6 +23,7 @@ const LIMITS: Record<string, number> = {
   disclosure: 200,
   field: 505,
   form: 1950,
+  'list-end': 1310,
   message: 1350,
   'mode-switch': 640,
   popover: 1070,

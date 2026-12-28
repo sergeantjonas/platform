@@ -21,6 +21,7 @@ const PARTS = [
   'message',
   'table',
   'bars',
+  'list-end',
 ];
 /** Parts of the test page, where the browser's own styles are still there. */
 const WITHOUT_REACT = {

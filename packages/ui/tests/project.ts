@@ -35,8 +35,11 @@ export default function makeProject(): () => void {
     cpSync(join(import.meta.dirname, 'project'), project, { recursive: true });
     cpSync(join(TEMPLATE, '_pnpm-workspace.yaml'), join(project, 'pnpm-workspace.yaml'));
     change(join(project, 'tsconfig.json'), '../../../platform/settings', SETTINGS);
-    // As the page of a project asks its server, so that a form gets a real refusal.
-    cpSync(join(PACKAGE, '../server/page/ask.ts'), join(project, 'src/ask.ts'));
+    // As the page of a project asks its server, so that a form gets a real refusal, and a
+    // list its real pages.
+    for (const file of ['ask.ts', 'query.ts']) {
+      cpSync(join(PACKAGE, '../server/page', file), join(project, 'src', file));
+    }
     const { dependencies, devDependencies } = JSON.parse(
       readFileSync(join(PACKAGE, 'package.json'), 'utf8'),
     );

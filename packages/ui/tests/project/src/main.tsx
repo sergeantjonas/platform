@@ -10,6 +10,7 @@ import { createRoot } from 'react-dom/client';
 import { FiguresPage } from './figures.tsx';
 import { FormPage } from './form.tsx';
 import { CornersPage, LayersPage } from './layers.tsx';
+import { ListPage } from './list.tsx';
 import { Alert, AlertDescription, AlertTitle } from './shadcn/alert.tsx';
 import { Textarea } from './shadcn/textarea.tsx';
 import { Sheets } from './sheets.tsx';
@@ -181,6 +182,8 @@ if (root) {
     '?figures': <FiguresPage />,
     '?form': <FormPage />,
     '?layers': <LayersPage />,
+    '?list': <ListPage />,
+    '?list-by-hand': <ListPage onlyByHand />,
     '?corners': <CornersPage />,
   };
   createRoot(root).render(<StrictMode>{pages[location.search] ?? <Page />}</StrictMode>);

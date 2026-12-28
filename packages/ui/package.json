@@ -41,6 +41,10 @@
       "types": "./dist/form.d.ts",
       "default": "./dist/form.js"
     },
+    "./list-end": {
+      "types": "./dist/list-end.d.ts",
+      "default": "./dist/list-end.js"
+    },
     "./message": {
       "types": "./dist/message.d.ts",
       "default": "./dist/message.js"
@@ -99,7 +103,7 @@
     "approve": "node scripts/approve.ts",
     "build": "rm -rf dist && tsc",
     "page": "vite --open /page/",
-    "project": "pnpm run build && cp ../server/page/ask.ts tests/project/src && vite tests/project --open",
+    "project": "pnpm run build && cp ../server/page/ask.ts ../server/page/query.ts tests/project/src && vite tests/project --open",
     "test": "playwright test",
     "verify": "pnpm run build && tsc -p tests && node ../platform/scripts/install-browsers.ts chromium firefox webkit && playwright test",
     "prepack": "pnpm run build"
@@ -131,6 +135,7 @@
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
+    "@tanstack/react-query": "5.108.9",
     "@tanstack/react-router": "1.172.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",

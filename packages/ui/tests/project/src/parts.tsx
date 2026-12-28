@@ -6,6 +6,7 @@ import { Checkbox } from '@vyoh/ui/checkbox';
 import { Dialog } from '@vyoh/ui/dialog';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
+import { ListEnd } from '@vyoh/ui/list-end';
 import { Messages, tell } from '@vyoh/ui/message';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
 import { Popover } from '@vyoh/ui/popover';
@@ -15,6 +16,7 @@ import { SortHeading, Table } from '@vyoh/ui/table';
 import { Tooltip } from '@vyoh/ui/tooltip';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Editor } from './form.tsx';
+import { listTexts, someList } from './list.tsx';
 
 const isServer = typeof window === 'undefined';
 
@@ -72,6 +74,9 @@ export const parts: Record<string, ReactNode> = {
     </>
   ),
   form: <Editor />,
+  'list-end': (
+    <ListEnd list={{ ...someList, isError: true, isFetchNextPageError: true }} texts={listTexts} />
+  ),
   message: (
     <>
       <Button onClick={() => tell('Saved.')}>Save</Button>

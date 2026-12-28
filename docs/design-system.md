@@ -11,7 +11,7 @@ How a project is made is in [`starter.md`](starter.md), and how new versions rea
 | Shared | A project's own |
 |---|---|
 | names of the tokens | their values: colours, fonts, corners, depth, density, labels, movement |
-| parts with behaviour: button, field, select, checkbox, dialog, rows that open, tooltip, popover, message, table, bars, a time that stays true, and later a menu | cards, headings, strips of figures, navigation, and the layout |
+| parts with behaviour: button, field, select, checkbox, dialog, rows that open, tooltip, popover, message, table, bars, a time that stays true, the end of a long list, and later a menu | cards, headings, strips of figures, navigation, and the layout |
 | the rules that no look may break | everything above those rules |
 
 A part is shared when it has rules for the keyboard, the focus or a screen reader. In vyoh.gg and Engram those parts behave the same, while their cards and rows have only the idea in common.
@@ -102,12 +102,13 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `button`, `field`, `select`, `checkbox`, `dialog`, `disclosure`, `mode-switch` | the parts in React. `field` has a line of text and a larger one, and `disclosure` is for rows that open |
 | `tooltip`, `popover`, `message` | what appears above the page, in React |
 | `table`, `bars`, `relative-time` | a table that sorts, bars, and how long ago something was, in React |
+| `list-end` | what stands below a list that comes in pages: a button, loading near the end, and what did not come |
 | `form` | the hook that checks a form with the schema of its contract, sends it, and gives each field its error |
 | `test` | the check of a look, for the page tests of a project |
 
 **The parts are styled with plain CSS classes** that read only tokens. Keycloak can pass a class name to a page and nothing else, so a variant is a class too: `ui-button ui-button-primary`. A class of Tailwind in a project wins over them.
 
-**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.29, and field, select and checkbox 0.42 together. The CSS of all parts together adds 2.9 kB to its styles. It stays one file: the sign-in page would save about 2 kB of its 50 without the parts that it does not use.
+**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.29, and field, select and checkbox 0.42 together. The CSS of all parts together adds 3.0 kB to its styles. It stays one file: the sign-in page would save about 2 kB of its 50 without the parts that it does not use.
 
 **The open list of a select** has our look in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system, below a field that looks the same everywhere. A select of Base UI has its look in every browser, for 43 kB.
 
@@ -127,6 +128,8 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 - **A table** is the browser's own, in a frame. On a phone the first column stays in view and the others scroll. A heading that sorts is a link, so the order is in the address, and `aria-sort` says it to a screen reader. The page or the server sorts, and not the table.
 - **Bars** show how much of a whole is used, or a few values after each other. The values stand there as text, so who does not see the bars or their colours reads the same. A bar that is late or broken has a shape too. A line, two series and values below zero wait for a page that needs them.
 - **A time,** such as "2 hours ago", changes when its text does and stands still in a hidden tab. It gets the words and the rule from the app, because the package needs nothing of `@vyoh/server`. A page from a server first shows what the server wrote.
+
+**The end of a long list** asks for the next page when someone gets near it, and has a button for it too. It adds 0.95 kB. The part takes what TanStack Query gives and does not import it. An app turns loading by itself off when something stands below the list, because a footer would otherwise move away each time.
 
 **A menu will be on Base UI,** a library for behaviour without a look, because of its arrow keys and its letters that jump. It is about 45 kB, and comes in with the first menu.
 
