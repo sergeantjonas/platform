@@ -20,13 +20,11 @@ function countReloads(page: Page): () => number {
  */
 async function breakPage(page: Page): Promise<void> {
   await page.addInitScript(() => {
-    const { get } = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, 'format') ?? {};
-    Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', {
-      get() {
-        if ('mended' in window) return get?.call(this);
-        throw new Error('broken on purpose');
-      },
-    });
+    const { formatToParts } = Intl.DateTimeFormat.prototype;
+    Intl.DateTimeFormat.prototype.formatToParts = function (date) {
+      if ('mended' in window) return formatToParts.call(this, date);
+      throw new Error('broken on purpose');
+    };
   });
 }
 
@@ -71,6 +69,20 @@ test('shows what the API answers', async ({ page, request }) => {
   await expect(running(page).getByText(hello.name, { exact: true })).toBeVisible();
   await expect(running(page).getByText(hello.commit.slice(0, 12))).toBeVisible();
   await expect(running(page).locator('time')).toHaveAttribute('datetime', hello.startedAt);
+});
+
+test.describe('in Tokyo', () => {
+  test.use({ timezoneId: 'Asia/Tokyo' });
+
+  test('shows the time as it is there', async ({ page }) => {
+    const startedAt = '2026-09-03T17:56:00Z';
+    await page.route('**/api/hello', async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({ response, json: { ...(await response.json()), startedAt } });
+    });
+    await page.goto('/');
+    await expect(running(page).locator('time')).toHaveText('4 Sept 2026, 02:56');
+  });
 });
 
 test('shows an error when the API fails, and the data after a retry', async ({ page }) => {

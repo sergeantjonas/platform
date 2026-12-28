@@ -21,6 +21,10 @@
       "types": "./dist/database/index.d.ts",
       "default": "./dist/database/index.js"
     },
+    "./dates": {
+      "types": "./dist/dates/index.d.ts",
+      "default": "./dist/dates/index.js"
+    },
     "./page": {
       "types": "./dist/page/index.d.ts",
       "default": "./dist/page/index.js"
@@ -36,7 +40,7 @@
   "scripts": {
     "build": "rm -rf dist && tsc && tsc -p page",
     "test": "vitest run",
-    "verify": "pnpm run build && tsc -p tests && vitest run",
+    "verify": "pnpm run build && tsc -p tests && node ../platform/scripts/install-browsers.ts chromium firefox webkit && vitest run",
     "prepack": "pnpm run build"
   },
   "dependencies": {
@@ -63,6 +67,7 @@
   },
   "devDependencies": {
     "@fastify/swagger": "9.10.0",
+    "@playwright/test": "1.66.1",
     "@tanstack/react-query": "5.108.9",
     "@types/pg": "8.23.1",
     "@types/react": "19.3.4",

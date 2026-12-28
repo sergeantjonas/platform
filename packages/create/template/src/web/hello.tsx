@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { dates, en, zoneOfVisitor } from '@vyoh/server/dates';
 import { from } from '@vyoh/server/query';
 import { Button } from '@vyoh/ui/button';
 import { useRef } from 'react';
@@ -8,7 +9,8 @@ import { helloSchema } from '../contract/hello.ts';
 // somewhere in the middle of a render.
 export const helloQuery = from('/api/hello', helloSchema);
 
-const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+// In the zone of the visitor. A page for the owner alone can name its own.
+const { moment } = dates(zoneOfVisitor(), en);
 
 export function HelloPage() {
   const { data, isError, isFetching, errorUpdateCount, refetch } = useQuery(helloQuery);
@@ -56,7 +58,7 @@ export function HelloPage() {
               </dd>
               <dt className="text-muted-foreground">Started</dt>
               <dd>
-                <time dateTime={data.startedAt}>{dateTime.format(new Date(data.startedAt))}</time>
+                <time dateTime={data.startedAt}>{moment(data.startedAt)}</time>
               </dd>
             </dl>
             <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
