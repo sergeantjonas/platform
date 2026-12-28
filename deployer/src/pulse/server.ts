@@ -2,6 +2,7 @@ import { readFile, statfs } from 'node:fs/promises';
 import { freemem, totalmem } from 'node:os';
 import { join } from 'node:path';
 import { SERVICE, VOLUME_LABEL } from '../../../packages/platform/src/lib/database.ts';
+import type { Fact } from '../../../packages/platform/src/lib/pulse.ts';
 import type { Version } from '../deploy.ts';
 import { type Facts, keepCopy, readFacts } from '../files.ts';
 import type { Entry, Wanted } from '../list.ts';
@@ -14,7 +15,6 @@ import {
   standsStill,
 } from './containers.ts';
 import { askDocker } from './docker-api.ts';
-import type { Fact } from './send.ts';
 
 /** Without a new report for this long, pulse calls the server silent. */
 const NEXT_WITHIN_MS = 5 * 60 * 1000;

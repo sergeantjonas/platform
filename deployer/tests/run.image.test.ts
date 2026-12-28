@@ -1,8 +1,8 @@
 import { mkdtemp, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, inject, test } from 'vitest';
+import type { Fact } from '../../packages/platform/src/lib/pulse.ts';
 import { docker, labelsOf } from '../src/docker.ts';
-import type { Fact } from '../src/pulse/send.ts';
 import { deployerContainer, entryOf } from './deployer.ts';
 import { publish, publishTo, removeAfterwards, versionOf } from './projects.ts';
 import { writeDeploy, writeList } from './repos.ts';

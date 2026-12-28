@@ -1,4 +1,4 @@
-import type { Waiting } from './send.ts';
+import type { Waiting } from '../../../packages/platform/src/lib/pulse.ts';
 
 /** Discord takes 2000, and the other lines need some of that. */
 const MOST_IN_LIST = 1_500;

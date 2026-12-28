@@ -23,11 +23,11 @@ ENV NODE_ENV=production
 COPY deployer/package.json ./
 COPY deployer/src src
 # How a project and its database are run, and what an image, a secret and the list
-# say: `platform` has the same files.
+# say, and how pulse is told: `platform` has the same files.
 COPY packages/platform/package.json ../packages/platform/
 COPY packages/platform/src/lib/database.ts packages/platform/src/lib/needs.ts \
-     packages/platform/src/lib/secrets.ts packages/platform/src/lib/servers.ts \
-     packages/platform/src/lib/service.ts \
+     packages/platform/src/lib/pulse.ts packages/platform/src/lib/secrets.ts \
+     packages/platform/src/lib/servers.ts packages/platform/src/lib/service.ts \
      ../packages/platform/src/lib/
 
 # Last, so a new commit rebuilds nothing above.

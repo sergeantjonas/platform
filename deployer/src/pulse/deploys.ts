@@ -1,5 +1,5 @@
+import type { Fact } from '../../../packages/platform/src/lib/pulse.ts';
 import { isAboutSite, type Line, linesOf } from '../history.ts';
-import type { Fact } from './send.ts';
 
 /** What pulse hears about each line of the history, and nothing for one that was cut off. */
 export function factsIn(history: string): (Fact | undefined)[] {

@@ -8,7 +8,7 @@ const MOST = 90_000;
 /** Tells healthchecks.io how a night went. It sends the mails. */
 export async function reportTo(
   address: string,
-  { ok, report }: Result,
+  { ok, report }: Pick<Result, 'ok' | 'report'>,
   retryAfterMs: number,
   log: (message: string) => void,
 ): Promise<void> {
