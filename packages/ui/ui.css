@@ -749,7 +749,7 @@
   /* The numbered pages of a list. How many numbers are there follows from the room. */
   .ui-pages {
     container-type: inline-size;
-    contain-intrinsic-inline-size: 20rem;
+    contain-intrinsic-inline-size: min(20rem, 100vw - 2rem);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
