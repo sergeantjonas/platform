@@ -16,6 +16,7 @@ const PACKAGE = join(import.meta.dirname, '..');
  * what the page gets for it.
  */
 const LIMITS: Record<string, number> = {
+  bars: 665,
   button: 230,
   checkbox: 490,
   dialog: 690,
@@ -25,12 +26,14 @@ const LIMITS: Record<string, number> = {
   message: 1350,
   'mode-switch': 640,
   popover: 1070,
+  'relative-time': 415,
   select: 485,
+  table: 545,
   tooltip: 1135,
-  'ui.css': 2730,
+  'ui.css': 3900,
   'tokens.css': 600,
   // The two above and the names for Tailwind, all of them. A page gets those that it uses.
-  'tailwind.css': 3600,
+  'tailwind.css': 4800,
   'mode.js': 310,
 };
 /** The first two are not in a page, and a look is the project's own. */

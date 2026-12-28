@@ -7,6 +7,7 @@ import { ModeSwitch } from '@vyoh/ui/mode-switch';
 import { Select } from '@vyoh/ui/select';
 import { type ReactNode, StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { FiguresPage } from './figures.tsx';
 import { FormPage } from './form.tsx';
 import { CornersPage, LayersPage } from './layers.tsx';
 import { Alert, AlertDescription, AlertTitle } from './shadcn/alert.tsx';
@@ -177,6 +178,7 @@ const root = document.getElementById('root');
 if (root) {
   const pages: Record<string, ReactNode> = {
     '?sheets': <Sheets />,
+    '?figures': <FiguresPage />,
     '?form': <FormPage />,
     '?layers': <LayersPage />,
     '?corners': <CornersPage />,

@@ -19,12 +19,15 @@ const PARTS = [
   'popover',
   'tooltip',
   'message',
+  'table',
+  'bars',
 ];
 /** Parts of the test page, where the browser's own styles are still there. */
 const WITHOUT_REACT = {
   'plain-form': 'Sign in to your account',
   'plain-button': 'Button',
   'plain-choices': 'Choices',
+  'plain-figures': 'Table and bars',
 };
 /** One list can be open at a time, so each look shows it in one mode. */
 const OPEN_LIST = { platform: 1, neutral: 0 };

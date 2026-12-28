@@ -216,6 +216,61 @@
         <p class="quiet">Quiet text, on a card.</p>
       </section>
 
+      <section class="card" aria-labelledby="amounts">
+        <h2 id="amounts">Table and bars</h2>
+        <div class="ui-table-frame">
+          <table class="ui-table" aria-label="Projects">
+            <thead>
+              <tr>
+                <th scope="col" aria-sort="ascending">
+                  <a class="ui-sort" href="?sort=-name">Name</a>
+                </th>
+                <th scope="col" class="ui-number">
+                  <a class="ui-sort" href="?sort=-memory">Memory</a>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Engram</th>
+                <td class="ui-number">104 MB</td>
+              </tr>
+              <tr>
+                <th scope="row">hello</th>
+                <td class="ui-number">71 MB</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <span class="ui-bar" role="img" aria-label="71 of 256 MB" style="--share: 0.28"></span>
+        <!-- biome-ignore lint/a11y/noRedundantRoles: Safari takes it away from a list without its dots. -->
+        <ul class="ui-bars" role="list" aria-label="Backups">
+          <li>
+            <span class="ui-bars-label">Fri</span>
+            <span class="ui-bars-room">
+              <span class="ui-bars-text">21 MB</span>
+              <span class="ui-bars-bar" style="--share: 0.55"></span>
+            </span>
+          </li>
+          <li>
+            <span class="ui-bars-label">Sat</span>
+            <span class="ui-bars-room">
+              <svg class="ui-bars-danger" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="m2 2 8 8m0-8-8 8" />
+              </svg>
+              <span class="ui-bars-text">failed</span>
+            </span>
+          </li>
+          <li>
+            <span class="ui-bars-label">Sun</span>
+            <span class="ui-bars-room">
+              <span class="ui-bars-text">38 MB</span>
+              <span class="ui-bars-bar" style="--share: 1"></span>
+            </span>
+          </li>
+        </ul>
+      </section>
+
       <section class="both" aria-labelledby="both">
         <h2 id="both">Both modes on one page</h2>
         <div class="card" data-mode="light">
