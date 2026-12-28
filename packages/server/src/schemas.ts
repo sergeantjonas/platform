@@ -24,6 +24,8 @@ export type Contract = {
 declare module 'fastify' {
   interface FastifyContextConfig {
     contract?: Contract;
+    /** Why a page of another site may send a change here. Without a reason it may not. */
+    fromOtherSites?: string;
   }
   interface FastifySchema {
     /** Says in the contract that this route will go. Only then may it be removed. */

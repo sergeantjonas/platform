@@ -38,6 +38,8 @@ What is unusual here. The README has the commands and the layout.
   with `useInfiniteQuery(pagesOf('/api/…', schema))`.
 - **Dates come from `@vyoh/server/dates`,** and not from `Intl`, which writes others in
   Safari. A moment has a zone (`z.iso.datetime()`), and a day has none (`z.iso.date()`).
+- **A `GET` never changes anything.** The server refuses a change from a page of another
+  site, and a link on any site can send a `GET`.
 - **Refuse a request with `Refusal`** from `@vyoh/server`. Its text and its list are for
   the visitor. `ask()` gives both to the page, so a form can show each message beside
   its field.

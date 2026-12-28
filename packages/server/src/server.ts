@@ -3,6 +3,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { makePlaceForCheck } from './database-check.ts';
 import { hideServerErrors } from './errors.ts';
+import { refuseOtherSites } from './other-sites.ts';
 import platform from './plugin.ts';
 import { addSchemas, type Server, type ToJsonSchema } from './schemas.ts';
 
@@ -47,6 +48,8 @@ export function createServer(options: ServerOptions): Server {
     trustProxy: isNginx,
   });
   app.addHook('onRequest', forgetForwardedHost);
+  // After the one above, because it looks at the host.
+  refuseOtherSites(app);
   // Here and not in the plugin below, because a route keeps the error handler
   // that was set when its own plugin loaded.
   hideServerErrors(app);
