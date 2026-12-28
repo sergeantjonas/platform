@@ -10,6 +10,7 @@ import { factsIn } from '../src/pulse/deploys.ts';
 import { cut, type Fact } from '../src/pulse/send.ts';
 import { judgeDisk } from '../src/pulse/server.ts';
 import { teller } from '../src/pulse/tell.ts';
+import type { Watcher } from '../src/pulse/watcher.ts';
 import { entryOf } from './deployer.ts';
 import { versionOf } from './projects.ts';
 import { standInForPulse } from './stand-ins.ts';
@@ -170,7 +171,7 @@ async function makeTeller(context: TestContext) {
   await mkdir(join(stateDirectory, entry.name));
   const live = versionOf(entry, 1, 'none');
   await writeFacts(join(stateDirectory, entry.name), { lastGood: live, failed: [] });
-  const start = (settleMs = 0) =>
+  const start = (settleMs = 0, watcher?: Watcher) =>
     teller({
       server: 'vyoh',
       stateDirectory,
@@ -178,6 +179,7 @@ async function makeTeller(context: TestContext) {
       key,
       projects: () => [{ entry, wanted: undefined }],
       settleMs,
+      watcher,
     });
   const heard = (type: Fact['type']) =>
     pulse.facts.map(({ fact }) => fact).filter((fact) => fact.type === type);
@@ -243,13 +245,53 @@ test('tells the newest about each once more after an hour', async (context) => {
 
 test('tells the deploys also when it cannot make a report', async (context) => {
   const { expect } = context;
-  const { stateDirectory, entry, live, start, heard } = await makeTeller(context);
+  const { pulse, stateDirectory, entry, live, start, heard } = await makeTeller(context);
   await addToHistory(stateDirectory, entry.name, live, 'live');
   await writeFile(join(stateDirectory, entry.name, 'facts.json'), '{');
   await writeFile(join(stateDirectory, entry.name, 'restore-result.json'), '{');
-  await expect(start()(() => {})).rejects.toThrow('no report of this server: ');
+  const tell = start();
+  await expect(tell(() => {})).rejects.toThrow('no report of this server: ');
   expect(heard('gg.vyoh.server')).toEqual([]);
   expect(heard('gg.vyoh.deploy')).toHaveLength(1);
+  // Once is enough, except for a deployer that watches pulse.
+  pulse.facts.length = 0;
+  await expect(tell(() => {})).rejects.toThrow('no report of this server: ');
+  expect(heard('gg.vyoh.deploy')).toEqual([]);
+});
+
+test('the one that watches pulse hears every answer, also without a report', async (context) => {
+  const { expect } = context;
+  const { pulse, stateDirectory, entry, start, heard } = await makeTeller(context);
+  const answers: string[] = [];
+  const time = new Date().toISOString();
+  const data = { outcome: 'ok' } as const;
+  const watcher: Watcher = {
+    hear: (one) =>
+      answers.push(one instanceof Error ? one.message : one.refused ? 'refused' : 'good'),
+    facts: () => [{ id: time, type: 'gg.vyoh.way-out', subject: 'Discord', time, data }],
+    look: async () => 'go on',
+  };
+  const tell = start(0, watcher);
+  pulse.refuses = 'gg.vyoh.way-out';
+  await tell(() => {});
+  // The report of this server comes before it, and what Docker runs here after that.
+  expect([answers[0], answers.includes('refused')]).toEqual(['good', true]);
+  // Pulse works when it refuses only the report.
+  pulse.refuses = 'gg.vyoh.server';
+  for (let round = 0; round < 2; round += 1) {
+    answers.length = 0;
+    await tell(() => {});
+    expect([answers[0], answers.at(-1)]).toEqual(['refused', 'good']);
+  }
+  pulse.refuses = undefined;
+  await writeFile(join(stateDirectory, entry.name, 'facts.json'), '{');
+  answers.length = 0;
+  for (let round = 0; round < 2; round += 1) await tell(() => {}).catch(() => {});
+  expect(answers).toEqual(['good', 'good']);
+  expect(heard('gg.vyoh.way-out')).toHaveLength(1);
+  pulse.isAway = true;
+  await tell(() => {}).catch(() => {});
+  expect(answers.at(-1)).toMatch(/^pulse does not take it: 502/);
 });
 
 /** Starts a container as Compose would, and Docker starts it again when it stops. */
@@ -283,14 +325,21 @@ test('says nothing about a container right after its own start, or of a new vers
   // Not the one that is live, so its deploy tells what is wrong with it.
   await runAs(entry.name, 'exit 3', context, ['--label', 'gg.vyoh.deploy-number=2']);
   await keepStopping(other, entry.name);
-  const names = () => heard('gg.vyoh.container').map(({ subject }) => subject);
+  // Between two crashes they run for a moment, and looks this close to each other can all
+  // fall in that. Now they stand still in each look, with all their restarts.
+  await docker(['stop', other, entry.name]);
+  const its = (name: string) =>
+    heard('gg.vyoh.container').filter(({ subject }) => subject === `${name}/app`);
   const settling = start(60_000);
   for (let look = 0; look < 3; look += 1) await settling(() => {});
-  expect(names()).toEqual([]);
+  expect(heard('gg.vyoh.container')).toEqual([]);
   const settled = start();
   for (let look = 0; look < 3; look += 1) await settled(() => {});
-  expect(names()).toContain(`${other}/app`);
-  expect(names()).not.toContain(`${entry.name}/app`);
+  // Not for its restarts: those were before.
+  expect(its(other).map(({ data }) => data.text)).toEqual([
+    expect.stringMatching(/^it stopped with exit code \d+$/),
+  ]);
+  expect(its(entry.name)).toEqual([]);
 });
 
 test('tells of a container that keeps stopping, and when that is over', async (context) => {

@@ -225,6 +225,12 @@ export async function standInForPulse(context: Context) {
     isAway: false,
     /** Of a type that it says is wrong. */
     refuses: undefined as Fact['type'] | undefined,
+    /** When it stopped to work out what is wrong, although it answers. */
+    lastRoundAt: undefined as number | undefined,
+    /** What Discord did not take. */
+    waiting: null as { since: string; count: number; titles: string[] } | null,
+    /** In the place of what it says itself. */
+    says: {},
     address: '',
   };
   pulse.address = await listen(context, async (request, response) => {
@@ -236,9 +242,47 @@ export async function standInForPulse(context: Context) {
     if (fact.type === pulse.refuses) return json(response, 400, { message: 'body.data: is wrong' });
     const duplicate = facts.some((one) => one.source === source && one.fact.id === fact.id);
     if (!duplicate) facts.push({ source, fact });
-    json(response, 200, { duplicate, lastRoundAt: null });
+    const lastRoundAt = new Date(pulse.lastRoundAt ?? Date.now()).toISOString();
+    json(response, 200, { duplicate, lastRoundAt, waiting: pulse.waiting, ...pulse.says });
   });
   return pulse;
+}
+
+/** Answers like Discord, for one webhook. */
+export async function standInForDiscord(context: Context) {
+  const discord = {
+    /** What the channel shows, the oldest first. */
+    shows: new Map<string, string>(),
+    /** The first line of every message that notified the owner. */
+    notified: [] as string[],
+    /** Every request, such as "POST". */
+    requests: [] as string[],
+    /** The address was removed there. */
+    isGone: false,
+    address: '',
+  };
+  discord.address = await listen(context, async (request, response) => {
+    const { method = '', url = '' } = request;
+    const body = Buffer.concat(await request.toArray()).toString();
+    discord.requests.push(method);
+    const webhook = '/api/v10/webhooks/1/the-token';
+    if (discord.isGone || !url.startsWith(webhook)) return json(response, 404, { code: 10015 });
+    if (method === 'GET') return json(response, 200, { id: '1' });
+    if (method === 'POST') {
+      const { content, allowed_mentions: allowed } = JSON.parse(body);
+      const id = String(discord.requests.length);
+      discord.shows.set(id, content);
+      const [, owner] = /^<@(\d+)> /.exec(content) ?? [];
+      if (allowed.users.includes(owner)) discord.notified.push(content.split('\n')[0]);
+      return json(response, 200, { id });
+    }
+    const id = url.split('/messages/')[1] ?? '';
+    if (!discord.shows.has(id)) return json(response, 404, { code: 10008 });
+    if (method === 'DELETE') discord.shows.delete(id);
+    else discord.shows.set(id, JSON.parse(body).content);
+    json(response, 200, { id });
+  });
+  return discord;
 }
 
 async function listen(
