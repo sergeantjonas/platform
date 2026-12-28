@@ -7,7 +7,7 @@ What every project on `vyoh.gg` shares. How it fits together, and what comes lat
 | [`packages/create/`](packages/create/)     | `@vyoh/create`, which makes a new project, and the template for it |
 | [`packages/server/`](packages/server/)     | `@vyoh/server`, the Fastify server that every project runs on      |
 | [`packages/platform/`](packages/platform/) | `@vyoh/platform`, which checks, builds and deploys every project   |
-| [`packages/ui/`](packages/ui/)             | `@vyoh/ui`, the shared parts and looks, which is not on npm yet    |
+| [`packages/ui/`](packages/ui/)             | `@vyoh/ui`, the parts and looks that projects share                |
 | [`deployer/`](deployer/)                   | runs on the server and keeps every project at the version it wants |
 | [`keycloak/`](keycloak/)                   | the image for sign-in, which does not run on the server yet        |
 | [`updates/`](updates/)                     | opens the pull requests with new versions, and judges each of them |
@@ -21,7 +21,7 @@ It is one pnpm workspace. The versions of Node, pnpm and the tools are in the `p
 
 ## A new version of the packages
 
-The three carry one version number. Raise it in their `package.json` files, in the pull request that needs it, and squash that when merging: the pipeline looks at the last commit only. After the merge the pipeline offers them to npm, where they wait. Look at them and approve them, in a terminal in this repo:
+The four carry one version number. Raise it in their `package.json` files, in the pull request that needs it, and squash that when merging: the pipeline looks at the last commit only. After the merge the pipeline offers them to npm, where they wait. Look at them and approve them, in a terminal in this repo:
 
 ```sh
 pnpm login
@@ -29,12 +29,12 @@ pnpm stage list
 pnpm stage approve
 ```
 
-`approve` lets you choose, and asks for the second factor. What is approved can never be replaced. With a passkey, choose one package each time, because pnpm accepts the passkey for the first one it approves and wants a typed code for the next. If it asks for that code, stop it and run `approve` again for what is left. Approve `create` last: a project that it makes asks for the two others in the same version.
+`approve` lets you choose, and asks for the second factor. What is approved can never be replaced. With a passkey, choose one package each time, because pnpm accepts the passkey for the first one it approves and wants a typed code for the next. If it asks for that code, stop it and run `approve` again for what is left. Approve `create` last: a project that it makes asks for the others in the same version.
 
 - **Nothing waits after a merge that raised the version:** the run of that merge failed before its job `release`. Repeat its failed jobs on GitHub.
 - **`release` itself failed:** turn down what waits already with `pnpm stage reject`, because npm refuses a number that already waits. Then repeat the job.
 
-npm accepts a version only from the job `release` on `main`, and only as an offer. Each package has these settings on npmjs.com, and a new package needs them too, after a first upload by hand (`pnpm publish --recursive`):
+npm accepts a version only from the job `release` on `main`, and only as an offer. Each package has these settings on npmjs.com, and a new package needs them too, after a first upload by hand. `pnpm publish --recursive`, on `main`, uploads only what npm does not have yet:
 
 - Trusted Publisher: GitHub Actions, `sergeantjonas`, `platform`, `pipeline.yml`, environment `npm`, and only `npm stage publish` allowed
 - Publishing access: two-factor authentication, and no tokens

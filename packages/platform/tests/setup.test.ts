@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
+import { readVersion } from '../src/lib/setup.ts';
 import { newLinkedProject } from './database-project.ts';
 
 // `with-database.test.ts` has what `platform update` does about these.
@@ -33,7 +34,7 @@ test('Drizzle has to fit only in a project that has a database and uses it', () 
   expect(check()).toMatchObject({ status: 0 });
 });
 
-test('both packages have to have the same version', () => {
+test('our packages have to have the same version', () => {
   const file = '.github/workflows/pipeline.yml';
   const pipeline = readFileSync(join(project.folder, file), 'utf8');
   project.write(file, 'another one');
@@ -54,6 +55,16 @@ test('both packages have to have the same version', () => {
   project.write(file, pipeline);
   project.remove('node_modules/@vyoh/server');
   expect(check()).toMatchObject({ status: 0 });
+
+  const ui = 'node_modules/@vyoh/ui/package.json';
+  project.write(ui, JSON.stringify({ version: readVersion() }));
+  expect(check()).toMatchObject({ status: 0 });
+  project.write(ui, '{ "version": "0.0.2" }');
+  expect(check()).toEqual({
+    status: 1,
+    output: expect.stringContaining('@vyoh/ui is 0.0.2, and they belong together'),
+  });
+  project.remove('node_modules/@vyoh/ui');
 });
 
 test('a project without the pipeline does not fit', () => {

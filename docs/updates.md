@@ -12,7 +12,7 @@ How a project is made, checked and deployed is in [`starter.md`](starter.md), an
 
 | What | In `platform` | In a project |
 |---|---|---|
-| `@vyoh/platform`, `@vyoh/server` | version raised by hand, approved on npm | one pull request: `hello` at once, the others a day later |
+| `@vyoh/platform`, `@vyoh/server`, `@vyoh/ui` | version raised by hand, approved on npm | one pull request: `hello` at once, the others a day later |
 | `@vyoh/create` | the same | nothing: it runs once |
 | Drizzle | a pull request of its own | in the pull request of our own packages |
 | Other libraries | a pull request a week | a pull request a week |

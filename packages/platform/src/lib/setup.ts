@@ -9,6 +9,8 @@ import { CheckFailed } from './run.ts';
 
 export const PIPELINE = '.github/workflows/pipeline.yml';
 export const MANIFEST = 'package.json';
+const SERVER = '@vyoh/server';
+const UI = '@vyoh/ui';
 
 // From dist/lib.
 const PACKAGE = join(import.meta.dirname, '../..');
@@ -17,16 +19,18 @@ const PACKAGE = join(import.meta.dirname, '../..');
 export const readVersion = (): string => readJson(join(PACKAGE, 'package.json')).version;
 
 /**
- * Fails when `@vyoh/server` has another version than this package. Nobody but the
- * person who raised one of them knows which of the two is right.
+ * Fails when `@vyoh/server` or `@vyoh/ui` has another version than this package.
+ * Nobody but the person who raised one of them knows which of the two is right.
  */
 export function needSameVersion(): void {
   const own = readVersion();
-  const server = readServer();
-  if (server === undefined || server.version === own) return;
-  throw new CheckFailed(
-    `@vyoh/platform is ${own} and @vyoh/server is ${server.version}, and they belong together. Give both the same version in ${MANIFEST}, and run \`pnpm platform update\`.`,
-  );
+  for (const name of [SERVER, UI]) {
+    const other = readInstalled(name);
+    if (other === undefined || other.version === own) continue;
+    throw new CheckFailed(
+      `@vyoh/platform is ${own} and ${name} is ${other.version}, and they belong together. Give both the same version in ${MANIFEST}, and run \`pnpm platform update\`.`,
+    );
+  }
 }
 
 /** The pipeline that belongs to this version. The build copies it from the template. */
@@ -40,14 +44,14 @@ export const hasPipeline = () =>
  * `@vyoh/server` works with.
  */
 export function findOtherDrizzle({ database }: Project): Misfit[] {
-  const server = readServer();
+  const server = readInstalled(SERVER);
   if (database === undefined || server === undefined) return [];
   return findMisfits(readJson(MANIFEST), server);
 }
 
-/** The package.json of the installed `@vyoh/server`. A project can have a server of its own. */
-function readServer() {
-  const file = 'node_modules/@vyoh/server/package.json';
+/** The package.json of an installed package. A project can have a server or parts of its own. */
+function readInstalled(name: string) {
+  const file = `node_modules/${name}/package.json`;
   return existsSync(file) ? readJson(file) : undefined;
 }
 

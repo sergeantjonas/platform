@@ -1,4 +1,4 @@
-// Offers the three packages to npm when the checked-out commit raised their
+// Offers the four packages to npm when the checked-out commit raised their
 // version. They wait there until the owner approves them. The pipeline runs this
 // after every merge, and nobody has to run it by hand:
 //

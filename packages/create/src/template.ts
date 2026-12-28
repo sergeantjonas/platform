@@ -31,7 +31,7 @@ const BLOCK = /^<!-- database -->\n([\s\S]*?)^<!-- \/database -->\n/gm;
 export const isForDatabase = (path: string) =>
   DATABASE_FILES.some((start) => path.startsWith(start));
 
-/** Both packages in the version of this one, because the three are released together. */
+/** Both packages in the version of this one, because they are released together. */
 export function publishedPackages(): Packages {
   const { version } = JSON.parse(readFileSync(MANIFEST, 'utf8'));
   return { '@vyoh/platform': version, '@vyoh/server': version };
