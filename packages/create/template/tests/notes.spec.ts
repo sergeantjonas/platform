@@ -6,5 +6,5 @@ test('/api/notes answers from the database', async ({ request }) => {
   const response = await request.get('/api/notes');
 
   expect(response.status()).toBe(200);
-  expect(await response.json()).toEqual({ notes: [] });
+  expect(await response.json()).toEqual({ items: [], next: null });
 });

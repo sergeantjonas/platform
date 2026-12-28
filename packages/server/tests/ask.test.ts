@@ -11,6 +11,15 @@ const app = createServer({ name: 'test', logger: false, toJsonSchema: (schema) =
 app.register(async (api: Server) => {
   api.get('/note', async () => NOTE);
   api.post('/note', async ({ body }) => body);
+  api.addContentTypeParser(
+    ['text/markdown', 'application/octet-stream'],
+    { parseAs: 'buffer' },
+    async (_request: unknown, bytes: Buffer) => bytes,
+  );
+  api.post('/file', async ({ body, headers }) => ({
+    title: (body as Buffer).toString('hex'),
+    tags: [headers['content-type']],
+  }));
   api.put('/note', async ({ headers }) => ({ title: headers['x-from'], tags: ['put'] }));
   api.get('/wrong', async () => ({ title: 5, tags: ['one', 2] }));
   api.get('/text', async () => 'no JSON');
@@ -50,6 +59,17 @@ test('sends a body as JSON, with POST unless it says otherwise', async () => {
   const headers = { 'x-from': 'a header', 'Content-Type': 'text/plain' };
   const options = { method: 'PUT', body: NOTE, headers };
   expect(await ask(`${server}/note`, noteSchema, options)).toMatchObject({ title: 'a header' });
+});
+
+test('sends a file as it is, with its own type', async () => {
+  // No text, so whatever reads it as one changes it.
+  const bytes = new Uint8Array([0xff, 0x00, 0x7b]);
+  const send = (body: Blob) => ask(`${server}/file`, noteSchema, { body });
+
+  const file = new File([bytes], 'page.md', { type: 'text/markdown' });
+  expect(await send(file)).toEqual({ title: 'ff007b', tags: ['text/markdown'] });
+  const unknown = { title: 'ff007b', tags: ['application/octet-stream'] };
+  expect(await send(new Blob([bytes]))).toEqual(unknown);
 });
 
 test('an answer without content fits a schema that expects none', async () => {

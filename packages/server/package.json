@@ -24,6 +24,10 @@
     "./page": {
       "types": "./dist/page/index.d.ts",
       "default": "./dist/page/index.js"
+    },
+    "./query": {
+      "types": "./dist/page/query.d.ts",
+      "default": "./dist/page/query.js"
     }
   },
   "files": [
@@ -41,11 +45,15 @@
     "fastify-plugin": "^6.0.1"
   },
   "peerDependencies": {
+    "@tanstack/react-query": "^5.108.9",
     "drizzle-orm": "1.0.0-rc.6",
     "fastify": "^5.12.10",
     "pg": "^8.23.1"
   },
   "peerDependenciesMeta": {
+    "@tanstack/react-query": {
+      "optional": true
+    },
     "drizzle-orm": {
       "optional": true
     },
@@ -55,11 +63,14 @@
   },
   "devDependencies": {
     "@fastify/swagger": "9.10.0",
+    "@tanstack/react-query": "5.108.9",
     "@types/pg": "8.23.1",
+    "@types/react": "19.3.4",
     "@valibot/to-json-schema": "1.8.1",
     "drizzle-orm": "1.0.0-rc.6",
     "fastify": "5.12.10",
     "pg": "8.23.1",
+    "react": "19.3.1",
     "valibot": "1.6.0",
     "zod": "4.6.7"
   }

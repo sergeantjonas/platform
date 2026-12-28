@@ -14,6 +14,22 @@ function countReloads(page: Page): () => number {
   return () => count;
 }
 
+/**
+ * Makes the page throw while React draws it, until `mended` is set. No answer of the
+ * server does that, because one that breaks the contract never gets there.
+ */
+async function breakPage(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const { get } = Object.getOwnPropertyDescriptor(Intl.DateTimeFormat.prototype, 'format') ?? {};
+    Object.defineProperty(Intl.DateTimeFormat.prototype, 'format', {
+      get() {
+        if ('mended' in window) return get?.call(this);
+        throw new Error('broken on purpose');
+      },
+    });
+  });
+}
+
 const states = [
   {
     name: 'with the data',
@@ -28,6 +44,14 @@ const states = [
       await page.route('**/api/hello', (route) => route.fulfill({ status: 500 }));
       await page.goto('/');
       await expect(page.getByRole('alert')).toBeVisible();
+    },
+  },
+  {
+    name: 'when the page itself breaks',
+    open: async (page: Page) => {
+      await breakPage(page);
+      await page.goto('/');
+      await expect(page.getByRole('heading', { name: 'does not work' })).toBeVisible();
     },
   },
   {
@@ -105,6 +129,36 @@ test('tells when the answer breaks the contract, and asks once', async ({ page }
   await expect(page.getByRole('alert')).toBeVisible();
   await logged;
   await reported;
+  expect(asked).toBe(1);
+});
+
+test('tells when the page itself breaks, and shows it after a retry', async ({ page }) => {
+  await breakPage(page);
+  const reported = page.waitForRequest('**/api/page-errors');
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('Something went wrong');
+  await reported;
+
+  await page.evaluate(() => Object.assign(window, { mended: true }));
+  await page.getByRole('button', { name: 'Try again' }).click();
+  await expect(running(page).getByText('Answering')).toBeVisible();
+});
+
+test('asks for a page once the mouse is on its link, and not again after the click', async ({
+  page,
+}) => {
+  let asked = 0;
+  page.on('requestfinished', (request) => {
+    if (request.url().endsWith('/api/hello')) asked += 1;
+  });
+  await page.goto('/nothing-here');
+  const link = page.getByRole('link', { name: 'Back to the start' });
+  await link.hover();
+  await expect.poll(() => asked).toBe(1);
+
+  await link.click();
+  await expect(running(page).getByText('Answering')).toBeVisible();
+  await page.waitForTimeout(200);
   expect(asked).toBe(1);
 });
 

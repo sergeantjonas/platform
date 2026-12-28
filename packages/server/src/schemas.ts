@@ -69,7 +69,7 @@ const MOST_ISSUES = 10;
  * Returns the project's converter, for whoever reads the routes. It leaves
  * plain JSON Schema as it is.
  */
-export function useSchemas(
+export function addSchemas(
   app: FastifyInstance,
   convert: ToJsonSchema,
 ): (schema: unknown) => unknown {

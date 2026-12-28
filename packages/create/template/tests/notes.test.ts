@@ -9,15 +9,24 @@ const db = drizzle(process.env.DATABASE_URL ?? '');
 const app = buildApp({ logger: false });
 afterAll(() => Promise.all([app.close(), db.$client.end()]));
 
-test('GET /api/notes answers with the newest note first', async () => {
-  await db.insert(notes).values([
-    { body: 'Older', createdAt: new Date('2026-01-01') },
-    { body: 'Newer', createdAt: new Date('2026-01-02') },
-  ]);
+test('GET /api/notes answers page by page, with the newest note first', async () => {
+  const count = 51;
+  const all = Array.from({ length: count }, (_, i) => ({
+    body: `Note ${i}`,
+    createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)),
+  }));
+  await db.insert(notes).values(all);
+  const ask = async (query = {}) => {
+    const response = await app.inject({ method: 'GET', url: '/api/notes', query });
+    expect(response.statusCode).toBe(200);
+    return notesSchema.parse(response.json());
+  };
 
-  const response = await app.inject({ method: 'GET', url: '/api/notes' });
+  const first = await ask();
+  const second = await ask({ after: first.next ?? '' });
 
-  expect(response.statusCode).toBe(200);
-  const answer = notesSchema.parse(response.json());
-  expect(answer.notes.map(({ body }) => body)).toEqual(['Newer', 'Older']);
+  const bodies = [...first.items, ...second.items].map(({ body }) => body);
+  expect(bodies).toEqual(all.map(({ body }) => body).reverse());
+  expect(first.items).toHaveLength(50);
+  expect(second.next).toBeNull();
 });

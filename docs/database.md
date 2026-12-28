@@ -26,7 +26,7 @@ drizzle.config.ts
 src/server/db/schema.ts        the tables, with one as an example
 src/server/db/migrations/      written by `pnpm db:generate`, and committed
 src/server/migrate.ts          runs the migrations; the deployer starts this file
-src/server/notes.ts            an example route that reads the table
+src/server/notes.ts            an example route that reads the table, page by page
 src/contract/notes.ts          the schema of its answer
 tests/notes.test.ts, notes.spec.ts
 ```
@@ -70,7 +70,7 @@ The deployer checks the commit and the label of an image before it does anything
 
 ## In the server's code
 
-`@vyoh/server/database` has two functions, so a fix reaches every project. It uses the driver `pg` and Drizzle, as optional peer dependencies: a project with a database lists both itself, and one without installs neither. Its README says how a project uses it.
+`@vyoh/server/database` has three functions, so a fix reaches every project. It uses the driver `pg` and Drizzle, as optional peer dependencies: a project with a database lists both itself, and one without installs neither. Its README says how a project uses it.
 
 **`openDatabase(app, schema)`** returns a typed Drizzle `db`.
 
@@ -89,6 +89,8 @@ The deployer checks the commit and the label of an image before it does anything
 - An end to a statement whose client is gone, within a second. Postgres otherwise went on for 7 seconds in a trial.
 
 A table that a migration changes stays locked until the last migration is done. A change that rewrites a large table therefore makes visitors wait, and the limit of the deploy is the only end to that.
+
+**`pageOf(order, limit, after)`** makes the next page of a list. It starts where the last one ended, and skips no number of rows. So a row that is added meanwhile makes none come twice, and a page far down is as fast as the first: after 150,000 of 200,000 rows it took 0.2 ms, against 3.6 ms with an `offset` (2026-12-28, on the laptop). It cannot jump to page 7, or say how many there are. Postgres writes where a page ended, because it keeps microseconds and a `Date` of JavaScript only milliseconds. With a `Date`, a list with several rows in one millisecond lost some of them.
 
 **`/health`** answers 503 when the database does not answer, still with the commit and the deploy number. A version that cannot reach its database then never goes live, and the status page warns. Docker does not restart a container for it. The answer comes within 1.5 seconds, because the deployer counts 2 seconds without one as no answer. In a container without its database network it took 7 ms, and 0.8 seconds with a DNS server that never answered (measured on 2026-12-26). In a project with a database, `contract.json` has the 503 too. Adding or dropping it does not count as breaking.
 
