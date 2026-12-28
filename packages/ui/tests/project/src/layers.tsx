@@ -101,6 +101,10 @@ export function LayersPage() {
           <Share name="Share in it">
             <Share name="Even more" />
           </Share>
+          <Popover
+            onBeforeToggle={(event) => event.preventDefault()}
+            button={(props) => <Button {...props}>Never</Button>}
+          />
           <Button onClick={() => tell('Removed in it.', undo)}>Remove in it</Button>
           <Button
             onClick={() => {

@@ -15,6 +15,8 @@ let messages = NONE;
 let newest = 0;
 /** Each `Messages` on the page. The last one shows them. */
 let places: string[] = [];
+/** The last message that was read out, and by which of them. */
+let read = { id: 0, place: '' };
 const listeners = new Set<() => void>();
 
 function changed(): void {
@@ -96,13 +98,25 @@ export function Messages({ close }: MessagesProps) {
     }
     drop(id);
   };
-  const last = shown.find(({ id }) => id === newest);
+  // One that was read out stays where that was. In another place it would be read again,
+  // each time that a dialog opens or closes.
+  const last = all.find(({ id }) => id === newest);
+  const says = last?.id === read.id ? read.place === here : isLast;
+  const saying = says ? last?.id : undefined;
+  useEffect(() => {
+    if (!saying) return;
+    // Not at once: a dialog that closes right after it can cut it off.
+    const timer = setTimeout(() => {
+      read = { id: saying, place: here };
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [saying, here]);
   return (
     <>
       {/* Always there, because a screen reader only hears of a change in what it knows. */}
       <div role="status" className="ui-only-read">
         {/* Another element each time, or it would not hear the same words twice. */}
-        {last && <span key={last.id}>{last.text}</span>}
+        {says && last && <span key={last.id}>{last.text}</span>}
       </div>
       <ol
         ref={list}

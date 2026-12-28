@@ -365,8 +365,11 @@
     overflow: visible;
     background: none;
     list-style: none;
+    /* What is beside a short message can still be clicked. */
+    pointer-events: none;
   }
   .ui-message {
+    pointer-events: auto;
     display: flex;
     align-items: center;
     gap: 0.5rem;

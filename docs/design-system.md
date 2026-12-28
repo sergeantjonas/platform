@@ -116,7 +116,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 
 **Every part survives a page that a server draws.** The tests draw each one on a server and let a browser take it over, and any warning of React fails them.
 
-**Tooltip, popover and message are on the browser's `popover`,** which every supported browser has. It puts them above everything else, and it closes a popover at Escape and at a click beside it. The three add 1.7 kB together. Their place comes from a small script, because placing them with CSS alone works in all browsers only since 2026-12-08, which is too new. Three things that someone could count on are not there: an arrow, tooltips that show at once after the first one, and a key that jumps to a message.
+**Tooltip, popover and message are on the browser's `popover`,** which every supported browser has. It puts them above everything else, and it closes a popover at Escape and at a click beside it. The three add 1.8 kB together. Their place comes from a small script, because placing them with CSS alone works in all browsers only since 2026-12-08, which is too new. Three things that someone could count on are not there: an arrow, tooltips that show at once after the first one, and a key that jumps to a message.
 
 - **A tooltip does not show on a phone,** where nothing hovers. A screen reader reads it there too. It is never the only place for something that matters.
 - **A message goes after 8 seconds,** and one with something to do, such as "Undo", stays until someone closes it. In an open dialog the dialog shows the messages, because all that is outside it is dead.

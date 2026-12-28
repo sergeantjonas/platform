@@ -28,9 +28,10 @@ export function Popover({ button, id: given, className = '', ...props }: Popover
       // It has no size yet, and has one before the browser draws it.
       requestAnimationFrame(() => keepBeside(layer, button, signal));
     };
-    const toggles = ({ newState }: ToggleEvent) => {
+    const toggles = ({ newState, defaultPrevented }: ToggleEvent) => {
       open?.abort();
-      if (newState === 'open') start();
+      // The app can keep it closed, in `onBeforeToggle`.
+      if (newState === 'open' && !defaultPrevented) start();
     };
     layer.addEventListener('beforetoggle', toggles);
     // Someone can open it before React has taken over a page of the server.

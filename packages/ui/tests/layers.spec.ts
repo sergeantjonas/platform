@@ -138,6 +138,29 @@ test.describe('a popover', () => {
     expect(await long.evaluate((long) => long.scrollTop)).toBeGreaterThan(100);
   });
 
+  test('keeps the dialog open at Escape where the browser would close both', async ({ page }) => {
+    await open(page);
+    await button(page, 'Ask').click();
+    const layer = popover(page, 'Share in it');
+    // As in Chrome 123 and Safari 18.0: nothing of the browser closes only the popover.
+    await layer.evaluate((layer: HTMLElement) => {
+      layer.popover = 'manual';
+      layer.showPopover();
+    });
+    await isInWindow(layer);
+    await page.keyboard.press('Escape');
+    await expect(layer).toBeHidden();
+    await expect(page.getByRole('dialog')).toBeVisible();
+  });
+
+  test('does nothing when the app keeps it closed', async ({ page }) => {
+    await open(page);
+    await button(page, 'Ask').click();
+    await button(page, 'Never').click();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+  });
+
   test('closes in a dialog at Escape, and the dialog stays', async ({ page }) => {
     await open(page);
     await button(page, 'Ask').click();
@@ -287,6 +310,56 @@ test.describe('a message', () => {
     ]);
   });
 
+  test('is not read out again when a dialog opens and closes', async ({ page }) => {
+    await page.clock.install();
+    await open(page);
+    await page.evaluate(() => {
+      const heard: string[] = [];
+      Object.assign(window, { heard });
+      new MutationObserver((changes) => {
+        for (const { addedNodes } of changes) {
+          for (const node of addedNodes) {
+            if (!(node instanceof Element)) continue;
+            const isSaid = node.parentElement?.role === 'status';
+            const said = isSaid ? node : node.querySelector('[role="status"] > span');
+            if (said) heard.push(said.textContent ?? '');
+          }
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await button(page, 'Remove').click();
+    await expect(list(page)).toBeVisible();
+    await page.clock.runFor(1_500);
+    for (let i = 0; i < 2; i++) {
+      await button(page, 'Ask').click();
+      await expect(page.getByRole('dialog').locator('.ui-messages')).toBeVisible();
+      // Safari 18.0 does not close it from a field.
+      await button(page, 'Remove in it').focus();
+      await page.keyboard.press('Escape');
+      await expect(page.locator('main > .ui-messages')).toBeVisible();
+    }
+    expect(await page.evaluate(() => (window as unknown as { heard: string[] }).heard)).toEqual([
+      'Page removed.',
+    ]);
+  });
+
+  test('lets a click through beside a short one', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await open(page);
+    await button(page, 'Remove').click();
+    await button(page, 'Save').click();
+    const [box, short] = [
+      await list(page).boundingBox(),
+      await list(page).getByRole('listitem').last().boundingBox(),
+    ];
+    const under = await page.evaluate(
+      ([x, y]) => document.elementFromPoint(x ?? 0, y ?? 0)?.closest('.ui-messages'),
+      [(box?.x ?? 0) + 5, (short?.y ?? 0) + 10],
+    );
+    expect(short?.x).toBeGreaterThan((box?.x ?? 0) + 20);
+    expect(under).toBeFalsy();
+  });
+
   test('keeps those with something to do when there are too many', async ({ page }) => {
     await open(page);
     for (const name of ['Remove', 'Save', 'Remove', 'Save']) await button(page, name).click();
@@ -412,19 +485,45 @@ test('appears with the movement of the look, and at once for who asked for less'
 
 test('listens to nothing while it is closed', async ({ page }) => {
   await page.addInitScript(() => {
-    const listening = new Set<string>();
-    Object.assign(window, { listening });
-    const add = window.addEventListener.bind(window);
-    window.addEventListener = (...given: Parameters<typeof add>) => {
-      listening.add(given[0]);
-      add(...given);
-    };
+    const live: string[] = [];
+    Object.assign(window, { live });
+    const drop = (type: string) => live.splice(live.indexOf(type), 1);
+    for (const target of [window, window.visualViewport]) {
+      if (!target) continue;
+      const [add, remove] = [target.addEventListener, target.removeEventListener];
+      target.addEventListener = (...given: Parameters<typeof add>) => {
+        const [type, , options] = given;
+        live.push(type);
+        if (typeof options === 'object') {
+          options.signal?.addEventListener('abort', () => drop(type));
+        }
+        add.apply(target, given);
+      };
+      target.removeEventListener = (...given: Parameters<typeof remove>) => {
+        drop(given[0]);
+        remove.apply(target, given);
+      };
+    }
   });
   await open(page);
-  const listening = () =>
-    page.evaluate(() => [...(window as unknown as { listening: Set<string> }).listening]);
   await expect(button(page, 'Share')).toBeVisible();
-  expect(await listening()).not.toContain('scroll');
-  await button(page, 'Share').click();
-  await expect.poll(listening).toContain('scroll');
+  const live = () =>
+    page.evaluate(() => [...(window as unknown as { live: string[] }).live].sort());
+  const before = await live();
+  expect(before).not.toContain('scroll');
+
+  const bin = button(page, 'Bin');
+  for (const [show, hide] of [
+    [() => button(page, 'Share').click(), () => page.keyboard.press('Escape')],
+    [() => goTo(bin), () => page.keyboard.press('Escape')],
+    [
+      () => button(page, 'Remove').click(),
+      () => list(page).getByRole('button', { name: 'Close' }).click(),
+    ],
+  ] as const) {
+    await show();
+    await expect.poll(live).toContain('scroll');
+    await hide();
+    await expect.poll(live).toEqual(before);
+  }
 });
