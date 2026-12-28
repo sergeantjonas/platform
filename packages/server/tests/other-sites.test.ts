@@ -69,6 +69,7 @@ describe('by its headers', () => {
     expect(await send(typed)).toBe(403);
   });
 
+  // Checked by `tsc -p tests` and not by running it.
   test('a route needs a reason, and not only a yes', () => {
     const plugin = async (api: Server) => {
       // @ts-expect-error: this says nothing about why.
