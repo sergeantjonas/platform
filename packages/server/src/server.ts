@@ -1,5 +1,5 @@
 import type { ServerResponse } from 'node:http';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { makePlaceForCheck } from './database-check.ts';
 import { hideServerErrors } from './errors.ts';
@@ -39,8 +39,14 @@ const SHUTDOWN_TIMEOUT_MS = 8_000;
 export function createServer(options: ServerOptions): Server {
   const { logger = true, beforeRoutes, toJsonSchema, ...platformOptions } = options;
   const app = Fastify({
-    logger: logger && { level: process.env.LOG_LEVEL || 'info', name: options.name },
+    logger: logger && {
+      level: process.env.LOG_LEVEL || 'info',
+      name: options.name,
+      serializers: { req: describe },
+    },
+    trustProxy: isNginx,
   });
+  app.addHook('onRequest', forgetForwardedHost);
   // Here and not in the plugin below, because a route keeps the error handler
   // that was set when its own plugin loaded.
   hideServerErrors(app);
@@ -51,6 +57,29 @@ export function createServer(options: ServerOptions): Server {
   app.register(platform, platformOptions);
   return app.withTypeProvider();
 }
+
+/**
+ * nginx is right in front of a project, and puts the address that it sees at the end
+ * of `X-Forwarded-For`. The visitor can have typed what stands before that, so this
+ * trusts one step and no more. It believes whoever connects, which on the server can
+ * only be nginx or something on that machine: the deployer opens the port to no one else.
+ */
+const isNginx = (_address: string, step: number): boolean => step === 0;
+
+// Fastify also believes this header once it trusts nginx, and nginx passes on what
+// the visitor put in it. `request.host` would then be any site that they like.
+function forgetForwardedHost(request: FastifyRequest, _reply: unknown, done: () => void): void {
+  if ('x-forwarded-host' in request.raw.headers) delete request.raw.headers['x-forwarded-host'];
+  done();
+}
+
+/** What the log says about a request. Not who asked, which nginx has in a log of its own. */
+const describe = ({ method, url, headers }: FastifyRequest) => ({
+  method,
+  url,
+  // Not `request.host`: the first line about a request comes before the hook above.
+  host: headers.host ?? '',
+});
 
 // Fastify adds such a route at once, and loads plugins later. A plugin that was
 // registered before it, such as the one that writes `contract.json`, would
