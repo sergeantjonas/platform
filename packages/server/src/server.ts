@@ -1,3 +1,4 @@
+import type { ServerResponse } from 'node:http';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import { makePlaceForCheck } from './database-check.ts';
@@ -96,9 +97,21 @@ function refuseRoutesOutsidePlugins(app: FastifyInstance): void {
   });
 }
 
+/** The type of an answer that goes on for as long as the page is open. */
+const STREAM = 'text/event-stream';
+// How often a stop looks for live streams that began after it.
+const LOOK_FOR_STREAMS_MS = 100;
+
 /** Listens on `HOST` and `PORT`, and closes cleanly on SIGTERM or SIGINT. */
 export async function start(app: Server): Promise<void> {
   let stopping = false;
+  const streams = new Set<ServerResponse>();
+  const remember = (answer: ServerResponse): void => {
+    // Whoever asked can have left already, and then `close` does not come again.
+    if (answer.destroyed) return;
+    streams.add(answer);
+    answer.once('close', () => streams.delete(answer));
+  };
   const stop = (signal: NodeJS.Signals): void => {
     if (stopping) return;
     stopping = true;
@@ -107,6 +120,9 @@ export async function start(app: Server): Promise<void> {
       app.log.error('shutdown took too long, exiting');
       process.exit(1);
     }, SHUTDOWN_TIMEOUT_MS).unref();
+    // Fastify waits for every answer, and a live stream has no end of its own.
+    endStreams(streams);
+    setInterval(endStreams, LOOK_FOR_STREAMS_MS, streams).unref();
     // Stops taking connections and waits for the requests still being answered.
     app.close().then(
       () => process.exit(0),
@@ -116,11 +132,20 @@ export async function start(app: Server): Promise<void> {
       },
     );
   };
+  // For a route that writes to `reply.raw` itself, which `onSend` never sees.
+  // `EventSource` in a browser always asks for this type.
+  app.addHook('onRequest', (request, reply, done) => {
+    if (request.headers.accept?.includes(STREAM)) remember(reply.raw);
+    done();
+  });
   // A connection that is kept open would get its next request after the
   // server stopped listening, so every answer from now on closes it. Without
   // this, a request in flight at the signal held the shutdown until the timeout.
   app.addHook('onSend', async (_request, reply) => {
     if (stopping) reply.header('connection', 'close');
+    if (isStream(reply.getHeader('content-type'))) remember(reply.raw);
+    // Asked for as a stream, and answered with something else that has to be whole.
+    else streams.delete(reply.raw);
   });
   // An answer whose headers had left before the signal still promised to keep
   // the connection. This closes it once that answer has been written out.
@@ -137,3 +162,20 @@ export async function start(app: Server): Promise<void> {
   const { commit, deployNumber } = app.deployment;
   app.log.info({ commit, deployNumber }, 'started');
 }
+
+/** Ends the live streams that have begun, also those that have sent nothing yet. */
+function endStreams(streams: Set<ServerResponse>): void {
+  for (const answer of streams) {
+    // Node does not tell a type that a route gave to `writeHead`. Without any, the
+    // answer has not begun: a browser does not ask again after an empty one of no
+    // type, and it does after a stream that ends.
+    const type = answer.getHeader('content-type') ?? (answer.headersSent && STREAM);
+    if (answer.writableEnded || !isStream(type)) continue;
+    // What its route still writes before it hears of the end is an error, and one
+    // that nobody listens to ends the process.
+    answer.on('error', () => {});
+    answer.end();
+  }
+}
+
+const isStream = (type: unknown): boolean => typeof type === 'string' && type.includes(STREAM);
