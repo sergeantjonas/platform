@@ -2,16 +2,72 @@
 
 What the projects on `vyoh.gg` share of how they look: the names of the colours and sizes, and the parts that have rules for the keyboard or a screen reader. Each project has a look of its own on top. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md). It is being built, and is not on npm yet: `private` in its `package.json` keeps it out of a release.
 
-| File                 | Holds                                                                                 |
-| -------------------- | ------------------------------------------------------------------------------------- |
-| `tokens.css`         | the names, with a value for each that follows from the 15 of a look                   |
-| `ui.css`             | the parts, as classes                                                                 |
-| `mode.js`            | sets a choice for light or dark before anything is drawn                              |
-| `looks/neutral.css`  | the look that a project starts with, and the list of the 15 values                    |
-| `looks/platform.css` | the look of sign-in, the gate and the console, for the reasons in `looks/platform.md` |
-| `src/check-look.ts`  | the check of a look, and the list of what has to be readable                          |
+| Part                                  | Holds                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `tailwind.css`                        | the two files below, and the names of the tokens for Tailwind                         |
+| `tokens.css`                          | the names, with a value for each that follows from the 15 of a look                   |
+| `ui.css`                              | the parts, as classes                                                                 |
+| `looks/neutral.css`                   | the look that a project starts with, and the list of the 15 values                    |
+| `looks/platform.css`                  | the look of sign-in, the gate and the console, for the reasons in `looks/platform.md` |
+| `button`, `disclosure`, `mode-switch` | the parts in React                                                                    |
+| `vite`                                | the plugin for Vite                                                                   |
+| `mode.js`                             | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
+| `test`                                | the check of a look                                                                   |
 
-A page needs no React, and no reset of the browser's own styles:
+## In a project
+
+The styles of the page, in this order:
+
+```css
+@import "tailwindcss";
+@import "@vyoh/ui/tailwind.css";
+@import "./look.css";
+```
+
+And the plugin in `vite.config.ts`:
+
+```ts
+import { ui } from '@vyoh/ui/vite';
+
+export default defineConfig({
+  plugins: [react(), tailwindcss(), ui()],
+});
+```
+
+- **The plugin does three things.** It puts `mode.js` in the head of the page. It writes `data-mode` on `<html>` when the look says that it has only one mode. And it keeps Vite from rewriting `light-dark()` for old browsers.
+- **The look is in `src/web/look.css`.** For another place, name it: `ui({ look: 'src/look.css' })`. The plugin does not see an `--only-mode` in a file that the look imports. Leave `build.cssTarget` out of `vite.config.ts`: Vite would add those browsers to ours.
+- **Every colour and font has a class,** such as `bg-card`, `text-muted-foreground`, `border-brand` or `font-figures`. `rounded-lg` is the corner of the look, and a border without a colour gets `--border`. `transition-colors` moves as the look does, and not at all for who asked for less movement.
+- **`dark:` follows the system,** a choice by hand, and a part of the page with its own `data-mode`, but not a dark part in a light part of a dark page.
+- **A component copied from shadcn** takes on the look by itself. One that moves by another class, such as `animate-spin` or `duration-200`, needs `motion-reduce:` too.
+
+## The parts in React
+
+```tsx
+import { Button } from '@vyoh/ui/button';
+import { Disclosure } from '@vyoh/ui/disclosure';
+import { ModeSwitch } from '@vyoh/ui/mode-switch';
+
+<Button busy={isSaving} onClick={save}>Save</Button>
+<Button variant="outline" icon aria-label="Close"><CloseIcon /></Button>
+
+<Disclosure summary="hello, 2 minutes ago">What is in the row.</Disclosure>
+
+<ModeSwitch />
+```
+
+Each takes what its element takes in React, such as `className`, `id` and `ref`.
+
+- **`Button`** is `primary` unless `variant` says `outline`, `quiet` or `danger`. While it is `busy` it ignores a click and does not send its form, and it keeps the focus, which `disabled` would take away.
+- **`Disclosure`** is a row that opens, on the browser's own `<details>`. `open` is how it starts: the browser keeps what someone does with it, and React only touches it when `open` itself changes. `onToggle` tells when it opens or closes. Rows with the same `name` close each other, in browsers from September 2024 on. What is in a closed row is rendered too, so load what is heavy in `onToggle`. The lines between rows are the page's own. Give their frame `overflow: hidden` when it has round corners.
+- **`ModeSwitch`** has the choices system, light and dark, and keeps the choice for every site under `vyoh.gg`. Two on one page always say the same. Leave it out of a project whose look has only one mode.
+
+A test finds a choice by its role, as in `page.getByRole('radio', { name: 'Dark' }).check()`.
+
+What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, and the switch 0.36. The styles of all parts together add 0.9 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+
+## Without React
+
+A page needs no React, no Tailwind, and no reset of the browser's own styles:
 
 ```html
 <script src="mode.js"></script>
@@ -22,8 +78,6 @@ A page needs no React, and no reset of the browser's own styles:
 
 The script stands in the head, without `defer`. A page that is only dark has `data-mode="dark"` on `<html>`, and then no choice changes that. A part of a page can have a mode of its own in the same way.
 
-## The parts
-
 ```html
 <button class="ui-button ui-button-primary" type="button">Save</button>
 
@@ -32,11 +86,23 @@ The script stands in the head, without `defer`. A page that is only dark has `da
   <input class="ui-input" id="name" aria-invalid="true" aria-describedby="name-error" />
   <p class="ui-error" id="name-error">Fill in a name.</p>
 </div>
+
+<details class="ui-disclosure">
+  <summary>hello, 2 minutes ago</summary>
+  <div class="ui-disclosure-body">What is in the row.</div>
+</details>
+
+<fieldset class="ui-mode-switch" aria-label="Light or dark">
+  <label><input type="radio" name="mode" value="system" /><span>System</span></label>
+  <label><input type="radio" name="mode" value="light" /><span>Light</span></label>
+  <label><input type="radio" name="mode" value="dark" /><span>Dark</span></label>
+</fieldset>
 ```
 
 - **Button:** `ui-button` with `ui-button-primary`, `ui-button-outline`, `ui-button-quiet` or `ui-button-danger`, also on a link. One with only an icon gets `ui-button-icon` too, and an `aria-label`. While it is busy it has `aria-disabled="true"` and not `disabled`, so it keeps the focus. The page then has to ignore the click itself.
-- **Field:** `ui-input` is for an `input` with text and for a `textarea`. `aria-invalid="true"` gives it the edge of an error. `ui-hint` is for help below it, and `ui-error` for what is wrong.
-- **On a phone,** both are 44 px high, whatever the look says. A field has text of at least 16 px there, because an iPhone zooms in on smaller text.
+- **Field:** `ui-input` is for an `input` with text and for a `textarea`. `aria-invalid="true"` gives it the edge of an error. `ui-hint` is for help below it, and `ui-error` for what is wrong. It has no part in React yet, so these classes are for a page with React too.
+- **The switch:** the page writes the cookie itself, with the same domain as in `mode.js`. With another one it would be a second cookie.
+- **On a phone,** every part is 44 px high, whatever the look says. A field has text of at least 16 px there, because an iPhone zooms in on smaller text.
 - **Who asked for less movement gets none.** A look cannot change that.
 
 A project that wants a part to look different writes a rule on its class. The classes here are in a layer (`@layer components`), so any rule outside a layer wins, and a class of Tailwind too.
@@ -46,7 +112,7 @@ A project that wants a part to look different writes a rule on its class. The cl
 A test opens a page that has the look, and asks what is wrong with it:
 
 ```ts
-import { checkLook } from '../src/check-look.ts';
+import { checkLook } from '@vyoh/ui/test';
 
 test('has a look that everyone can read', async ({ page }) => {
   await page.goto('/');
@@ -65,8 +131,11 @@ The check sets the page to light and to dark for a moment, and puts it back. Eac
 ## Working on it
 
 ```sh
-pnpm --filter @vyoh/ui run page    # opens the test page, with a switch for the look and the mode
-pnpm --filter @vyoh/ui run verify  # the tests, in the engines of Chrome, Safari and Firefox
+pnpm --filter @vyoh/ui run page     # opens the test page, with a switch for the look and the mode
+pnpm --filter @vyoh/ui run project  # opens the small project, with the parts in React
+pnpm --filter @vyoh/ui run verify   # the tests, in the engines of Chrome, Safari and Firefox
 ```
+
+The small project is in `tests/project`. Before the tests, `tests/project.ts` copies it to a folder outside this repo, installs this package there as npm would send it, and builds its page with each look and once without the plugin.
 
 The fonts in `looks/fonts` are from `@fontsource-variable/hanken-grotesk` and `@fontsource-variable/jetbrains-mono`, both 6.0.0, with only the Latin letters. Another letter, such as the Ł in a name, comes from a font of the system. Until Hanken Grotesk is there, Arial or Roboto stands in for it, set to its width and height, so that no text moves. Their licences are beside them.

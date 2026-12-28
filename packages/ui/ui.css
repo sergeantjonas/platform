@@ -7,7 +7,9 @@
 
 @layer components {
   .ui-button,
-  .ui-input {
+  .ui-input,
+  .ui-disclosure > summary,
+  .ui-mode-switch label {
     /* What a finger touches is 44 px high, also when a look asks for less. */
     --ui-height: max(44px, var(--control));
     @media (pointer: fine) {
@@ -16,6 +18,9 @@
 
     box-sizing: border-box;
     min-height: var(--ui-height);
+  }
+  .ui-button,
+  .ui-input {
     margin: 0;
     border: 1px solid transparent;
     border-radius: var(--radius-control);
@@ -132,9 +137,125 @@
     }
   }
 
+  /* A row that opens. How it stands among others is up to the page. */
+  .ui-disclosure > summary {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.25rem calc(var(--control) * 0.32);
+    font-size: var(--text-control);
+    list-style: none;
+    cursor: pointer;
+
+    /* Safari's own triangle. */
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &::after {
+      content: "";
+      flex-shrink: 0;
+      width: 0.4375rem;
+      height: 0.4375rem;
+      margin: 0 0.25rem 0 auto;
+      border: solid var(--muted-foreground);
+      border-width: 0 1.5px 1.5px 0;
+      transform: translateY(-25%) rotate(45deg);
+      transition: transform var(--duration) var(--ease);
+    }
+    /* Inside the row, where the next one cannot cover it. */
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: -2px;
+    }
+    /* Not `--hover`: on that, quiet text or the colour of a state can be hard to read,
+       and on this every look is measured. */
+    @media (hover: hover) {
+      &:hover {
+        background-color: var(--popover);
+      }
+      &:hover::after {
+        border-color: var(--foreground);
+      }
+    }
+  }
+  .ui-disclosure[open] > summary::after {
+    transform: translateY(25%) rotate(-135deg);
+  }
+  .ui-disclosure-body {
+    padding: 0.25rem calc(var(--control) * 0.32) 0.75rem;
+    font-size: var(--text-control);
+  }
+  /* Moves only when it is opened, and not when the page starts with an open row. A
+     browser from before the autumn of 2025 can lack this, and then nothing moves. */
+  .ui-disclosure::details-content {
+    opacity: 0;
+    transform: var(--enter);
+    transition:
+      opacity var(--duration) var(--ease),
+      transform var(--duration) var(--ease);
+  }
+  .ui-disclosure[open]::details-content {
+    opacity: 1;
+    transform: none;
+  }
+
+  .ui-mode-switch {
+    display: inline-flex;
+    min-width: 0;
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-control);
+    padding: 0;
+
+    label {
+      display: inline-flex;
+      position: relative;
+      align-items: center;
+      padding: 0 calc(var(--control) * 0.32);
+      color: var(--muted-foreground);
+      font: var(--weight-control) var(--text-control) / 1.2 var(--font-sans);
+      cursor: pointer;
+    }
+    /* The browser's own radio button, as large as its word. The word lies on it and
+       lets the pointer through, so that a test can click the button too. */
+    input {
+      position: absolute;
+      inset: -1px;
+      margin: 0;
+      border-radius: var(--radius-control);
+      appearance: none;
+      cursor: pointer;
+    }
+    span {
+      position: relative;
+      pointer-events: none;
+    }
+    /* An edge, so that the choice is also a shape. */
+    input:checked {
+      border: 1px solid var(--input);
+      background-color: var(--card);
+    }
+    input:checked + span {
+      color: var(--foreground);
+    }
+    input:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+    @media (hover: hover) {
+      input:not(:checked):hover {
+        background-color: var(--hover);
+      }
+      input:hover + span {
+        color: var(--foreground);
+      }
+    }
+  }
+
   /* `display` above would win from what the browser does with `hidden`. */
   .ui-button[hidden],
-  .ui-field[hidden] {
+  .ui-field[hidden],
+  .ui-mode-switch[hidden] {
     display: none;
   }
 

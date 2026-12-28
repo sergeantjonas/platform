@@ -19,16 +19,15 @@
     <header>
       <h1>Parts of the platform</h1>
       <form class="switches">
-        <fieldset>
+        <fieldset class="look">
           <legend>Look</legend>
           <label><input type="radio" name="look" value="platform" /> Platform</label>
           <label><input type="radio" name="look" value="neutral" /> Neutral</label>
         </fieldset>
-        <fieldset>
-          <legend>Mode</legend>
-          <label><input type="radio" name="mode" value="system" /> System</label>
-          <label><input type="radio" name="mode" value="light" /> Light</label>
-          <label><input type="radio" name="mode" value="dark" /> Dark</label>
+        <fieldset class="ui-mode-switch" aria-label="Light or dark">
+          <label><input type="radio" name="mode" value="system" /><span>System</span></label>
+          <label><input type="radio" name="mode" value="light" /><span>Light</span></label>
+          <label><input type="radio" name="mode" value="dark" /><span>Dark</span></label>
         </fieldset>
       </form>
     </header>
@@ -105,6 +104,39 @@
               <path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" stroke-width="1.5" />
             </svg>
           </button>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="rows">
+        <h2 id="rows">Rows that open</h2>
+        <div class="rows">
+          <details class="ui-disclosure">
+            <summary>
+              <b>hello</b>
+              <span class="fine"><span aria-hidden="true">●</span> fine</span>
+              <span class="figures since">2 min</span>
+            </summary>
+            <div class="ui-disclosure-body">Went live today at 11:58, and answers.</div>
+          </details>
+          <details class="ui-disclosure" open>
+            <summary>
+              <b>Engram</b>
+              <span class="late"><span aria-hidden="true">▲</span> late</span>
+              <span class="figures since">26 h</span>
+            </summary>
+            <div class="ui-disclosure-body">
+              <p>The backup of last night has not arrived.</p>
+              <button class="ui-button ui-button-outline" type="button">Look again</button>
+            </div>
+          </details>
+          <details class="ui-disclosure">
+            <summary>
+              <b>vyoh.gg</b>
+              <span class="broken"><span aria-hidden="true">✕</span> broken</span>
+              <span class="figures since">9 min</span>
+            </summary>
+            <div class="ui-disclosure-body">Three visits in a row had no answer.</div>
+          </details>
         </div>
       </section>
 

@@ -5,14 +5,84 @@
   "description": "How the parts of every project on vyoh.gg look and behave.",
   "license": "UNLICENSED",
   "type": "module",
+  "exports": {
+    "./button": {
+      "types": "./dist/button.d.ts",
+      "default": "./dist/button.js"
+    },
+    "./disclosure": {
+      "types": "./dist/disclosure.d.ts",
+      "default": "./dist/disclosure.js"
+    },
+    "./mode-switch": {
+      "types": "./dist/mode-switch.d.ts",
+      "default": "./dist/mode-switch.js"
+    },
+    "./vite": {
+      "types": "./dist/vite.d.ts",
+      "default": "./dist/vite.js"
+    },
+    "./test": {
+      "types": "./dist/check-look.d.ts",
+      "default": "./dist/check-look.js"
+    },
+    "./tokens.css": "./tokens.css",
+    "./ui.css": "./ui.css",
+    "./tailwind.css": "./tailwind.css",
+    "./mode.js": "./mode.js",
+    "./looks/*": "./looks/*"
+  },
+  "files": [
+    "dist",
+    "looks",
+    "mode.js",
+    "tailwind.css",
+    "tokens.css",
+    "ui.css"
+  ],
+  "sideEffects": [
+    "*.css",
+    "./mode.js"
+  ],
   "scripts": {
+    "build": "rm -rf dist && tsc",
     "page": "vite --open /page/",
+    "project": "pnpm run build && vite tests/project --open",
     "test": "playwright test",
-    "verify": "tsc && node ../platform/scripts/install-browsers.ts chromium firefox webkit && playwright test"
+    "verify": "pnpm run build && tsc -p tests && node ../platform/scripts/install-browsers.ts chromium firefox webkit && playwright test",
+    "prepack": "pnpm run build"
+  },
+  "peerDependencies": {
+    "@playwright/test": "^1.66.1",
+    "react": "^19.3.1",
+    "tailwindcss": "^4.3.5",
+    "vite": "^8.4.5"
+  },
+  "peerDependenciesMeta": {
+    "@playwright/test": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "tailwindcss": {
+      "optional": true
+    },
+    "vite": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.4.0",
+    "class-variance-authority": "0.7.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
     "vite": "8.4.6"
   }
 }

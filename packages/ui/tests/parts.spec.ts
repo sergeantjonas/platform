@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect, type Locator, test } from '@playwright/test';
 import { openPage, serveFiles } from './open.ts';
 
 test.beforeEach(({ context }) => serveFiles(context));
@@ -19,7 +19,7 @@ for (const look of ['neutral', 'platform']) {
     await openPage(page, look);
 
     const heights = await page
-      .locator('.ui-button, input.ui-input')
+      .locator('.ui-button, input.ui-input, .ui-disclosure > summary, .ui-mode-switch label')
       .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().height));
     const withMouse = { neutral: 36, platform: 34 }[look];
     expect([...new Set(heights)]).toEqual([isMobile ? 44 : withMouse]);
@@ -44,12 +44,14 @@ test('is gone with `hidden`, also without a reset', async ({ page }) => {
   await expect(button).toBeVisible();
 
   await page.evaluate(() => {
-    for (const part of document.querySelectorAll('.ui-button, .ui-field')) {
+    for (const part of document.querySelectorAll('.ui-button, .ui-field, .ui-mode-switch')) {
       part.toggleAttribute('hidden', true);
     }
   });
 
-  await expect(page.locator('.ui-button:visible, .ui-field:visible')).toHaveCount(0);
+  await expect(
+    page.locator('.ui-button:visible, .ui-field:visible, .ui-mode-switch:visible'),
+  ).toHaveCount(0);
 });
 
 // A look of its own, because ours hardly move.
@@ -82,6 +84,43 @@ test('moves when pressed, and not for who asked for less movement', async ({ pag
   expect(still).toEqual({ times: ['0s'], enter: 'none' });
 });
 
+test('moves what is in a row only when someone opens it', async ({ page }) => {
+  const opened = page.locator('details[open]');
+  const row = page.locator('details', { hasText: 'hello' });
+  /** How often something in the row has started to move, and for how long it would. */
+  const moves = (row: Locator) =>
+    row.evaluate((row) => {
+      const inside = getComputedStyle(row, '::details-content');
+      const arrow = getComputedStyle(row.querySelector('summary') ?? row, '::after');
+      const running = row.getAnimations({ subtree: true });
+      return {
+        times: [inside, arrow].flatMap((style) => style.transitionDuration.split(', ')),
+        running: running.length,
+      };
+    });
+  const slow = () =>
+    page.addInitScript(() => {
+      addEventListener('DOMContentLoaded', () => {
+        const style = document.createElement('style');
+        style.textContent = ':root { --duration: 60s; --enter: translateY(9px); }';
+        document.head.append(style);
+      });
+    });
+
+  await slow();
+  await openPage(page);
+  expect(await moves(opened)).toEqual({ times: ['60s', '60s', '60s'], running: 0 });
+
+  await row.locator('summary').click();
+  expect((await moves(row)).running).toBeGreaterThan(0);
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await openPage(page);
+  await row.locator('summary').click();
+  expect(await moves(row)).toEqual({ times: ['0s', '0s', '0s'], running: 0 });
+  await expect(row.getByText('Went live today')).toBeVisible();
+});
+
 test('has another colour under the pointer and while pressed, except when busy', async ({
   page,
   isMobile,
@@ -106,7 +145,12 @@ test('has another colour under the pointer and while pressed, except when busy',
 test('shows where the keyboard is', async ({ page }) => {
   await openPage(page);
 
-  for (const part of [page.getByLabel('Address'), page.getByRole('button', { name: 'Cancel' })]) {
+  for (const part of [
+    page.getByLabel('Address'),
+    page.getByRole('button', { name: 'Cancel' }),
+    page.locator('summary').first(),
+    page.getByRole('radio', { name: 'System' }),
+  ]) {
     await part.focus();
     await page.keyboard.press('Shift');
     await expect(part).toHaveCSS('outline-style', 'solid');

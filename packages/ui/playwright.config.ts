@@ -3,6 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests',
   testMatch: '*.spec.ts',
+  globalSetup: './tests/project.ts',
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',

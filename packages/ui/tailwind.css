@@ -1,0 +1,85 @@
+/*
+ * The tokens and the shared parts for a project with Tailwind, and the names by which
+ * Tailwind knows the tokens. It comes after Tailwind itself:
+ *
+ *   @import "tailwindcss";
+ *   @import "@vyoh/ui/tailwind.css";
+ *   @import "./look.css";
+ */
+@import "./tokens.css";
+@import "./ui.css";
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  /* Names that shadcn has and a look does not. */
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--secondary);
+  --color-accent: var(--secondary);
+  --color-accent-foreground: var(--foreground);
+
+  /* Names of our own. */
+  --color-brand: var(--brand);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+
+  /* The steps of shadcn. `rounded-lg` is the corner of the look. */
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* What moves with a class of Tailwind then moves as the look does, and not at all
+     for who asked for less movement. */
+  --default-transition-duration: var(--duration);
+  --default-transition-timing-function: var(--ease);
+}
+
+/* These have their name already, and `reference` keeps Tailwind from writing them again. */
+@theme inline reference {
+  --font-heading: var(--font-heading);
+  --font-figures: var(--font-figures);
+  --font-label: var(--font-label);
+}
+
+/* Follows the system, a choice by hand, and a part of the page with its own mode. */
+@custom-variant dark {
+  &:where([data-mode="dark"], [data-mode="dark"] *):not(
+    :where([data-mode="dark"] [data-mode="light"], [data-mode="dark"] [data-mode="light"] *)
+  ) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-mode]), :root:not([data-mode]) *):not(
+      :where([data-mode="light"], [data-mode="light"] *)
+    ) {
+      @slot;
+    }
+  }
+}
+
+@layer base {
+  /* A component of shadcn writes `border` without a colour. */
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    border-color: var(--border);
+  }
+}

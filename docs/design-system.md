@@ -1,6 +1,6 @@
 # Design system
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 and 2 of the build steps at the end are done: the tokens, two looks, the button and the field as CSS, the script for light and dark, and the check of a look are in [`packages/ui`](../packages/ui). Nothing uses them yet, and the package is not on npm.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 3 of the build steps at the end are done: the tokens, two looks, the parts as CSS, the first three in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui). The sign-in page uses its CSS. No project uses the package yet, and it is not on npm.
 
 Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
 
@@ -95,20 +95,20 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `tokens.css` | the values that follow from the 15 |
 | `ui.css` | the shared parts, as classes |
 | `mode.js` | the script for light and dark |
-| `tailwind.css` | the names for Tailwind |
+| `tailwind.css` | `tokens.css` and `ui.css`, and the names for Tailwind |
 | `looks/neutral.css` | the look that a project starts with |
 | `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licences, and its brief beside it |
-| the Vite plugin | puts `mode.js` in the page, and has the setting for Vite |
+| `vite` | the plugin: it puts `mode.js` in the page, holds the page in the mode of a look with only one, and has the setting for Vite |
 | `button`, `disclosure`, `mode-switch` | the first three parts in React. `disclosure` is for rows that open |
 | `test` | the check of a look, for the page tests of a project |
 
 **The parts are styled with plain CSS classes** that read only tokens. Keycloak can pass a class name to a page and nothing else, so a variant is a class too: `ui-button ui-button-primary`. A class of Tailwind in a project wins over them.
 
-**The browser's own elements come first.** Button, field, dialog and rows that open are built on those: together 0.6 kB in React, compressed. Base UI, a library for behaviour without a look, comes in with the first menu, select, tooltip or message. For a menu and a tooltip that is 48 kB, half of the script that `hello` loads. Placing them with CSS alone works in all browsers only since 2026-12-08, which is too new.
+**The browser's own elements come first.** Button, field, dialog and rows that open are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, and the switch for light and dark 0.36. The CSS of all parts together adds 0.9 kB to its styles. Base UI, a library for behaviour without a look, comes in with the first menu, select, tooltip or message. For a menu and a tooltip that is 48 kB, half of the script that `hello` loads. Placing them with CSS alone works in all browsers only since 2026-12-08, which is too new.
 
 **What is not shared** can be copied from shadcn into a project, and is the project's own from then on.
 
-**The oldest browsers** that show the colours are Safari 17.5, Chrome 123 and Firefox 128, all from 2024. An older one shows no colours: a field has no edge and a button no ground. The sign-in page therefore has the light values once more, for those browsers.
+**The oldest browsers** that show the colours are Safari 17.5, Chrome 123 and Firefox 128, all from 2024. An older one shows no colours: a field has no edge and a button no ground. The sign-in page therefore has the light values once more, for those browsers. What is in a row that opens moves in all browsers only from the autumn of 2025 on, and stands still in one that is too old for it.
 
 ## Light and dark
 
@@ -116,7 +116,7 @@ A page follows the system until someone chooses. The switch has three choices: s
 
 **The choice counts for every site under `vyoh.gg`.** It is in one cookie, `vyoh-mode`, with only the word `light` or `dark`. A page accepts no other value. The cookie lasts a year, goes over https only, and has `SameSite=Lax`. On another domain or on the laptop, it belongs to that address only.
 
-**Nothing flashes.** A script in the head, about 0.3 kB when minified, reads the cookie before anything is drawn, and sets `data-mode` on the page. With a light system and dark chosen by hand, the first frame was dark. Without the script it was light. The Vite plugin adds the script at each build, so a repair reaches every project. There is one source for it, which the sign-in page uses too. It leaves a mode that the page has already, which is how a look with one mode wins.
+**Nothing flashes.** A script in the head, 0.2 kB compressed, reads the cookie before anything is drawn, and sets `data-mode` on the page. With a light system and dark chosen by hand, the first frame was dark. Without the script it was light. The Vite plugin adds the script at each build, so a repair reaches every project. There is one source for it, which the sign-in page uses too. It leaves a mode that the page has already, which is how a look with one mode wins.
 
 **On a page rendered on the server** the same script works. `<html>` then needs `suppressHydrationWarning`, because React otherwise warns about the attribute.
 
@@ -199,7 +199,7 @@ Each step fits one session and is merged on its own. A release and every setting
 
    **Then step 2 of sign-in, the sign-in page,** which uses these files. Done on 2026-12-27 too. It added the font that stands in until ours is there, and a page that is as high as the window, so that a ground does not start again below a short one.
 
-3. **The package.** The button, the rows that open and the switch in React, `tailwind.css` and the Vite plugin. Done when the tests cover the keyboard for each part, the height on a phone and less movement for the new ones, and the six combinations of system and choice, also for a look with one mode. A build without the plugin has to fail the test on `light-dark()`. A small project that installs the packed file shows a component copied from shadcn in the right look.
+3. **The package.** Done on 2026-12-28. The button, the rows that open and the switch in React, `tailwind.css` and the Vite plugin. Done when the tests cover the keyboard for each part, the height on a phone and less movement for the new ones, and the six combinations of system and choice, also for a look with one mode. A build without the plugin has to fail the test on `light-dark()`. A small project that installs the packed file shows a component copied from shadcn in the right look. The tests make that project themselves, from `packages/ui/tests/project`. The package is still `private`.
 4. **Pictures and sizes.** Done when one changed corner makes the pipeline red with a picture of the difference, and the command that approves it makes it green. A part above its limit makes it red too.
 5. **The release.** `private` goes, and the tests and scripts that name our three packages get the fourth. The first version goes to npm by hand, as with the other packages. Done when that version is on npm, the pipeline may offer the next one, and `private` is nowhere left.
 6. **The template and `create`.** The look file, the brief, the plugin and the look check. The template's button comes from the package. The release goes through the pipeline. `verify` gets the rule about a look file without its check. Done when a new project passes, and fails with a colour below the floor and without the call of the check. After the release, `hello` has taken it over and looks as it did. Its first visit, 98.7 kB in `starter.md`, grew by 3 kB at most.
