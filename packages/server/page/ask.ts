@@ -58,8 +58,8 @@ export async function ask<Schema extends StandardSchemaV1>(
   if (body !== undefined) {
     const headers = new Headers(options.headers);
     // A browser does not know the type of every file, and Fastify refuses one without.
-    const type = isFile ? body.type || 'application/octet-stream' : 'application/json';
-    headers.set('content-type', type);
+    const own = isFile && (body.type || headers.get('content-type') || 'application/octet-stream');
+    headers.set('content-type', own || 'application/json');
     options = { ...options, method: options.method ?? 'POST', headers };
   }
   const sent = isFile ? body : JSON.stringify(body);

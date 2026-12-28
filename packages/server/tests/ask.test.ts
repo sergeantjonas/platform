@@ -70,6 +70,9 @@ test('sends a file as it is, with its own type', async () => {
   expect(await send(file)).toEqual({ title: 'ff007b', tags: ['text/markdown'] });
   const unknown = { title: 'ff007b', tags: ['application/octet-stream'] };
   expect(await send(new Blob([bytes]))).toEqual(unknown);
+  const headers = { 'content-type': 'text/markdown' };
+  const told = ask(`${server}/file`, noteSchema, { body: new Blob([bytes]), headers });
+  expect(await told).toMatchObject({ tags: ['text/markdown'] });
 });
 
 test('an answer without content fits a schema that expects none', async () => {

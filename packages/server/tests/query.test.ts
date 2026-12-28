@@ -197,6 +197,7 @@ test('the types come from the schema and the address', () => {
   from('/notes', noteSchema);
   // @ts-expect-error: a list has items and next.
   pagesOf('/api/notes', noteSchema);
+  new MutationObserver(client, { meta: { changes: ['/api/notes'], own: 'text' } });
   // @ts-expect-error: the same, for what a change makes old.
   new MutationObserver(client, { meta: { changes: ['notes'] } });
 });

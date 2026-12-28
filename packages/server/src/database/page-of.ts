@@ -23,7 +23,7 @@ export function pageOf(by: readonly [SortBy, ...SortBy[]], limit: number, after?
      * because a `Date` loses the microseconds of a timestamp, and then rows get lost.
      */
     cursor: sql<string>`json_build_array(${order}::text, ${commas(texts)})::text`,
-    where: after === undefined ? undefined : isAfter(by, readCursor(after, order, by.length)),
+    where: after === undefined ? undefined : isAfter(by, readCursor(after, order, by)),
     orderBy: by.map(({ column, descending }) => {
       const direction = sql.raw(descending ? 'desc' : 'asc');
       // Only where a value can be empty. An index has to fit these words, and the one of
@@ -93,11 +93,12 @@ function nameOf(by: readonly SortBy[]): string {
   return createHash('sha256').update(names.join()).digest('hex').slice(0, 8);
 }
 
-function readCursor(after: string, order: string, length: number): Place {
+function readCursor(after: string, order: string, by: readonly SortBy[]): Place {
   try {
     const [of, ...place] = JSON.parse(Buffer.from(after, 'base64url').toString());
-    const isText = (value: unknown) => value === null || typeof value === 'string';
-    if (of === order && place.length === length && place.every(isText)) return place;
+    const fits = ({ column }: SortBy, i: number) =>
+      typeof place[i] === 'string' || (place[i] === null && !column.notNull);
+    if (of === order && place.length === by.length && by.every(fits)) return place;
   } catch {
     // Whatever it is, it is none of ours.
   }

@@ -30,3 +30,11 @@ test('GET /api/notes answers page by page, with the newest note first', async ()
   expect(first.items).toHaveLength(50);
   expect(second.next).toBeNull();
 });
+
+test('GET /api/notes refuses a place in the list that it did not give', async () => {
+  const query = { after: 'nonsense' };
+  const response = await app.inject({ method: 'GET', url: '/api/notes', query });
+
+  expect(response.statusCode).toBe(400);
+  expect(response.json()).toMatchObject({ issues: [{ in: 'query', path: ['after'] }] });
+});

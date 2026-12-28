@@ -145,7 +145,7 @@ The answer has `items`, and in `next` where the next page starts, which is `null
 - **A list needs an index on the same columns.** When all go in one direction, a plain one is right for both ways: `index().on(createdAt, id)`. For two directions it is `index().on(createdAt.desc().nullsFirst(), id)`. Drizzle makes something else of `desc()` alone, and Postgres then sorts the whole list for every page. After 150,000 rows a page took 0.2 ms, against 3.6 ms with an `offset`.
 - **Empty values come last,** in both directions. Such a column needs `desc()` in its index, without `nullsFirst()`. Far down it is still as slow as an `offset`, so sort by a column that is never empty where you can.
 - **Sort by columns of the table that the list is of.** One that comes with a `leftJoin` can be empty where its table says that it cannot.
-- **A cursor of another order,** or one that somebody wrote by hand, is a 400. So give `answer` the query itself, and not its rows.
+- **A cursor of another order,** or one that somebody wrote by hand, is a 400. So give `answer` the query itself, and not its rows. On a request with a cursor, any value that Postgres cannot read or count with is taken for this. A fault of that kind in your own query is then a 400 too, and a 500 on the first page.
 - **`limit`** comes from the visitor, so its schema needs a most.
 
 ## Work that starts by itself
@@ -189,7 +189,7 @@ const made = await ask('/api/notes', noteSchema, { body: { title: 'First' } });
 | `Unreachable`      | no answer, or a 500 and above                                                                                                                 | asking again             |
 | `UnexpectedAnswer` | an answer that does not fit the schema. The message and the console say where                                                                 | a repair                 |
 
-A `File` or a `Blob` as the `body` goes along as it is, with its own type, or `application/octet-stream` when it has none. The route needs a parser for that type (`addContentTypeParser` of Fastify), and answers 415 without one.
+A `File` or a `Blob` as the `body` goes along as it is, with its own type. When it has none, that is the `content-type` of the `headers`, or `application/octet-stream`. The route needs a parser for that type (`addContentTypeParser` of Fastify), and answers 415 without one.
 
 An answer without content fits a schema that expects none, such as `z.undefined()`. What was cancelled with `signal` throws what `fetch` throws. The texts of these errors leave out what follows the `?` in the address, because the page can report them.
 

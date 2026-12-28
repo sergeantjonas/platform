@@ -161,7 +161,7 @@ describe('the next page of a list', () => {
       Buffer.from(JSON.stringify([order, ...values])).toString('base64url');
     const moment = '2026-01-01T00:00:00Z';
 
-    for (const wrong of ['', 'nonsense', pack(), pack(moment, 5)]) {
+    for (const wrong of ['', 'nonsense', pack(), pack(moment, 5), pack(moment, null)]) {
       expect(() => ask(mixed, 3, wrong)).toThrow('This place in the list is not known');
     }
     expect(() => ask(newest, 3, next ?? '')).toThrow('This place in the list is not known');

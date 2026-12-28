@@ -23,6 +23,8 @@ declare module '@tanstack/react-query' {
     mutationMeta: {
       /** The addresses that this change makes old, each with every address below it. */
       changes?: readonly Address[];
+      /** What a project adds itself. */
+      [name: string]: unknown;
     };
   }
 }
