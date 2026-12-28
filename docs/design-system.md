@@ -100,15 +100,18 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licences, and its brief beside it |
 | `vite` | the plugin: it puts `mode.js` in the page, holds the page in the mode of a look with only one, and has the setting for Vite |
 | `button`, `field`, `select`, `checkbox`, `dialog`, `disclosure`, `mode-switch` | the parts in React. `field` has a line of text and a larger one, and `disclosure` is for rows that open |
+| `form` | the hook that checks a form with the schema of its contract, sends it, and gives each field its error |
 | `test` | the check of a look, for the page tests of a project |
 
 **The parts are styled with plain CSS classes** that read only tokens. Keycloak can pass a class name to a page and nothing else, so a variant is a class too: `ui-button ui-button-primary`. A class of Tailwind in a project wins over them.
 
-**The browser's own elements come first.** Button, field, select, checkbox, dialog and rows that open are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.23, and field, select and checkbox 0.42 together. The CSS of all parts together adds 1.6 kB to its styles. It stays one file: the sign-in page would save about 0.7 kB of its 49 without the parts that it does not use.
+**The browser's own elements come first.** Button, field, select, checkbox, dialog and rows that open are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.29, and field, select and checkbox 0.42 together. The CSS of all parts together adds 1.7 kB to its styles. It stays one file: the sign-in page would save about 0.7 kB of its 49 without the parts that it does not use.
 
 **The open list of a select** has our look in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system, below a field that looks the same everywhere. A select of Base UI has its look in every browser, for 43 kB.
 
 **A part has no words of its own.** The app gives them, also for an error, so that a page can be in any language. Only the switch for light and dark has words of its own, in English.
+
+**A form is a small helper of our own,** on the browser's own form and the schema of the contract. It adds 1.3 kB, where TanStack Form is 18.2 and React Hook Form 17.6 (measured on 2026-12-28). The browser keeps what is typed, so typing draws nothing. It has no lists of rows that come and go, and no fields that depend on each other. A project that needs those takes TanStack Form. With something that is not sent, the browser asks when the tab closes. For leaving the page and for Escape in a dialog, the app asks, with code from the README.
 
 **Every part survives a page that a server draws.** The tests draw each one on a server and let a browser take it over, and any warning of React fails them.
 

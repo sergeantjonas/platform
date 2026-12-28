@@ -8,6 +8,7 @@ import { Field, TextArea } from '@vyoh/ui/field';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
 import { Select } from '@vyoh/ui/select';
 import { type ReactNode, useEffect, useState } from 'react';
+import { Editor } from './form.tsx';
 
 const isServer = typeof window === 'undefined';
 
@@ -52,6 +53,7 @@ export const parts: Record<string, ReactNode> = {
       <TextArea label="About it" defaultValue="Keeps what I want to remember." />
     </>
   ),
+  form: <Editor />,
   'mode-switch': <ModeSwitch />,
   select: (
     <Select label="Who may see it" defaultValue="family">

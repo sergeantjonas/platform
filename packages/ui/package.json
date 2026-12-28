@@ -33,6 +33,10 @@
       "types": "./dist/field.d.ts",
       "default": "./dist/field.js"
     },
+    "./form": {
+      "types": "./dist/form.d.ts",
+      "default": "./dist/form.js"
+    },
     "./mode-switch": {
       "types": "./dist/mode-switch.d.ts",
       "default": "./dist/mode-switch.js"
@@ -76,6 +80,9 @@
     "verify": "pnpm run build && tsc -p tests && node ../platform/scripts/install-browsers.ts chromium firefox webkit && playwright test",
     "prepack": "pnpm run build"
   },
+  "dependencies": {
+    "@standard-schema/spec": "^1.1.0"
+  },
   "peerDependencies": {
     "@playwright/test": "^1.66.1",
     "react": "^19.3.1",
@@ -100,6 +107,7 @@
     "@axe-core/playwright": "4.14.1",
     "@playwright/test": "1.66.1",
     "@tailwindcss/vite": "4.3.5",
+    "@tanstack/react-router": "1.172.1",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
@@ -107,6 +115,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwindcss": "4.3.5",
-    "vite": "8.4.6"
+    "vite": "8.4.6",
+    "zod": "4.6.7"
   }
 }

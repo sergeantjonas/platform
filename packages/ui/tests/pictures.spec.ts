@@ -7,7 +7,16 @@ import { expect, type Page, test } from '@playwright/test';
 import { openPage, openProject, serveFiles } from './open.ts';
 
 const LOOKS = ['platform', 'neutral'] as const;
-const PARTS = ['button', 'field', 'select', 'checkbox', 'dialog', 'disclosure', 'mode-switch'];
+const PARTS = [
+  'button',
+  'field',
+  'select',
+  'checkbox',
+  'dialog',
+  'disclosure',
+  'mode-switch',
+  'file',
+];
 /** Parts of the test page, where the browser's own styles are still there. */
 const WITHOUT_REACT = {
   'plain-form': 'Sign in to your account',

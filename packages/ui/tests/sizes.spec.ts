@@ -18,9 +18,10 @@ const PACKAGE = join(import.meta.dirname, '..');
 const LIMITS: Record<string, number> = {
   button: 230,
   checkbox: 490,
-  dialog: 480,
+  dialog: 690,
   disclosure: 200,
   field: 505,
+  form: 1950,
   'mode-switch': 640,
   select: 485,
   'ui.css': 2200,

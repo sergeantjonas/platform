@@ -1,5 +1,6 @@
 import {
   type ComponentProps,
+  type KeyboardEvent,
   type ReactNode,
   useEffectEvent,
   useId,
@@ -21,8 +22,17 @@ export type DialogProps = Omit<ComponentProps<'dialog'>, 'open' | 'onClose' | 't
  */
 export function Dialog({ title, open, onClose, className = '', children, ...props }: DialogProps) {
   const id = useId();
+  const { onCancel, onKeyDown } = props;
   return (
-    <dialog aria-labelledby={id} {...props} className={`ui-dialog ${className}`.trim()}>
+    <dialog
+      aria-labelledby={id}
+      {...props}
+      className={`ui-dialog ${className}`.trim()}
+      onKeyDown={(event) => {
+        onKeyDown?.(event);
+        if (onCancel && event.key === 'Escape') askToClose(event);
+      }}
+    >
       {open && (
         <>
           <Title id={id} onClose={onClose}>
@@ -33,6 +43,22 @@ export function Dialog({ title, open, onClose, className = '', children, ...prop
       )}
     </dialog>
   );
+}
+
+/** A list or a popover that is open in a dialog, which Escape closes first. */
+const OPEN = ':is(select:open, [popover]:not([popover="manual"]):popover-open)';
+
+/**
+ * The browser asks `onCancel` only a few times, and then closes the dialog at the next
+ * Escape whatever the app says. Asked from here, it always listens.
+ */
+function askToClose(event: KeyboardEvent<HTMLDialogElement>): void {
+  const { currentTarget: dialog, target, nativeEvent } = event;
+  if (event.defaultPrevented || nativeEvent.isComposing || !dialog.requestClose) return;
+  // Another dialog of the app can stand in this one.
+  if ((target as Element).closest('dialog') !== dialog || dialog.querySelector(OPEN)) return;
+  event.preventDefault();
+  dialog.requestClose();
 }
 
 /**

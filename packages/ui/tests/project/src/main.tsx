@@ -5,8 +5,9 @@ import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
 import { Select } from '@vyoh/ui/select';
-import { StrictMode, useState } from 'react';
+import { type ReactNode, StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { FormPage } from './form.tsx';
 import { Alert, AlertDescription, AlertTitle } from './shadcn/alert.tsx';
 import { Textarea } from './shadcn/textarea.tsx';
 import { Sheets } from './sheets.tsx';
@@ -173,7 +174,6 @@ function NewPage() {
 
 const root = document.getElementById('root');
 if (root) {
-  createRoot(root).render(
-    <StrictMode>{location.search === '?sheets' ? <Sheets /> : <Page />}</StrictMode>,
-  );
+  const pages: Record<string, ReactNode> = { '?sheets': <Sheets />, '?form': <FormPage /> };
+  createRoot(root).render(<StrictMode>{pages[location.search] ?? <Page />}</StrictMode>);
 }
