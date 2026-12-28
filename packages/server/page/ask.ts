@@ -65,8 +65,8 @@ export async function ask<Schema extends StandardSchemaV1>(
   // An answer without content, or one that is no JSON, is left to the schema. Any other
   // error is a connection that broke off.
   const answer = await response.json().catch((error: unknown) => {
-    // By its name, because an older Safari gives another kind of error this one.
-    if ((error as Error).name !== 'SyntaxError') lost(error);
+    // By its name, because an older Safari has it on another kind of error.
+    if ((error as Error | null)?.name !== 'SyntaxError') lost(error);
   });
   if (!response.ok) {
     // What stands in front of the server refuses in a form of its own.

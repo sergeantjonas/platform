@@ -18,7 +18,7 @@ const { DRY_RUN } = process.env;
 
 try {
   // Anything else would look like a check that passed, and pack nothing.
-  if (DRY_RUN && DRY_RUN !== 'true') {
+  if (DRY_RUN !== undefined && DRY_RUN !== 'true') {
     throw new CheckFailed(`DRY_RUN is "${DRY_RUN}". It can be "true", or left out.`);
   }
   const before = read('git', ['show', 'HEAD^:./package.json'], 'show');
