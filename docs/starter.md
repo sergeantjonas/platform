@@ -184,7 +184,7 @@ Renaming or removing therefore takes two merges. The first adds the new field be
 - `pulse.json`, the file of pulse itself, with the repo and the commit that it came from in front.
 - `pulse.ts`, its types, in one interface with a field for each route: `Pulse['GET /api/state'][200]` is what pulse answers there. They check nothing while the project runs.
 
-Only the routes that name the caller as a user count, so a change for someone else does not stop it. A route that does not name it gets no types and is not checked. When no route names it, all of them count, and the command says that the owner has to add the caller.
+Only the routes that name the caller as a user count, so a change for someone else does not stop it. Once one route names it, a route that does not gets no types and is not checked. When no route names it, all of them count, and the command says that the owner has to add the caller.
 
 **A field that the owner removed fails `verify` in the caller,** in a check of its own, `copies`. It compares the copy with the newest commit of the owner, using oasdiff, and took 0.3 seconds with the contract of `hello`. What the owner added passes, and the check says that there is something new. After a failure, taking the contract over again brings the new types, and the type check then names the code that still uses the field. A merge at the owner can therefore make the next run of a caller red, also when that run is for something else.
 
