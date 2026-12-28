@@ -115,11 +115,15 @@ test('the app knows that its secrets are examples', async () => {
   );
   project.remove('tests/notes.spec.ts');
   project.remove('tests/page.spec.ts');
+  // No test that is left opens a page, so the browsers are only asked for.
+  const settings = readFileSync(join(project.folder, 'playwright.config.ts'), 'utf8');
+  project.write('playwright.config.ts', settings.replace('iPhone 15', 'Desktop Firefox'));
   project.commit();
 
   const { status, output } = project.verify('contract', 'api', 'build', 'page');
 
   expect(status, output).toBe(0);
+  expect(output).toContain('playwright install --only-shell firefox chromium');
   expect(output).toMatch(/Memory in use after the tests: \d+ MB of 320 MB/);
   expect(output).not.toContain('made-up');
   const label = `{{index .Config.Labels "${NEEDS_LABEL}"}}`;

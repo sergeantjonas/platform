@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { installBrowsers } from '../lib/browsers.ts';
+import { browsersOfProject, installBrowsers } from '../lib/browsers.ts';
 import { databaseUrl, MIGRATION_FILE, MIGRATION_MINUTES, SERVICE } from '../lib/database.ts';
 import { letIn, needDatabaseImage, ownDatabaseService, PASSWORD } from '../lib/postgres.ts';
 import { builtNow, readProject } from '../lib/project.ts';
@@ -25,7 +25,7 @@ export async function page(): Promise<void> {
     console.log('Files differ from the last commit. This tests the image as it was last built.\n');
   }
 
-  installBrowsers(['webkit', 'chromium']);
+  installBrowsers(browsersOfProject());
 
   // Started through Compose, as on the server, but on a free port of this machine
   // only. Its file has a folder of its own, because Compose reads the .env there.

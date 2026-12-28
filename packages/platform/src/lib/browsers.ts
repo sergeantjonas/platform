@@ -1,12 +1,33 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { CheckFailed, run } from './run.ts';
 
 /** In seconds, until apt-get starts to install. On GitHub the first takes 5 to 50. */
 const LIMITS = { first: 60, second: 240 };
 const TOO_SLOW = 124;
+const LIST_BROWSERS = join(import.meta.dirname, `list-browsers${extname(import.meta.filename)}`);
+
+/** The browsers that the project's own settings of Playwright use. Starts none, and no test. */
+export function browsersOfProject(): string[] {
+  const folder = mkdtempSync(join(tmpdir(), 'browsers-'));
+  const file = join(folder, 'browsers.json');
+  try {
+    // The settings of the template refuse to be read without an address.
+    const env = { ...process.env, BROWSERS_FILE: file, BASE_URL: 'http://127.0.0.1' };
+    const list = ['test', '--list', '--reporter', LIST_BROWSERS];
+    const { error, stdout, stderr } = spawnSync('playwright', list, { env, encoding: 'utf8' });
+    if (error) throw new CheckFailed(`Could not start playwright: ${error.message}`);
+    // A mistake in a test fails the list too. The tests themselves say it better.
+    if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'));
+    throw new CheckFailed(
+      `Playwright could not list the browsers of the project:\n${stdout}${stderr}`,
+    );
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+}
 
 /**
  * Installs the browsers that Playwright names like this, when they are not there yet.
