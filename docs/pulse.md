@@ -234,7 +234,7 @@ Grafana sends no warnings, so there is no second message about the same thing.
 
 ## The console's first page
 
-It comes in two versions. The first one is live at `console.vyoh.gg` since 2026-12-28, and its code is in [`console`](https://github.com/sergeantjonas/console). It shows what needs the owner, the servers, and the projects with what is live, what is wanted, a hold and the containers. The jobs, the other sites, the backups and the rows that open come with the second one. The links to the logs wait for step 14. This section describes both.
+It comes in two versions. The first one is live at `console.vyoh.gg` since 2026-12-28, and its code is in [`console`](https://github.com/sergeantjonas/console). It shows what needs the owner, the servers, and the projects with what is live, what is wanted, a hold and the containers. The jobs, the other sites, the backups, and the rows that open to deploys and backups come with the second one. The links to the logs wait for step 14. This section describes both.
 
 From top to bottom: what needs the owner, the servers, the projects, the jobs, and the sites outside the platform. A row opens to its last ten deploys and its last seven nights of backups. Every project and server has a link to its logs in Grafana.
 
@@ -243,10 +243,10 @@ From top to bottom: what needs the owner, the servers, the projects, the jobs, a
 - **A decision not to act** shows its reason, such as "Skipped: it does not run on Sunday".
 - **When pulse does not answer,** everything on the page is unknown, with the age of the last answer.
 - **A backup is only fine** when it was made, tested and stored in every place. Until vyoh.gg and Engram have moved onto the platform, their backups are not in the console.
-- **The top is only green** when nothing is open and pulse calls nothing late, failed or unknown. Pulse can wait some minutes before it makes a problem of what is late, and does not call a new sender late for 26 hours.
+- **The top is only green** when nothing is open and pulse calls nothing late, failed or unknown. Pulse can wait some minutes before it makes a problem of what is late or failed, and does not call a new sender late for 26 hours.
 - **The server of the console asks,** once a minute and more often while a page is open. It keeps the last answer in memory, so the page can show how things were right before pulse went away. After a restart there is none.
 
-The console has no database: everything comes from `GET /api/state` of pulse. That is the first contract between two projects. The console keeps a copy of pulse's `contract.json`, with the commit that it came from, and gets its types from it. `pnpm platform contract take` writes both, as [`starter.md`](starter.md) describes under "Contracts".
+The console has no database: everything comes from pulse, in the first version from `GET /api/state` alone. That is the first contract between two projects. The console keeps a copy of pulse's `contract.json`, with the commit that it came from, and gets its types from it. `pnpm platform contract take` writes both, as [`starter.md`](starter.md) describes under "Contracts".
 
 ## Logs and numbers
 
@@ -356,7 +356,7 @@ Each step fits one session and can be merged on its own. What goes to a server, 
     - **For step 13:** the route `GET /api/state` of pulse names `console` as its user. Otherwise every route of pulse counts for the console, also those for the senders.
 13. **The console.** Steps 3 to 6 of the design system come right before it ([`design-system.md`](design-system.md)), and the design brief exists since step 1 there. The page uses the parts of `@vyoh/ui` and the look of the platform's own pages, and has the switch for light and dark. Done when it shows each state, also while pulse is stopped, at phone and desktop size, in light and dark, without errors that axe can find. A choice by hand holds after a reload.
 
-    - **The first version,** done on 2026-12-28, was moved up to right after release 0.8.0, because pulse knew enough for the first three parts. The second one comes after step 11, when the backups, the jobs and the sites report too.
+    - **The first version,** done on 2026-12-28, was moved up to right after release 0.8.0, because pulse knew enough for the first three parts. The second one comes after step 11, when the backups, the scripts, the bot and the sites report too. Engram's jobs follow with step 15.
     - **Seen without pulse** on the laptop: a stand-in for pulse was stopped while the page was open. Everything on it was unknown 13 seconds later, with the age of the last answer. The live one was not stopped.
     - **A hold has no reason** in the reports, only since when. The page says that going back by hand has set it.
     - **For the second version,** pulse needs a route for the last facts of one signal. `GET /api/state` has only the newest.
