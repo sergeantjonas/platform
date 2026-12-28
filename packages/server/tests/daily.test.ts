@@ -2,7 +2,7 @@ import { createServer } from '@vyoh/server';
 import { jobs, openDatabase } from '@vyoh/server/database';
 import { daily } from '@vyoh/server/jobs';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import { startPostgres } from './postgres.ts';
+import { startPostgres, until } from './postgres.ts';
 
 let postgres: Awaited<ReturnType<typeof startPostgres>>;
 beforeAll(async () => {
@@ -136,6 +136,19 @@ test('a stop while it writes down the start does not begin the work', async () =
   expect(ran).toEqual([]);
   // It was written down, so it did stop halfway.
   expect(await postgres.ask('select tries, ended_at is null from jobs', database)).toBe('1|t');
+});
+
+test('a stop while it reads the last run writes down no start', async () => {
+  const locked = postgres.ask('begin; lock table jobs; select pg_sleep(1); commit', database);
+  await until(async () => {
+    const locks = `select count(*) from pg_locks where relation = 'jobs'::regclass`;
+    return (await postgres.ask(locks, database)) !== '0';
+  });
+  const { ran, stop } = await startAt('2026-12-28T15:00:00Z');
+  await stop();
+  await locked;
+  expect(ran).toEqual([]);
+  expect(await postgres.ask('select count(*) from jobs', database)).toBe('0');
 });
 
 test('in spring, a time that is skipped runs when the clock jumps over it', async () => {

@@ -81,14 +81,22 @@ test('a stop waits for what it is doing, tells it, and begins nothing after it',
 
 test('a stop during the pause begins nothing more', async () => {
   const work = vi.fn(async () => {});
-  const { app, listen } = make({ do: work, pause: 100 });
+  const { app, listen } = make({ do: work, pause: 500 });
   await listen();
   await vi.waitFor(() => expect(work).toHaveBeenCalledTimes(1));
   // Let go of the work, so that only the pause is left.
   await wait(20);
   await app.close();
-  await wait(200);
+  await wait(600);
   expect(work).toHaveBeenCalledTimes(1);
+});
+
+test('a stop before the server listens begins nothing', async () => {
+  const work = vi.fn(async () => {});
+  const { app, listen } = make({ do: work });
+  await Promise.allSettled([listen(), app.close()]);
+  await wait(30);
+  expect(work).not.toHaveBeenCalled();
 });
 
 test.each([
