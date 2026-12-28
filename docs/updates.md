@@ -115,7 +115,7 @@ Renovate itself is about a thousand packages of others, so its version is pinned
 - **What cannot be read is red too:** a source that is down or looks different, a project without an exact Node, and a post that names no version from around its own date. Two or three posts a year are like that, and someone then reads them (see the [README of `updates/`](../updates/README.md)). Node announces most fixes about a week before they are there. Such a post is only shown. It is red when the fix is there and it still names no version, or after two weeks.
 - **From Monday to Friday is enough.** Of the 25 posts about fixes from 2022 to 2026, five came on a Thursday, two on a Friday and none in a weekend. A fix of a Friday is found on Monday.
 - **It does not notice a line that gets no fixes any more.** Node 26 gets them until April 2029.
-- **It has a token of its own,** which can only read, and loads no library. For the hub it is a part of the bot's run: when that failed, the hub says so.
+- **It has a token of its own,** which can only read, and loads no library. For pulse it is a part of the bot's run: when that failed, pulse says so.
 
 **The GitHub Actions,** of `platform` and of the template, come from Dependabot, in `platform` only, once a quarter. It is part of GitHub, so there is no key of ours to steal. For everything else it falls short: it does not raise the Node version of `devEngines`, pnpm or the Postgres image, and cannot run our script.
 
@@ -194,7 +194,7 @@ Until this program exists, the owner or Claude merges. All of these rules are on
 | A merged update fails on the server | The previous version comes back, a mail goes out, and no other update follows. `main` still has the update, so someone reverts it before the next merge |
 | A project's deploy key is stolen | It can bring any image live, and start a workflow that uploads one. So no code of others runs beside it, and only `main` can read it. Removing the key on GitHub ends it |
 | The private key of `vyoh-merge` is stolen | Nothing in GitHub's rules: whoever has it can bring a version live. So no code of others runs beside it, and only `main` of `platform` can read it |
-| The bot stops running | Nobody is told. GitHub switches off a schedule after 60 days without activity in the repo. The hub will warn when an expected run stays away (see [`hub.md`](hub.md)) |
+| The bot stops running | Nobody is told. GitHub switches off a schedule after 60 days without activity in the repo. Pulse will warn when an expected run stays away (see [`pulse.md`](pulse.md)) |
 
 ## Build steps
 
@@ -240,5 +240,5 @@ Each step fits one session. Changing settings on GitHub waits for a yes from the
 |---|---|
 | New versions of oauth2-proxy: a pull request in `platform` that waits for us, as for Keycloak and the tool that brings in its settings. Then the new digests in `infra` by hand | with the steps for sign-in that add its image and put them on the server (see [`sign-in.md`](sign-in.md)) |
 | A job without any key prepares `contract.json` and the bot adds it | when running the command in every project becomes a chore |
-| Updates in `infra`: the deployer's image, Docker and Ansible | when it can have branch rules, or the devhub keeps the list |
-| A page that shows which project runs which version | with the devhub |
+| Updates in `infra`: the deployer's image, Docker and Ansible | when it can have branch rules, or the console keeps the list |
+| A page that shows which project runs which version | with the console |

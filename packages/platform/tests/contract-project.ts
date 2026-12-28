@@ -108,7 +108,7 @@ import { createServer } from '@vyoh/server';
 import * as v from 'valibot';
 import * as z from 'zod/mini';
 
-const contract = { users: ['devhub'], expect: 'when its page opens', whenDown: 'shows nothing' };
+const contract = { users: ['console'], expect: 'when its page opens', whenDown: 'shows nothing' };
 const config = { contract };
 const forReader = { contract: { ...contract, users: ['reader'] } };
 const old = (schema) => schema.register(z.globalRegistry, { deprecated: true });

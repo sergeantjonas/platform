@@ -34,7 +34,7 @@ export async function notes(app: Server): Promise<void> {
     '/notes',
     {
       config: {
-        contract: { users: ['devhub'], expect: 'when its page opens', whenDown: 'shows no notes' },
+        contract: { users: ['console'], expect: 'when its page opens', whenDown: 'shows no notes' },
       },
       schema: { querystring: searchSchema, response: { 200: notesSchema } },
     },

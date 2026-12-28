@@ -4,7 +4,7 @@
 
 Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
 
-How a project is made is in [`starter.md`](starter.md), and how new versions reach it in [`updates.md`](updates.md). The plan for sign-in is in [`sign-in.md`](sign-in.md), and the one for the hub in [`hub.md`](hub.md). All trials ran on 2026-12-27, in the engines of Chrome, Safari and Firefox, and are not in this repo.
+How a project is made is in [`starter.md`](starter.md), and how new versions reach it in [`updates.md`](updates.md). The plan for sign-in is in [`sign-in.md`](sign-in.md), and the one for pulse in [`pulse.md`](pulse.md). All trials ran on 2026-12-27, in the engines of Chrome, Safari and Firefox, and are not in this repo.
 
 ## What is shared
 
@@ -78,7 +78,7 @@ The build of the project, the sign-in page and the check of a look all read it t
 
 ## The look of the platform's own pages
 
-Sign-in, the gate and the devhub share one look. The gate is the program that lets only the owner through to private projects. Its form is that of the trial "Ink": the font Hanken Grotesk, figures in JetBrains Mono, small corners, and little movement. Its colours for light are those of Catppuccin Latte, a theme for code editors. In dark, only the colours of the states and of the focus ring are Catppuccin's, from its Mocha. The ground is grey there, and the button has the same strong purple as in light.
+Sign-in, the gate and the console share one look. The gate is the program that lets only the owner through to private projects. Its form is that of the trial "Ink": the font Hanken Grotesk, figures in JetBrains Mono, small corners, and little movement. Its colours for light are those of Catppuccin Latte, a theme for code editors. In dark, only the colours of the states and of the focus ring are Catppuccin's, from its Mocha. The ground is grey there, and the button has the same strong purple as in light.
 
 In light, 7 of its 12 colours missed the floor. They kept their hue and became darker. The colours of a button under the pointer and while pressed are our own. The lowest contrast of text is now 4.8 to 1 in light and 4.9 in dark. The colours are copied once and do not follow new versions of Catppuccin.
 
@@ -204,11 +204,11 @@ Each step fits one session and is merged on its own. A release and every setting
 5. **The release.** `private` goes, and the tests and scripts that name our three packages get the fourth. The first version goes to npm by hand, as with the other packages. Done when that version is on npm, the pipeline may offer the next one, and `private` is nowhere left.
 6. **The template and `create`.** The look file, the brief, the plugin and the look check. The template's button comes from the package. The release goes through the pipeline. `verify` gets the rule about a look file without its check. Done when a new project passes, and fails with a colour below the floor and without the call of the check. After the release, `hello` has taken it over and looks as it did. Its first visit, 98.7 kB in `starter.md`, grew by 3 kB at most.
 
-   **Then step 13 of the hub, the devhub,** the first screen with all of it.
+   **Then step 13 of pulse, the console,** the first screen with all of it.
 
 7. **The public page,** as a project of its own, for example at `ui.vyoh.gg`. It shows each part in each look with a switch, its contrast and its size. It starts from the test page of step 1. Done when it is live, and has no errors that axe can find in any look.
 
-**When.** Steps 1 and 2 can start now, beside the updates. They touch a new folder, the lockfile, and perhaps the part of the pipeline that runs their tests. Steps 1 and 2 of sign-in can follow right after them, because they only touch `keycloak/` and its job in the pipeline. Steps 3 to 6 come after step 12 of the hub and right before step 13, because both plans change the template, `create` and `verify`. Step 7 comes after the last step of the hub, and may run beside the rest of sign-in.
+**When.** Steps 1 and 2 can start now, beside the updates. They touch a new folder, the lockfile, and perhaps the part of the pipeline that runs their tests. Steps 1 and 2 of sign-in can follow right after them, because they only touch `keycloak/` and its job in the pipeline. Steps 3 to 6 come after step 12 of pulse and right before step 13, because both plans change the template, `create` and `verify`. Step 7 comes after the last step of pulse, and may run beside the rest of sign-in.
 
 **What changes in other documents,** once it is true:
 

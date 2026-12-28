@@ -18,7 +18,7 @@ test('the file holds /health and the routes that say who uses them', () => {
   const { openapi, paths } = project.contract();
   expect(openapi).toBe('3.1.0');
   expect(paths['/api/notes'].get).toMatchObject({
-    'x-users': ['devhub'],
+    'x-users': ['console'],
     'x-expect': 'when its page opens',
     'x-when-down': 'shows nothing',
   });
