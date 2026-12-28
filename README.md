@@ -32,7 +32,7 @@ pnpm stage approve
 `approve` lets you choose, and asks for the second factor. What is approved can never be replaced. With a passkey, choose one package each time, because pnpm accepts the passkey for the first one it approves and wants a typed code for the next. If it asks for that code, stop it and run `approve` again for what is left. Approve `create` last: a project that it makes asks for the others in the same version.
 
 - **Nothing waits after a merge that raised the version:** the run of that merge failed before its job `release`. Repeat its failed jobs on GitHub.
-- **`release` itself failed:** turn down what waits already with `pnpm stage reject`, because npm refuses a number that already waits. Then repeat the job.
+- **`release` itself failed:** turn down what waits already with `pnpm stage reject`, because npm refuses a number that already waits. Then repeat the job. A fault in the code or the pipeline stays in a job that is repeated: repair it in a pull request that raises the version once more, and still turn down what waits, so that it never goes out alone.
 
 npm accepts a version only from the job `release` on `main`, and only as an offer. Each package has these settings on npmjs.com, and a new package needs them too, after a first upload by hand. `pnpm publish --recursive`, on `main`, uploads only what npm does not have yet:
 

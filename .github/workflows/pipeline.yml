@@ -241,4 +241,9 @@ jobs:
           # The version is compared with the commit before this one.
           fetch-depth: 2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # By itself the last command installs only what `create` and the packages that it
+      # uses need. It also builds each package right before it offers it, so a fault in
+      # one of them would leave those before it waiting on npm.
+      - run: pnpm --filter './packages/*' install
+      - run: pnpm --filter './packages/*' run build
       - run: pnpm --filter @vyoh/create run release
