@@ -5,6 +5,7 @@ import {
   useContext,
   useLayoutEffect,
   useMemo,
+  useReducer,
   useRef,
   useSyncExternalStore,
 } from 'react';
@@ -214,6 +215,7 @@ export type MomentSliderProps = Omit<
 export function MomentSlider({ say, className = '', onChange, ...props }: MomentSliderProps) {
   const { count, keep } = useShared();
   const shown = useMoment();
+  const [, drawAgain] = useReducer((times: number) => times + 1, 0);
   return (
     <input
       {...props}
@@ -225,6 +227,9 @@ export function MomentSlider({ say, className = '', onChange, ...props }: Moment
       onChange={(event) => {
         onChange?.(event);
         keep(event.currentTarget.valueAsNumber);
+        // React listens to the moment only some time after it drew the slider. Until then
+        // nothing else draws it again, and React would put its old value back.
+        drawAgain();
       }}
       className={`ui-moment ${className}`.trim()}
     />
