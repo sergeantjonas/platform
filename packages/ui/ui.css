@@ -746,6 +746,19 @@
     }
   }
 
+  /* In the place of an answer that is not there. */
+  .ui-no-answer {
+    display: grid;
+    gap: 1rem;
+    justify-items: start;
+    font: 400 var(--text-control) / 1.45 var(--font-sans);
+
+    > p {
+      margin: 0;
+      color: var(--muted-foreground);
+    }
+  }
+
   /* The numbered pages of a list. How many numbers are there follows from the room. */
   .ui-pages {
     container-type: inline-size;

@@ -7,6 +7,7 @@ import { ModeSwitch } from '@vyoh/ui/mode-switch';
 import { Select } from '@vyoh/ui/select';
 import { type ReactNode, StrictMode, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AnswerPage } from './answer.tsx';
 import { FiguresPage } from './figures.tsx';
 import { FormPage } from './form.tsx';
 import { CornersPage, LayersPage } from './layers.tsx';
@@ -183,6 +184,7 @@ if (root) {
     '?figures': <FiguresPage />,
     '?form': <FormPage />,
     '?layers': <LayersPage />,
+    '?answer': <AnswerPage />,
     '?list': <ListPage />,
     '?list-by-hand': <ListPage onlyByHand />,
     '?corners': <CornersPage />,

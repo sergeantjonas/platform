@@ -103,13 +103,14 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `tooltip`, `popover`, `message` | what appears above the page, in React |
 | `table`, `bars`, `relative-time` | a table that sorts, bars, and how long ago something was, in React |
 | `list-end` | what stands below a list that comes in pages: a button, loading near the end, and what did not come |
+| `no-answer` | what stands in the place of an answer that is under way or did not come, with a button that asks again |
 | `pages` | the links to the numbered pages of a list |
 | `form` | the hook that checks a form with the schema of its contract, sends it, and gives each field its error |
 | `test` | the check of a look, for the page tests of a project |
 
 **The parts are styled with plain CSS classes** that read only tokens. Keycloak can pass a class name to a page and nothing else, so a variant is a class too: `ui-button ui-button-primary`. A class of Tailwind in a project wins over them.
 
-**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.29, and field, select and checkbox 0.42 together. The CSS of all parts together adds 3.2 kB to its styles. It stays one file: the sign-in page would save about 2 kB of its 50 without the parts that it does not use.
+**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.29, and field, select and checkbox 0.75 together. The CSS of all parts together adds 3.2 kB to its styles. It stays one file: the sign-in page would save about 2 kB of its 50 without the parts that it does not use.
 
 **The open list of a select** has our look in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system, below a field that looks the same everywhere. A select of Base UI has its look in every browser, for 43 kB.
 

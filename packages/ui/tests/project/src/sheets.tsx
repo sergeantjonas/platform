@@ -8,13 +8,16 @@ import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
 import { ListEnd } from '@vyoh/ui/list-end';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
+import { NoAnswer } from '@vyoh/ui/no-answer';
 import { Pages } from '@vyoh/ui/pages';
 import { Select, type SelectProps } from '@vyoh/ui/select';
 import { SortHeading, Table } from '@vyoh/ui/table';
-import type { ReactNode } from 'react';
+import { createRef, type ReactNode } from 'react';
+import { answerTexts, noAnswer } from './answer.tsx';
 import { listTexts, someList } from './list.tsx';
 import { somePages } from './pages.tsx';
 
+const nowhere = createRef<HTMLElement>();
 const VARIANTS = ['primary', 'outline', 'quiet', 'danger'] as const;
 const STATES = ['hover', 'active', 'focus-visible'] as const;
 
@@ -345,6 +348,20 @@ export function Sheets() {
         <div className="w-72">
           <Pages {...somePages} page={5} />
         </div>
+      </Sheet>
+
+      <Sheet part="no-answer">
+        <NoAnswer query={noAnswer} texts={answerTexts} focus={nowhere} />
+        <NoAnswer
+          query={{ ...noAnswer, isFetching: false, errorUpdateCount: 1 }}
+          texts={answerTexts}
+          focus={nowhere}
+        />
+        <NoAnswer
+          query={{ ...noAnswer, errorUpdateCount: 1 }}
+          texts={answerTexts}
+          focus={nowhere}
+        />
       </Sheet>
     </main>
   );
