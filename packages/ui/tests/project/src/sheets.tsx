@@ -8,7 +8,15 @@ import { Choice } from '@vyoh/ui/choice';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
 import { Icon } from '@vyoh/ui/icon';
-import { arrowUpRightIcon, databaseIcon, folderIcon, plusIcon, xIcon } from '@vyoh/ui/icons';
+import { IconButton } from '@vyoh/ui/icon-button';
+import {
+  arrowUpRightIcon,
+  databaseIcon,
+  ellipsisIcon,
+  folderIcon,
+  plusIcon,
+  xIcon,
+} from '@vyoh/ui/icons';
 import { Lines, type Values } from '@vyoh/ui/lines';
 import { ListEnd } from '@vyoh/ui/list-end';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
@@ -111,9 +119,7 @@ function Told({ action, children }: { action?: string; children: ReactNode }) {
       <span>{children}</span>
       {action && <Button variant="outline">{action}</Button>}
       <Button variant="quiet" icon aria-label="Close">
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-          <path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
+        <Icon of={xIcon} />
       </Button>
     </li>
   );
@@ -503,6 +509,21 @@ export function Sheets() {
         <h2 className="text-2xl">
           <Icon of={databaseIcon} /> In a heading
         </h2>
+      </Sheet>
+
+      <Sheet part="icon-button">
+        {([undefined, 'outline', 'primary', 'danger'] as const).map((variant) => (
+          <div key={variant ?? 'none'} className="flex flex-wrap gap-3">
+            <IconButton icon={ellipsisIcon} label="More" variant={variant} />
+            {STATES.map((state) => (
+              <In key={state} state={state} of="button">
+                <IconButton icon={ellipsisIcon} label="More" variant={variant} />
+              </In>
+            ))}
+            <IconButton icon={ellipsisIcon} label="More" variant={variant} busy />
+            <IconButton icon={xIcon} label="Close" variant={variant} />
+          </div>
+        ))}
       </Sheet>
     </main>
   );

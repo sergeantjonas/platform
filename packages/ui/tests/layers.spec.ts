@@ -238,6 +238,27 @@ test.describe('a tooltip', () => {
     await expect(button(page, 'Look again')).toHaveText('↻');
   });
 
+  test('is the name of a button with only an icon', async ({ page }) => {
+    await open(page);
+    const close = button(page, 'Close it');
+    await expect(close).toHaveAccessibleName('Close it');
+    await expect(close.locator('.ui-icon')).toHaveAttribute('aria-hidden', 'true');
+    await goTo(close);
+    await isInWindow(tooltipOf(close));
+  });
+
+  test('hides another one, so that one shows at a time', async ({ page, isMobile }) => {
+    test.skip(isMobile, 'A phone has no pointer.');
+    await open(page);
+    const [more, close] = [button(page, 'More of it'), button(page, 'Close it')];
+    await goTo(more);
+    await expect(tooltipOf(more)).toBeVisible();
+    await close.hover();
+    await expect(tooltipOf(close)).toBeVisible();
+    await expect(page.locator('.ui-tooltip:popover-open')).toHaveCount(1);
+    await expect(more).toBeFocused();
+  });
+
   test('goes in a dialog at Escape, and the dialog stays', async ({ page }) => {
     await open(page);
     await button(page, 'Ask').click();

@@ -1,6 +1,8 @@
 import { Button } from '@vyoh/ui/button';
 import { Dialog } from '@vyoh/ui/dialog';
 import { Field } from '@vyoh/ui/field';
+import { IconButton } from '@vyoh/ui/icon-button';
+import { ellipsisIcon, xIcon } from '@vyoh/ui/icons';
 import { Messages, tell } from '@vyoh/ui/message';
 import { Popover } from '@vyoh/ui/popover';
 import { Tooltip } from '@vyoh/ui/tooltip';
@@ -78,6 +80,10 @@ export function LayersPage() {
           </Button>
         )}
       </Tooltip>
+      <div className="flex">
+        <IconButton icon={ellipsisIcon} label="More of it" />
+        <IconButton icon={xIcon} label="Close it" />
+      </div>
       <Tooltip text="Who may see this page">
         {(about) => (
           <Popover

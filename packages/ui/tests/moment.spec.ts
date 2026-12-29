@@ -266,6 +266,7 @@ test('a choice has a name, goes with the arrows, and says what was chosen', asyn
   await page.keyboard.press('ArrowRight');
   await expect(radio(page, 'Week')).toBeChecked();
   await expect(radio(page, 'Week')).toBeFocused();
+  await expect(radio(page, 'Week')).toHaveCSS('outline-style', 'solid');
   await expect(slider(page)).toHaveAttribute('max', '50');
   // The other one has a name of its own in the form, so it stays.
   await expect(radio(page, 'Overview')).toBeChecked();

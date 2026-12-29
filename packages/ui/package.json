@@ -49,6 +49,10 @@
       "types": "./dist/icon.d.ts",
       "default": "./dist/icon.js"
     },
+    "./icon-button": {
+      "types": "./dist/icon-button.d.ts",
+      "default": "./dist/icon-button.js"
+    },
     "./icons": {
       "types": "./dist/icons.d.ts",
       "default": "./dist/icons.js"

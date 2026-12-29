@@ -8,7 +8,8 @@ import { Dialog } from '@vyoh/ui/dialog';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
 import { Icon } from '@vyoh/ui/icon';
-import { plusIcon } from '@vyoh/ui/icons';
+import { IconButton } from '@vyoh/ui/icon-button';
+import { plusIcon, xIcon } from '@vyoh/ui/icons';
 import { Lines } from '@vyoh/ui/lines';
 import { ListEnd } from '@vyoh/ui/list-end';
 import { Messages, tell } from '@vyoh/ui/message';
@@ -30,6 +31,12 @@ import { somePages } from './pages.tsx';
 // A name is no drawing.
 // @ts-expect-error
 export const named = <Icon of="sun" />;
+// Nobody would know what it does.
+// @ts-expect-error
+export const nameless = <IconButton icon={xIcon} />;
+// Its tooltip needs this one.
+// @ts-expect-error
+export const deaf = <IconButton icon={xIcon} label="Close" onFocus={() => {}} />;
 
 const isServer = typeof window === 'undefined';
 
@@ -103,6 +110,7 @@ export const parts: Record<string, ReactNode> = {
       <Icon of={plusIcon} /> Add
     </Button>
   ),
+  'icon-button': <IconButton icon={xIcon} label="Close" />,
   'list-end': (
     <ListEnd list={{ ...someList, isError: true, isFetchNextPageError: true }} texts={listTexts} />
   ),
