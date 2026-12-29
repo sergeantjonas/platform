@@ -86,10 +86,28 @@ test('nothing but the password opens it, whatever a visitor sends', async () => 
   expect(await gate.lets({ Authorization: basic(gate.password) })).toBe(202);
 });
 
+test('a browser has at most five sign-ins under way, which is what nginx takes out', async () => {
+  // The cookies are only for https, so they are kept by hand.
+  const kept = new Map<string, string>();
+  for (let start = 0; start < 9; start++) {
+    const answer = await fetch(`http://127.0.0.1:${gate.port}/oauth2/start?rd=/`, {
+      headers: { cookie: [...kept].map((pair) => pair.join('=')).join('; ') },
+      redirect: 'manual',
+    });
+    for (const line of answer.headers.getSetCookie()) {
+      const [, name = '', value = ''] = /^([^=]+)=([^;]*)/.exec(line) ?? [];
+      if (value) kept.set(name, value);
+      else kept.delete(name);
+    }
+  }
+  expect(kept.size).toBe(5);
+});
+
 test('no setting lets anything past the sign-in, or tells a project who is there', () => {
   const settings = readFileSync(join(import.meta.dirname, '../gate.cfg'), 'utf8');
   const names = [...settings.matchAll(/^(\w+) =/gm)].map(([, name]) => name);
   expect(names).toContain('allowed_roles');
+  expect(settings).toMatch(/^reverse_proxy = false$/m);
   const wrong =
     /^(skip_auth|trusted_|api_routes|skip_jwt|bearer|whitelist|cookie_domain|ssl_|pass_|set_)/;
   expect(names.filter((name) => wrong.test(name ?? ''))).toEqual([]);
@@ -101,6 +119,7 @@ test('without its files it does not start', async () => {
   });
   try {
     await expect(other.start()).rejects.toThrow();
+    expect(await other.log()).toContain('could not read cookie secret file');
   } finally {
     await other.remove();
   }

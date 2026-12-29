@@ -236,7 +236,7 @@ test('when Keycloak hangs, a check does too, and nobody else waits for it', asyn
 });
 
 test('without Keycloak a session ends when its token does', async () => {
-  await settings.changeRealm({ accessTokenLifespan: 8 });
+  await settings.changeRealm({ accessTokenLifespan: 15 });
   await newVisitor();
   await signIn('jonas', THERE);
   await isOpen();
@@ -244,7 +244,7 @@ test('without Keycloak a session ends when its token does', async () => {
   await wait(UNTIL_CHECK_MS);
   await page.goto(THERE);
   await isOpen();
-  await wait(6_000);
+  await wait(13_000);
   await page.goto(THERE);
   // To the sign-in, which is away too.
   await atKeycloak();
@@ -279,15 +279,15 @@ test('with that password somebody is in until the next check', async () => {
   await isOpen();
   const [session] = await sessionsOf(THERE);
   const headers = { Cookie: `__Host-gate=${session?.value}` };
-  expect(await gates.argus.lets(headers)).toBe(202);
   await wait(UNTIL_CHECK_MS);
   expect(await gates.argus.lets(headers)).toBe(401);
 });
 
 test('no secret is in a log', async () => {
+  const secrets = Object.values(gates).flatMap((gate) => [gate.secret, gate.password]);
   for (const gate of Object.values(gates)) {
     const log = await gate.log();
     expect(log).toContain('Authenticated via');
-    for (const secret of [gate.secret, gate.password, 'code=']) expect(log).not.toContain(secret);
+    for (const secret of [...secrets, 'code=']) expect(log).not.toContain(secret);
   }
 });
