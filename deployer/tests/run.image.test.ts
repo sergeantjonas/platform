@@ -174,6 +174,7 @@ describe.concurrent("the deployer's own image", () => {
         {
           name: project.name,
           address: project.address,
+          audience: 'users',
           live: { deployNumber: 1, commit },
           wanted: { deployNumber: 1, commit },
           hold: null,

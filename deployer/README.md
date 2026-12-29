@@ -45,7 +45,7 @@ The list of projects is `projects.json` on the `main` branch of a repo of its ow
 - **`ports`** takes the place of `port` for a project with several containers. It has a port for each, by its name, and the address leads to `web`. A version with a single container gets the port of `web`. This deployer does not start several containers yet: such a version waits, and the log says why. The other projects go on.
 - **A name, an address, a repo and a port** may be there once, also when the projects are on two servers. Moving a project to another server is work by hand, because its database stays where it is.
 
-`audience` is `users`, or `me` for a project behind a password. The deployer refuses anything else, and does nothing more with it. The script in `infra` that tells nginx about the projects reads it, from `projects.json` in the deployer's `/state`.
+`audience` is `users`, or `me` for a project behind a password. The deployer refuses anything else, and only passes it on to pulse, in the report of every minute. The script in `infra` that tells nginx about the projects reads it, from `projects.json` in the deployer's `/state`.
 
 A project's `deploy.json` is on the `deploy` branch of its own repo:
 
@@ -156,7 +156,7 @@ The last line is for its images, which only a later deploy of the same project w
 | `gg.vyoh.restore`   | for a day after a dump took the place of a database                                | never: who asked for a restore sees that on the laptop                                                |
 | `gg.vyoh.way-out`   | when it is known whether a [way out](#watching-pulse) works, and when that changes | it did not work for an hour                                                                           |
 
-- **The report of every minute** has the disk and the memory of the server, every project with what is live, what it wants and its hold, every container with its memory, its processor time and its restarts, and the names of all databases. What it leaves out does not exist any more for pulse. So when Docker does not answer there is no report.
+- **The report of every minute** has the disk and the memory of the server, every project with its audience, what is live, what it wants and its hold, every container with its memory, its processor time and its restarts, and the names of all databases. What it leaves out does not exist any more for pulse. So when Docker does not answer there is no report.
 - **A container** is called after its project and its own name, such as `hello/app`, and the one of its database `hello/database`. One that Compose did not start is `docker/<name>`. Everything on the server counts, also what the deployer did not start.
 - **One cause is told once.** A new version in its first minute, one that broke and a site that could not be brought back are told by the deploy, and not by the container. The one of its database always counts.
 - **In its first 3 minutes** the deployer says nothing about containers, and restarts of that time do not count. After a restart of the server a container can stop a few times until its database is there.
