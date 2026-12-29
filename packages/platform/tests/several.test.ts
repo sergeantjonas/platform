@@ -156,6 +156,53 @@ test('each package is checked with its own scripts', () => {
   });
 });
 
+test(
+  'the tests can run in parts, and every file runs in one of them',
+  () => {
+    const vitest = (name: string) => JSON.stringify({ name, scripts: { test: 'vitest run' } });
+    const file = (name: string) =>
+      `import { appendFileSync } from 'node:fs';\nimport { test } from 'vitest';\ntest('x', () => appendFileSync('../../ran', '${name}'));\n`;
+    project.write('apps/api/package.json', vitest('api'));
+    project.write('apps/web/package.json', vitest('web'));
+    // Fewer in one package than there are parts.
+    for (const name of ['a', 'b', 'c', 'd']) project.write(`apps/api/${name}.test.js`, file(name));
+    project.write('apps/web/e.test.js', file('e'));
+
+    const runs = ['1/3', '2/3', '3/3'].map((share) => verify('--part', share));
+    expect(runs.map(({ status, output }) => status || output)).toEqual(
+      runs.map(({ output }) => output),
+    );
+    const ran = [...readFileSync(join(project.folder, 'ran'), 'utf8')];
+    expect(ran.toSorted()).toEqual(['a', 'b', 'c', 'd', 'e']);
+
+    project.remove('apps/web/e.test.js');
+    expect(verify('--part', '2/3')).toMatchObject({ status: 0 });
+    // One go would refuse a package without tests.
+    expect(verify('--part', '1/3')).toEqual({
+      status: 1,
+      output: expect.stringContaining('found no test files'),
+    });
+    for (const wrong of ['4/3', '0/3', 'tests']) {
+      expect(verify('--part', wrong)).toMatchObject({ status: 2 });
+    }
+  },
+  MINUTES,
+);
+
+test('a project with tests in parts gets another pipeline', () => {
+  const file = readFileSync(join(project.folder, 'platform.jsonc'), 'utf8');
+  project.run('platform', 'update');
+  project.write('platform.jsonc', file.replace('{', '{ "testParts": 4,'));
+  expect(verify('setup')).toEqual({
+    status: 1,
+    output: expect.stringContaining('pipeline.yml is not the one of that version with 4 parts'),
+  });
+  expect(project.run('platform', 'update')).toMatchObject({ status: 0 });
+  expect(verify('setup')).toMatchObject({ status: 0 });
+  const pipeline = readFileSync(join(project.folder, '.github/workflows/pipeline.yml'), 'utf8');
+  expect(pipeline).toContain('share: [1/4, 2/4, 3/4, 4/4]');
+});
+
 test('`platform update` and the check pass without a contract', () => {
   const update = project.run('platform', 'update');
   expect(update.status, update.output).toBe(0);

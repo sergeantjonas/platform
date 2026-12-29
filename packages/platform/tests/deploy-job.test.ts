@@ -13,6 +13,7 @@ import {
 import { delimiter, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, expect, test } from 'vitest';
+import { inParts } from '../src/lib/parts.ts';
 import { newCheckout, withAnswer } from './database-project.ts';
 import { digestOf, git, standIn } from './github.ts';
 
@@ -20,6 +21,7 @@ import { digestOf, git, standIn } from './github.ts';
 // they do on GitHub, with the Node and the npm that the machine has.
 
 const { at, live } = standIn();
+const PIPELINE = '.github/workflows/pipeline.yml';
 const CHECKOUT = 'actions/checkout@';
 // No question about a tag gets an answer, and the site is never live.
 const NO_NETWORK = withAnswer('throw new Error("no network here")');
@@ -131,18 +133,63 @@ test('the digest comes from the step that uploads the image', () => {
   expect(steps.at(-1)).toMatchObject({ id: 'push', run: 'pnpm run push' });
 });
 
+test('with tests in parts, the last job gives the uploaded image its tag', async () => {
+  const usual = readFileSync(join(project.folder, PIPELINE), 'utf8');
+  project.write(PIPELINE, inParts(usual, 3));
+  commit = project.commit();
+  const digest = digestOf('abc');
+  const job = (network: NodeJS.ProcessEnv, [token, uploaded] = ['pass', digest]) =>
+    runJob('main', { 'github.token': token, 'needs.upload.outputs.digest': uploaded }, network);
+
+  // It stands in for the registry, and says what it was asked.
+  const registry = (now: string) =>
+    withAnswer(`const [address, { method = 'GET', headers = {}, body = '' } = {}] = asked;
+      console.log(method, address, String(body));
+      if (address.includes('/token?')) {
+        return Response.json({ token: headers.authorization === 'Basic bWU6cGFzcw==' ? 'yes' : 'no' });
+      }
+      if (headers.authorization !== 'Bearer yes') return new Response('', { status: 401 });
+      const type = { 'content-type': 'application/vnd.oci.image.manifest.v1+json' };
+      if (method === 'GET') return new Response('{ "layers":  [] }', { headers: type });
+      if (headers['content-type'] !== type['content-type']) return new Response('', { status: 400 });
+      return new Response('', { status: 201, headers: { 'docker-content-digest': '${now}' } });`);
+  const { output, code } = await job(registry(digest));
+  expect(code, output).toBe(0);
+  const manifests = 'https://ghcr.io/v2/me/notes/manifests';
+  expect(output).toContain(`GET ${manifests}/${digest}`);
+  // Every character as it was, because the digest is made from them.
+  expect(output).toContain(`PUT ${manifests}/${commit} { "layers":  [] }`);
+  expect(readFileSync(join(at.folder, 'outputs'), 'utf8')).toBe(`digest=${digest}\n`);
+
+  const other = await job(registry(digestOf('other')));
+  expect(other).toMatchObject({ code: 1 });
+  expect(other.output).toContain(`is ${digestOf('other')}, and it had to be ${digest}`);
+  expect(await job(NO_NETWORK)).toMatchObject({ code: 1 });
+  // GitHub gives an empty text for what is not there.
+  expect((await job(registry(digest), ['', digest])).output).toContain('TOKEN is empty');
+  const none = await job(registry(digest), ['pass', '']);
+  expect(none).toMatchObject({ code: 1 });
+  expect(none.output).toContain('"" is not the digest of an image');
+});
+
 /** Runs the steps of the job, until the deploy is written or something stops it. */
-async function deployWith(
-  { key, digest }: { key: string; digest: string },
+const deployWith = ({ key, digest }: { key: string; digest: string }, beforeTheKey = () => {}) =>
+  runJob(
+    'deploy',
+    { 'secrets.DEPLOY_KEY': key, 'needs.main.outputs.digest': digest },
+    NO_NETWORK,
+    beforeTheKey,
+  );
+
+async function runJob(
+  name: string,
+  values: Record<string, string>,
+  network: NodeJS.ProcessEnv,
   beforeTheKey = () => {},
 ): Promise<{ output: string; code: number | null }> {
-  const values: Record<string, string> = {
-    'secrets.DEPLOY_KEY': key,
-    'needs.main.outputs.digest': digest,
-  };
   for (const name of readdirSync(temporary)) rmSync(join(temporary, name), { recursive: true });
   let output = '';
-  for (const { run, env } of jobOf('deploy').steps) {
+  for (const { run, env } of jobOf(name).steps) {
     if (run === undefined) continue;
     const given = Object.entries(env).map(([name, from]) => {
       if (values[from] === undefined) throw new Error(`The test knows no ${from}.`);
@@ -150,11 +197,13 @@ async function deployWith(
     });
     if (given.length > 0) beforeTheKey();
     const step = project.start('bash', ['-e', '-c', run], {
-      ...NO_NETWORK,
+      ...network,
       ...Object.fromEntries(given),
       PATH: `${commands}${delimiter}${project.path}`,
       RUNNER_TEMP: temporary,
       GITHUB_STEP_SUMMARY: '',
+      GITHUB_ACTOR: 'me',
+      GITHUB_OUTPUT: join(at.folder, 'outputs'),
       npm_config_registry: 'http://127.0.0.1:1',
       npm_config_fetch_retries: '0',
     });
@@ -174,7 +223,7 @@ type Step = { uses?: string; id?: string; run?: string; env: Record<string, stri
 
 /** A job of the pipeline, as far as these tests need it. */
 function jobOf(name: string): { settings: string; steps: Step[] } {
-  const pipeline = readFileSync(join(project.folder, '.github/workflows/pipeline.yml'), 'utf8');
+  const pipeline = readFileSync(join(project.folder, PIPELINE), 'utf8');
   const [, after = ''] = pipeline.split(`\n  ${name}:\n`);
   const [settings = '', ...steps] = (after.split(/\n {2}[\w#]/)[0] ?? '').split('\n      - ');
   return {

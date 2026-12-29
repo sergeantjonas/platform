@@ -30,7 +30,7 @@ test('a command it does not know ends with the ones there are', () => {
 });
 
 test.each([
-  [['push', 'now'], 'push takes nothing'],
+  [['push', 'now'], 'Give nothing, or --unchecked'],
   [['deploy', 'main'], 'Give nothing, --release, or the hash of a commit.'],
   [['deploy', '--anyway'], 'Give nothing, --release, or the hash of a commit.'],
   [['deploy', '--release', '--anyway'], 'Only after a commit there can be --anyway.'],

@@ -20,6 +20,9 @@ const number = (rule: string, least: number, most: number) =>
   z.number(rule).min(least, rule).max(most, rule);
 const MEMORY = `a whole number of MB from 64 to ${MOST.memory}`;
 const CORES = `a number of cores from 0.25 to ${MOST.cpus}`;
+// Each part is a machine that installs everything again.
+const MOST_PARTS = 10;
+const PARTS = `a whole number from 2 to ${MOST_PARTS}`;
 const SECRETS =
   'names in capitals, each with an example, such as { "API_KEY": "example" }. The names that the platform uses itself, such as PORT, are taken';
 
@@ -100,6 +103,12 @@ export const projectFileSchema = z.strictObject({
     .meta({ minProperties: 2, required: [WEB] })
     .describe(
       `Only for a project with more than one program. One is called "${WEB}", and the address leads to it. They reach each other by name, as in http://api:3000.`,
+    ),
+  testParts: number(PARTS, 2, MOST_PARTS)
+    .int(PARTS)
+    .optional()
+    .describe(
+      'In how many parts the pipeline runs the tests, side by side. It then has a job for each, and one for the image. Left out: one job checks everything.',
     ),
 });
 

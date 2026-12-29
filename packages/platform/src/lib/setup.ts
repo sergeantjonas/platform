@@ -4,6 +4,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { findMisfits, type Misfit } from './drizzle.ts';
+import { inParts } from './parts.ts';
 import type { Project } from './project.ts';
 import { CheckFailed } from './run.ts';
 
@@ -33,11 +34,16 @@ export function needSameVersion(): void {
   }
 }
 
-/** The pipeline that belongs to this version. The build copies it from the template. */
-export const readPipeline = () => readFileSync(join(PACKAGE, 'pipeline.yml'), 'utf8');
+type Parts = Pick<Project, 'testParts'>;
 
-export const hasPipeline = () =>
-  existsSync(PIPELINE) && readFileSync(PIPELINE, 'utf8') === readPipeline();
+/** The pipeline that belongs to this version. The build copies the usual one from the template. */
+export function readPipeline({ testParts }: Parts): string {
+  const usual = readFileSync(join(PACKAGE, 'pipeline.yml'), 'utf8');
+  return testParts === undefined ? usual : inParts(usual, testParts);
+}
+
+export const hasPipeline = (project: Parts) =>
+  existsSync(PIPELINE) && readFileSync(PIPELINE, 'utf8') === readPipeline(project);
 
 /**
  * Where package.json names another Drizzle than the one that the installed

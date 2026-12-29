@@ -13,10 +13,14 @@ import {
 export function setup(): void {
   // First, because the server decides which Drizzle is right.
   needSameVersion();
-  const wrong = findOtherDrizzle(readProject()).map(
+  const project = readProject();
+  const wrong = findOtherDrizzle(project).map(
     ({ library, version, wanted }) => `${library} is ${version}, and has to be ${wanted}`,
   );
-  if (!hasPipeline()) wrong.unshift(`${PIPELINE} is not the one of that version`);
+  if (!hasPipeline(project)) {
+    const parts = project.testParts === undefined ? '' : ` with ${project.testParts} parts`;
+    wrong.unshift(`${PIPELINE} is not the one of that version${parts}`);
+  }
   const version = `@vyoh/platform ${readVersion()}`;
   if (wrong.length > 0) {
     throw new CheckFailed(

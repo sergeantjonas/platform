@@ -19,6 +19,8 @@ export type Project = {
   secrets: string[];
   /** What stands in for its secrets on a laptop and in the pipeline, as variables. */
   examples: Record<string, string>;
+  /** In how many parts its pipeline runs the tests, if not in one. */
+  testParts: number | undefined;
   /** One sentence about it, from package.json. */
   description: string;
   nodeVersion: string;
@@ -59,6 +61,7 @@ export function readProject(): Project {
     needs: needsOf(containersIn(file)),
     secrets: Object.keys(file.secrets ?? {}),
     examples: examplesIn(file),
+    testParts: file.testParts,
     description: String(manifest.description ?? ''),
     nodeVersion,
     commit,
