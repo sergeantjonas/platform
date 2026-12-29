@@ -116,7 +116,7 @@ In these types pulse also reads what the rules below need. Any other field is we
 
 | Type | Subject | Pulse reads |
 |---|---|---|
-| `gg.vyoh.server`, the report of every minute | the server | `projects` with `name`, `address` and `live`, `containers` with `name`, and `databases` |
+| `gg.vyoh.server`, the report of every minute | the server | `projects` with `name`, `address`, `audience` and `live`, `containers` with `name`, and `databases` |
 | `gg.vyoh.container` | the project and the container, such as `vyoh-gg/api` | |
 | `gg.vyoh.deploy` | the project | |
 | `gg.vyoh.restore` | the project whose database was restored | `dumpedAt`, when the dump was made |
@@ -158,7 +158,7 @@ Failed and late open a problem, and the next good fact closes it.
 
 - When a server is silent, what it reports becomes unknown and opens no problem. Its sites keep a state of their own, because pulse checks them itself. When they answer, the problem says that only the deployer is silent. When none of them does, they are part of the problem of the server. A fact that comes in after the server fell silent still counts, so a backup that fails then is a problem of its own.
 - A server is silent after 5 minutes, and a site is down after 3. So a problem with a site waits, for at most 5 minutes, while the last report of its server is more than 2 minutes old. So does anything of that server that is late. Right after pulse was away it waits for as long as nothing is called late.
-- A site that is down while a container or a deploy of the same project has an open problem is part of that problem. For a deploy that is only so when the site went down with it, and not more than 5 minutes later: that problem stays open until the next good deploy, and would hide every outage until then.
+- A site that is down while a container or a deploy of the same project has an open problem is part of that problem. For a deploy that is only so when the site went down with it, and not more than 5 minutes later: that problem stays open until the next good deploy, and would hide every outage until then. While a server is silent nothing new is known of its containers and deploys, so what is wrong there explains only what it explained before.
 - Sites that depend on one thing, such as those on the media server, form a group in pulse's code. When a whole group fails, or every site of a server, that is one problem. When both are true, it is the problem of the server.
 - When all servers are silent and outside sites answer, nothing reaches pulse. That is one problem too. A server that is down for sure, because its sites do not answer either, keeps its own.
 - When no other server and no outside site can be reached, pulse itself is cut off. Nothing else is sent until a good round after it. That is also so while reports still come in, because pulse then has no way out to Discord either.
@@ -218,7 +218,7 @@ Grafana sends no warnings, so there is no second message about the same thing.
 - **A container that someone stops by hand** counts too, because Docker does not tell the difference. One that stops by itself when it is done, such as a migration, has no restart rule and does not count. The logs and pulse itself are containers too, so this also covers them.
 - **The numbers per container** come from Docker, through the deployer. The collector could not give them: cAdvisor, which is in it, finds no container by name with the image store that both servers use.
 
-**Sites** are checked by pulse itself, all at the same moment, every minute. It judges them together, so one cause does not come out as several problems. The projects come from the deployers' reports, once a version of them is live, so a new one no longer has to be added by hand. Pulse takes only `vyoh.gg` and names directly under it from a report. Other sites, such as vyoh.gg and Plex, are a list in pulse's code, with their server and group. Three failures in a row are a problem, so it takes about 3 minutes where it is 15 to 30 now. Each check is a fact with a `nextBefore`, so checks that hang show as late. Pulse also reads each certificate, and warns when a quarter of its time is left, as the status page does now.
+**Sites** are checked by pulse itself, all at the same moment, every minute. It judges them together, so one cause does not come out as several problems. The projects come from the deployers' reports, once a version of them is live, so a new one no longer has to be added by hand. Pulse takes only `vyoh.gg` and names directly under it from a report, and asks them for `/health`. Other sites, such as vyoh.gg and Plex, are a list in pulse's code, with their path, server and group. The path is one that the program itself answers: nginx on `vyoh` answers `/` of the media sites with a redirect, also when the media server is down. Three sites of others on that list only show whether pulse has a network. Three failures in a row are a problem, so it takes about 3 minutes where it is 15 to 30 now. Each check is a fact with a `nextBefore`, so checks that hang show as late. Pulse also reads each certificate, and warns when a quarter of its time is left, as the status page does now.
 
 ## Who watches pulse
 
@@ -237,7 +237,7 @@ Grafana sends no warnings, so there is no second message about the same thing.
 - **The ways out are tried beforehand.** At its start and once a day the deployer on `vyoh` asks Discord whether its address still exists, which sends no message. Both read what healthchecks.io answers to a ping. When one of these is wrong for an hour, that is a problem like any other, as the fact `gg.vyoh.way-out`. When both cannot use the check, it is one problem.
 - The message of the deployer changes to "solved" too.
 
-**What ends:** eight checks at healthchecks.io, the Cloudflare Worker, GitHub's schedule for the status page and its Python script. The page `status.vyoh.gg` stays on GitHub Pages, where it also opens when both servers are down, and reads its data from pulse. The data for it is open for everyone. It holds the state and the last 24 hours of the projects for `users` and the other sites, and no reasons. When it is old, the page says so.
+**What ends:** eight checks at healthchecks.io, the Cloudflare Worker, GitHub's schedule for the status page and its Python script. The page `status.vyoh.gg` stays on GitHub Pages, where it also opens when both servers are down, and reads its data from pulse. The data for it is open for everyone. It holds the state and the last 90 days of the projects for `users` and the other sites, and no reasons. Eight media sites are one line in it, and only the console sees them by name. When it is old, the page says so.
 
 ## The console's first page
 
