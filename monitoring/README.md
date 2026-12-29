@@ -14,7 +14,7 @@ Collects the logs and the numbers of both servers, keeps them on `vyoh-argus`, a
 pnpm verify  # types, the images, and all of it together with the limits of the servers
 ```
 
-The tests need Docker, and take one to two minutes. Everything that they start has `monitoring-test-` in its name and is removed afterwards.
+The tests need Docker, and take one to two minutes. Everything that keeps running meanwhile has `monitoring-test-` in its name, and all of it is removed afterwards.
 
 ## What leaves a server
 

@@ -156,14 +156,14 @@ loki.process "clean" {
 	}
 
 	// What is behind the question mark of a request can be a name or a token. It is one when
-	// a "=" follows, or when it is in a request.
+	// a "=" follows, or when it is in an address.
 	stage.replace {
 		expression = "(\\?[^\\s\"\\\\=]*=[^\\s\"\\\\]*)"
 		replace    = "?[query]"
 	}
 
 	stage.replace {
-		expression = "(?:\"url\":\"|\\b(?:GET|HEAD|POST|PUT|PATCH|DELETE) )[^\\s\"?]*(\\?[^\\s\"\\\\]+)"
+		expression = "(?:\\\\?\"url\\\\?\":\\\\?\"|://|\\b(?:GET|HEAD|POST|PUT|PATCH|DELETE) |\\s/)[^\\s\"?\\\\]*(\\?[^\\s\"\\\\]+)"
 		replace    = "?[query]"
 	}
 
@@ -174,7 +174,12 @@ loki.process "clean" {
 	}
 
 	stage.replace {
-		expression = "(?:^User|[Ii]nvalid user|illegal user|authenticating user|exceeded for|Failed (?:password|publickey|none|keyboard-interactive/pam) for) (.*?) (?:from |not allowed |[0-9a-fA-F.:]+ port )"
+		expression = "(?:^User|[Ii]nvalid user|illegal user|authenticating user|exceeded for) (.*?) (?:from |not allowed |[0-9a-fA-F.:]+ port )"
+		replace    = "[name]"
+	}
+
+	stage.replace {
+		expression = "Failed [a-z/-]+ for (.*?) from "
 		replace    = "[name]"
 	}
 
@@ -207,7 +212,7 @@ loki.process "clean" {
 	}
 
 	stage.replace {
-		expression = "(?i)\\bcookie\\\\?\"?: ?\\\\?\"?([^\"\\\\]+)"
+		expression = "(?i)\\bcookie\\\\?\"?: ?(?:\\[(.*?)\\]|\\\\?\"?([^\"\\\\\\[]+))"
 		replace    = "[key]"
 	}
 
@@ -218,7 +223,7 @@ loki.process "clean" {
 
 	// It ends in letters, unlike the version in fastify@5.6.1.
 	stage.replace {
-		expression = "([A-Za-z0-9._%+-]+(?:@|%40)(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,})\\b"
+		expression = "([A-Za-z0-9._%+-]+(?:@|%40)(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,})"
 		replace    = "[mail]"
 	}
 

@@ -22,6 +22,9 @@ const MARKED = [
   `type="LOGIN_ERROR", ipAddress="2001:db8:0:0:0:0:0:7", username="${MARK} \\" ${MARK}"`,
   `Failed password for invalid user ${MARK} from 203.0.113.9 port 22 ssh2`,
   `Connection closed by authenticating user ${MARK} 203.0.113.9 port 22 [preauth]`,
+  `Failed hostbased for ${MARK} from 203.0.113.9 port 22 ssh2`,
+  `to https://a.vyoh.gg/cb?${MARK} and see /page?${MARK}`,
+  JSON.stringify({ msg: `{"url":"/verify?${MARK}","set-cookie":["a=${MARK}","b=${MARK}"]}` }),
   `User ${MARK} from 203.0.113.9 not allowed because not listed in AllowUsers`,
   `error: maximum authentication attempts exceeded for ${MARK} from 203.0.113.9 port 22 ssh2`,
   `pam_unix(sshd:auth): authentication failure; rhost=203.0.113.9 user=${MARK}`,
@@ -61,9 +64,9 @@ test('a container has the name that pulse gives it', async () => {
   const query = `"a line of ${project}" | fields server, project, container`;
   const lines = await until(
     () => logs(query),
-    (found) => found.length >= 5,
+    (found) => found.length >= 4,
   );
-  const names = lines.filter((one) => one.project).map((one) => `${one.project}/${one.container}`);
+  const names = lines.map((one) => `${one.project}/${one.container}`);
   // Those of nameOf() in deployer/src/pulse/containers.ts. Engram's list of visits is not there.
   expect(names.sort()).toEqual(
     ['hello/database', 'hello/app-2', `hello/${name('one-off')}`]
@@ -85,6 +88,9 @@ test('what is personal or secret stays on the server', async () => {
     'type="LOGIN_ERROR", ipAddress="[address]", username="[name]"',
     'Failed password for [name] from [address] port 22 ssh2',
     'Connection closed by authenticating user [name] [address] port 22 [preauth]',
+    'Failed hostbased for [name] from [address] port 22 ssh2',
+    'to https://a.vyoh.gg/cb?[query] and see /page?[query]',
+    '{"url":"/verify?[query]","set-cookie":[[key]]}',
     'User [name] from [address] not allowed because not listed in AllowUsers',
     'error: maximum authentication attempts exceeded for [name] from [address] port 22 ssh2',
     'pam_unix(sshd:auth): authentication failure; rhost=[address] user=[name]',
@@ -212,7 +218,7 @@ test('the filter lets the collector ask only what it needs', () => {
 
 test('Grafana asks both stores, for each part of its pages', async () => {
   // The kernel under Docker on a Mac does not count it.
-  const hasPressure = docker('exec', `${project}-way-in-1`, 'ls', '/proc').includes('pressure');
+  const hasPressure = docker('exec', `${project}-grafana-1`, 'ls', '/proc').includes('pressure');
   const grafana = address('grafana', 3000);
   const post = (body: unknown, origin = grafana) =>
     fetch(`${grafana}/api/ds/query`, {
