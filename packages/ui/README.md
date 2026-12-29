@@ -280,23 +280,32 @@ const marks = useMemo(
 
 ```tsx
 import { Moments, MomentSlider, useKeptMoment, useMoment } from '@vyoh/ui/moment';
+import { type RefObject, useRef } from 'react';
 
 function Figure({ values }: { values: Values }) {
   const step = useMoment();
   return <span className="font-figures">{megabytes(values[step ?? values.length - 1])}</span>;
 }
-function BackToNow() {
+function BackToNow({ slider }: { slider: RefObject<HTMLInputElement | null> }) {
   const [kept, keep] = useKeptMoment();
+  const back = () => {
+    keep(null);
+    // This button switches itself off, so the focus needs another place.
+    slider.current?.focus();
+  };
   return (
-    <Button disabled={kept === null} onClick={() => keep(null)}>
+    <Button disabled={kept === null} onClick={back}>
       {texts.backToNow}
     </Button>
   );
 }
 
+const slider = useRef<HTMLInputElement>(null);
+
 <Moments count={144} after={1} start={from / step}>
-  <BackToNow />
+  <BackToNow slider={slider} />
   <MomentSlider
+    ref={slider}
     aria-label={texts.moment}
     say={(step) => (step === null ? texts.now : timeOf(step))}
   />
