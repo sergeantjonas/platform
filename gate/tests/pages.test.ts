@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { type Browser, chromium, webkit } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { SIZES } from '../../keycloak/tests/browser.ts';
@@ -82,6 +84,15 @@ test('nothing but the password opens it, whatever a visitor sends', async () => 
   for (const headers of tries) expect(await gate.lets(headers), JSON.stringify(headers)).toBe(401);
   // So nginx has to keep this header from the gate, or a password can be tried anywhere.
   expect(await gate.lets({ Authorization: basic(gate.password) })).toBe(202);
+});
+
+test('no setting lets anything past the sign-in, or tells a project who is there', () => {
+  const settings = readFileSync(join(import.meta.dirname, '../gate.cfg'), 'utf8');
+  const names = [...settings.matchAll(/^(\w+) =/gm)].map(([, name]) => name);
+  expect(names).toContain('allowed_roles');
+  const wrong =
+    /^(skip_auth|trusted_|api_routes|skip_jwt|bearer|whitelist|cookie_domain|ssl_|pass_|set_)/;
+  expect(names.filter((name) => wrong.test(name ?? ''))).toEqual([]);
 });
 
 test('without its files it does not start', async () => {

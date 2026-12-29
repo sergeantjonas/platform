@@ -15,7 +15,8 @@ import { checkPage } from './look.ts';
 // tests go one after the other, because the last ones stop Keycloak.
 
 const REALM = '/realms/vyoh/protocol/openid-connect';
-const REFRESH_MS = 2_000;
+/** Longer than the time between two checks of `gate-argus`, which counts in whole seconds. */
+const UNTIL_CHECK_MS = 3_500;
 const keycloak = new Server('gate');
 const settings = new Admin(keycloak, 'settings');
 
@@ -75,7 +76,6 @@ afterAll(async () => {
   front.close();
   between.close();
   between.closeAllConnections();
-  if (process.env.SHOW_LOG) for (const gate of Object.values(gates)) console.log(await gate.log());
   await Promise.all(Object.values(gates ?? {}).map((gate) => gate.remove()));
   await keycloak.remove();
 });
@@ -140,7 +140,7 @@ test('the check at Keycloak keeps a session, and ends it when Keycloak says no',
   await signIn('jonas', THERE);
   await isOpen();
   const before = await sessionsOf(THERE);
-  await wait(REFRESH_MS + 1_500);
+  await wait(UNTIL_CHECK_MS);
   await page.goto(THERE);
   await isOpen();
   const after = await sessionsOf(THERE);
@@ -148,7 +148,7 @@ test('the check at Keycloak keeps a session, and ends it when Keycloak says no',
   expect(after[0]?.value).not.toBe(before[0]?.value);
 
   await settings.change('POST', `/users/${id}/logout`);
-  await wait(REFRESH_MS + 1_500);
+  await wait(UNTIL_CHECK_MS);
   await page.goto(THERE);
   await atKeycloak();
 });
@@ -160,9 +160,40 @@ test('a role that was taken away ends it too', async () => {
   await isOpen();
   const owner = await settings.get('/roles/owner');
   await settings.change('DELETE', `/users/${id}/role-mappings/realm`, [owner]);
-  await wait(REFRESH_MS + 1_500);
+  await wait(UNTIL_CHECK_MS);
   await page.goto(THERE);
   await page.getByRole('heading', { name: 'Only for the owner' }).waitFor();
+});
+
+test('when Keycloak hangs, a check does too, and nobody else waits for it', async () => {
+  await newVisitor();
+  await signIn('jonas', THERE);
+  await isOpen();
+  const [session] = await sessionsOf(THERE);
+  await wait(UNTIL_CHECK_MS);
+  await keycloak.hang(async () => {
+    const asking = gates.argus.lets({ Cookie: `__Host-gate=${session?.value}` });
+    // So nginx has to stop waiting by itself.
+    expect(await Promise.race([asking, wait(5_000, 'no answer')])).toBe('no answer');
+    const form = await fetch(`http://127.0.0.1:${gates.argus.port}/oauth2/sign_in`);
+    expect(form.status).toBe(200);
+  });
+});
+
+test('without Keycloak a session ends when its token does', async () => {
+  await settings.changeRealm({ accessTokenLifespan: 8 });
+  await newVisitor();
+  await signIn('jonas', THERE);
+  await isOpen();
+  await keycloak.kill();
+  await wait(UNTIL_CHECK_MS);
+  await page.goto(THERE);
+  await isOpen();
+  await wait(6_000);
+  await page.goto(THERE);
+  // To the sign-in, which is away too.
+  await atKeycloak();
+  await keycloak.startAgain();
 });
 
 test('without Keycloak the emergency password opens it, also after a restart', async () => {
@@ -194,7 +225,7 @@ test('with that password somebody is in until the next check', async () => {
   const [session] = await sessionsOf(THERE);
   const headers = { Cookie: `__Host-gate=${session?.value}` };
   expect(await gates.argus.lets(headers)).toBe(202);
-  await wait(REFRESH_MS + 1_500);
+  await wait(UNTIL_CHECK_MS);
   expect(await gates.argus.lets(headers)).toBe(401);
 });
 

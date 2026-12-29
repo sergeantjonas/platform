@@ -20,6 +20,15 @@ test('the image of the database is found, and its version is read', () => {
   expect(currentValue).toMatch(inside(rule?.allowedVersions));
 });
 
+test('the rule for the image without release dates has the name that the gate uses', () => {
+  const file = readFileSync(join(import.meta.dirname, '../../gate/Dockerfile'), 'utf8');
+  const [, name = ''] = /^FROM (\S+oauth2-proxy):/m.exec(file) ?? [];
+  const rule = config.packageRules.find(
+    (one) => 'matchPackageNames' in one && one.matchPackageNames?.includes(name),
+  );
+  expect(rule?.minimumReleaseAge).toBeNull();
+});
+
 test('Renovate may run the command that the settings name', () => {
   const [command] = config.packageRules.flatMap((rule) =>
     'postUpgradeTasks' in rule ? (rule.postUpgradeTasks?.commands ?? []) : [],
