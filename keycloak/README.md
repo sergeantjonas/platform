@@ -1,6 +1,6 @@
 # Keycloak
 
-The image that handles sign-in at `id.vyoh.gg`: [Keycloak](https://www.keycloak.org), its settings, and [keycloak-config-cli](https://github.com/adorsys/keycloak-config-cli), the tool that brings those in. How and why is in [`docs/sign-in.md`](../docs/sign-in.md). It does not run on the server yet.
+The image that handles sign-in at `id.vyoh.gg`: [Keycloak](https://www.keycloak.org), its settings, and [keycloak-config-cli](https://github.com/adorsys/keycloak-config-cli), the tool that brings those in. How and why is in [`docs/sign-in.md`](../docs/sign-in.md). It runs on `vyoh`, from the Compose file in `infra`.
 
 ```sh
 pnpm verify    # types, the image and the tests
@@ -14,7 +14,7 @@ The tests need Docker and take about a minute. Everything they start is called `
 
 ## Running it
 
-The image starts Keycloak. The same image brings in the settings, in a second container that runs `/opt/settings/bring-in` and then stops. That one waits up to two minutes for a Keycloak that is still starting. It has to run after every start of Keycloak.
+The image starts Keycloak. The same image brings in the settings, in a second container that runs `/opt/settings/bring-in` and then stops. That one waits up to two minutes for a Keycloak that is still starting. It has to run after every start of Keycloak, so on the server a script in `infra` waits in that container and runs it again.
 
 | Variable                           | Holds                                                                                                                                  | In                                   | Example                               |
 | ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------- |

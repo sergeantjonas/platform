@@ -293,7 +293,7 @@ A version that fails its check never shows its number. The deployer knows it aft
 - After that a round looks whether someone asked to restore a dump (see [`database.md`](database.md)), and only then for a new version.
 - Each project has its own loop, so projects do not wait for each other. Within one project, a change that arrives during a watch waits until the watch ends.
 - Before it removes a failed container, it saves the last log lines, the exit code and the health output under the deploy number. The site is down at that moment, so each part gets 2 seconds and can be missing.
-- It writes in a history file what became of each deploy, with the project, the number, the commit, the time, the result, and the reason when it is not good. Pulse gets every line of it, and the console shows these later (see [`pulse.md`](pulse.md)). A deploy that a newer one overtook before it had a result has no line.
+- It writes in a history file what became of each deploy, with the project, the number, the commit, the time, the result, and the reason when it is not good. Pulse gets every line of it, and the console shows the last ten of each project (see [`pulse.md`](pulse.md)). A deploy that a newer one overtook before it had a result has no line.
 - When a deploy failed, waits for a secret, or the last good version cannot be brought back, pulse tells the owner. Pulse also asks `/health` of every live project once a minute, and tells the owner after three failures in a row. A new project comes along by itself. Until `status.vyoh.gg` reads from pulse, its old script also asks every 15 minutes what is on its own list, and sends an alert of its own after two failures in a row.
 - It finds containers by their Compose label and the deploy number, because an interrupted swap leaves the new one under another name.
 - Before all that, a round finishes work on a database that was cut off (see [`database.md`](database.md)).
@@ -349,7 +349,7 @@ Each step fits one session and is merged on its own. The deploy comes first, bec
 | The console keeps the record of what should be live, and replaces the `deploy` branches | once the console has a database and sign-in |
 | Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |
 | A second server, and a warning when something expected does not happen (see [`pulse.md`](pulse.md)) | being built |
-| Sign-in (see [`sign-in.md`](sign-in.md)) | after pulse |
+| Sign-in (see [`sign-in.md`](sign-in.md)): Keycloak runs, and the gate for projects for `me` is next | steps 4 to 9 there |
 | Limit on page size | once a few projects show what is normal |
 | Private repos. The server then needs read access per project and a registry sign-in, and GitHub's free plan cannot block a merge on failed checks there | the first project that has to be private |
 | Old and new version side by side for zero downtime | a project that cannot miss a second |

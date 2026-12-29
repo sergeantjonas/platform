@@ -39,7 +39,7 @@ Everything the server needs is under `src/server`, so it reaches the image witho
 
 ## One Postgres per project
 
-Every project with a database has a Postgres container of its own. Keycloak, which will handle sign-in (see [`sign-in.md`](sign-in.md)), gets one too, from the private repo `infra` and not from the deployer. The other option was one shared instance, with a database and a role for each project.
+Every project with a database has a Postgres container of its own. Keycloak, which handles sign-in (see [`sign-in.md`](sign-in.md)), gets one too, from the private repo `infra` and not from the deployer. The other option was one shared instance, with a database and a role for each project.
 
 - **Memory is no reason to share.** Five small instances with five connections each used 125 MB together. One shared instance with the same 25 connections used 125 MB too. A small one uses 45 to 58 MB under load. The two were not compared under load.
 - **One project cannot take the others down.** A query that used too much memory made Postgres drop every connection in the instance, in all nine runs. In seven it answered again within 0.2 seconds. In two the whole container stopped.
@@ -261,7 +261,6 @@ In this slice `hello` is updated by hand: the version of `@vyoh/platform` and of
 | Moving a project to a new major version of Postgres, as a command | when 18 has to go, or a project wants something newer |
 | One copy a month for a year | the first project where a mistake can stay hidden for three months |
 | Saving every change as it happens, so less than a day can be lost | the first project that cannot lose a day |
-| The console shows the age, the size and the last test of every backup | with the console |
 | A limit on the disk space of one project | the first project that stores files or grows fast |
 | Files that people upload, which are in no database and so in no dump | the first project that has them |
 | An index or a change that cannot run inside a transaction | the first table that is too large to lock |

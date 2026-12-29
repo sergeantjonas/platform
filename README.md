@@ -9,7 +9,7 @@ What every project on `vyoh.gg` shares. How it fits together, and what comes lat
 | [`packages/platform/`](packages/platform/) | `@vyoh/platform`, which checks, builds and deploys every project   |
 | [`packages/ui/`](packages/ui/)             | `@vyoh/ui`, the parts and looks that projects share                |
 | [`deployer/`](deployer/)                   | runs on the server and keeps every project at the version it wants |
-| [`keycloak/`](keycloak/)                   | the image for sign-in, which does not run on the server yet        |
+| [`keycloak/`](keycloak/)                   | the image for sign-in, which runs on `vyoh`                        |
 | [`images/`](images/)                       | builds and uploads the images of the parts above that have one     |
 | [`updates/`](updates/)                     | opens the pull requests with new versions, and judges each of them |
 
