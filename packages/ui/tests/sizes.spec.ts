@@ -23,6 +23,7 @@ const LIMITS: Record<string, number> = {
   disclosure: 200,
   field: 505,
   form: 1950,
+  lines: 1405,
   'list-end': 1310,
   message: 1350,
   'mode-switch': 640,
@@ -33,7 +34,7 @@ const LIMITS: Record<string, number> = {
   select: 960,
   table: 545,
   tooltip: 1135,
-  'ui.css': 3900,
+  'ui.css': 4900,
   'tokens.css': 600,
   // The two above and the names for Tailwind, all of them. A page gets those that it uses.
   'tailwind.css': 4800,

@@ -11,7 +11,7 @@ How a project is made is in [`starter.md`](starter.md), and how new versions rea
 | Shared | A project's own |
 |---|---|
 | names of the tokens | their values: colours, fonts, corners, depth, density, labels, movement |
-| parts with behaviour: button, field, select, checkbox, dialog, rows that open, tooltip, popover, message, table, bars, a time that stays true, the end of a long list, numbered pages, and later a menu | cards, headings, strips of figures, navigation, and the layout |
+| parts with behaviour: button, field, select, checkbox, dialog, rows that open, tooltip, popover, message, table, bars, lines over time, a time that stays true, the end of a long list, numbered pages, and later a menu | cards, headings, strips of figures, navigation, and the layout |
 | the rules that no look may break | everything above those rules |
 
 A part is shared when it has rules for the keyboard, the focus or a screen reader. In vyoh.gg and Engram those parts behave the same, while their cards and rows have only the idea in common.
@@ -54,7 +54,9 @@ A project has one look, in `src/web/look.css`. The file is the project's own. A 
 - A state is also a word or a shape.
 - Who asked for less movement gets none.
 
-**Which pairs are measured** is one list in `@vyoh/ui`. It has 34 pairs of a colour and its ground, such as `muted-foreground` on `popover`, `primary-foreground` on the button under the pointer, and `input` on `card`. All text, the edge of a field, the focus ring and `brand` are measured on the background, a card and a popover. The text of a tooltip is measured on its own ground. The text of a button counts once for each state, and is measured on all three when the button is see-through. The list leaves out `border`, which is only decoration, and the names that no shared part uses.
+**Which pairs are measured** is one list in `@vyoh/ui`. It has 49 pairs of a colour and its ground, such as `muted-foreground` on `popover`, `primary-foreground` on the button under the pointer, and `input` on `card`. All text, the edge of a field, the focus ring, `brand` and the two lines of a graph are measured on the background, a card and a popover. The text of a tooltip is measured on its own ground. The text of a button counts once for each state, and is measured on all three when the button is see-through. The list leaves out `border`, which is only decoration, and the names that no shared part uses.
+
+**The two lines of a graph,** `chart-1` and `chart-2`, also have to be far enough apart, because contrast says nothing about that. Ours are nearly as light as each other. Their distance in OKLab, times 100, has to be at least 15, and at least 8 as people with the two common kinds of colour blindness see them (after Machado and others, 2009). Ours have 25 and 14 in light, and 22 and 11 in dark. Every third colour that was tried came too near one of these two, so a graph has two lines at most.
 
 **A look with a picture behind the page** has to hold at the worst spot of that picture, for everything that stands right on the page or on a see-through card. The check takes the picture as large as the window of the test.
 
@@ -102,6 +104,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `button`, `field`, `select`, `checkbox`, `dialog`, `disclosure`, `mode-switch` | the parts in React. `field` has a line of text and a larger one, and `disclosure` is for rows that open |
 | `tooltip`, `popover`, `message` | what appears above the page, in React |
 | `table`, `bars`, `relative-time` | a table that sorts, bars, and how long ago something was, in React |
+| `lines` | one or two lines over time, in React |
 | `list-end` | what stands below a list that comes in pages: a button, loading near the end, and what did not come |
 | `no-answer` | what stands in the place of an answer that is under way or did not come, with a button that asks again |
 | `pages` | the links to the numbered pages of a list |
@@ -110,7 +113,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 
 **The parts are styled with plain CSS classes** that read only tokens. Keycloak can pass a class name to a page and nothing else, so a variant is a class too: `ui-button ui-button-primary`. A class of Tailwind in a project wins over them.
 
-**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.29, and field, select and checkbox 0.75 together. The CSS of all parts together adds 3.2 kB to its styles. It stays one file: the sign-in page would save about 2 kB of its 50 without the parts that it does not use.
+**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.29, and field, select and checkbox 0.75 together. The CSS of all parts together adds 3.8 kB to its styles. It stays one file: the sign-in page would save about 2 kB of its 50 without the parts that it does not use.
 
 **The open list of a select** has our look in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system, below a field that looks the same everywhere. A select of Base UI has its look in every browser, for 43 kB.
 
@@ -128,8 +131,10 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 **Table, bars and time are small parts of our own.** They add 0.91 kB together. A library for tables is 36 kB, and one for charts 195.
 
 - **A table** is the browser's own, in a frame. On a phone the first column stays in view and the others scroll. A heading that sorts is a link, so the order is in the address, and `aria-sort` says it to a screen reader. The page or the server sorts, and not the table.
-- **Bars** show how much of a whole is used, or a few values after each other. The values stand there as text, so who does not see the bars or their colours reads the same. A bar that is late or broken has a shape too. A line, two series and values below zero wait for a page that needs them.
+- **Bars** show how much of a whole is used, or a few values after each other. The values stand there as text, so who does not see the bars or their colours reads the same. A bar that is late or broken has a shape too. Values below zero wait for a page that needs them.
 - **A time,** such as "2 hours ago", changes when its text does and stands still in a hidden tab. It gets the words and the rule from the app, because the package needs nothing of `@vyoh/server`. A page from a server first shows what the server wrote.
+
+**Lines over time** are a drawing of our own too, for the graphs of the console. They add 0.98 kB. The drawing is counted in steps of time and stretched by CSS, so nothing is measured in the browser and a server can draw it. Where nothing was measured there is a grey gap, and not a line that guesses. A screen reader gets one sentence for each graph.
 
 **The end of a long list** asks for the next page when someone gets near it, and has a button for it too. It adds 0.95 kB. The part takes what TanStack Query gives and does not import it. An app turns loading by itself off when something stands below the list, because a footer would otherwise move away each time.
 

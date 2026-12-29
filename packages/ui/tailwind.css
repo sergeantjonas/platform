@@ -30,6 +30,8 @@
   --color-muted: var(--secondary);
   --color-accent: var(--secondary);
   --color-accent-foreground: var(--foreground);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
 
   /* Names of our own. */
   --color-brand: var(--brand);

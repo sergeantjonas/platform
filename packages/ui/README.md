@@ -13,6 +13,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `form`                                          | the hook that checks a form and sends it                                              |
 | `tooltip`, `popover`, `message`                 | what appears above the page, in React                                                 |
 | `table`, `bars`, `relative-time`                | a table that sorts, bars, and how long ago something was, in React                    |
+| `lines`                                         | one or two lines over time, in React                                                  |
 | `list-end`                                      | what stands below a list that comes in pages, in React                                |
 | `no-answer`                                     | what stands in the place of an answer that is not there, in React                     |
 | `pages`                                         | the links to the numbered pages of a list, in React                                   |
@@ -95,7 +96,7 @@ import { Select } from '@vyoh/ui/select';
 </Dialog>;
 ```
 
-And what appears above the page, under "Tooltip, popover and message" below, and what shows many things at once, under "Table, bars and time".
+And what appears above the page, under "Tooltip, popover and message" below, and what shows many things at once, under "Table, bars and time" and "Lines over time".
 
 Each takes what its element takes in React, such as `className`, `id` and `ref`. None has words of its own but the switch: the app gives them.
 
@@ -121,7 +122,7 @@ heading.current?.focus(); // <h1 ref={heading} tabIndex={-1}>
 
 A dialog that closes gives the focus back to the button that opened it. With `flushSync` that is over before the heading gets it.
 
-What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, a field or a checkbox 0.3, and a select 0.6, or 0.75 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.37 and the time 0.18, or 0.91 for those three together. The end of a list adds 0.95 and an answer that did not come 0.4, both with the button in it, and the numbered pages 0.66. The styles of all parts together add 3.2 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, a field or a checkbox 0.3, and a select 0.6, or 0.75 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.37 and the time 0.18, or 0.91 for those three together. The lines over time add 0.98. The end of a list adds 0.95 and an answer that did not come 0.4, both with the button in it, and the numbered pages 0.66. The styles of all parts together add 3.8 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
 
 ## Tooltip, popover and message
 
@@ -214,10 +215,49 @@ const link = (props: { className: string; children: ReactNode }, next: Sort) => 
 - **`Bar`** is how much of a whole is used. It is 4 px high and as wide as its place. A screen reader passes over it, because the numbers belong beside it as text. When they are not there, give them as `label`.
 - **`Bars`** is a row of values after each other, such as the backups of seven nights. The highest bar is 4rem high. `text` is the value in words. With `value: null` there is no bar, and `text` says why. `state` gives a bar a colour and a shape, `warning` a triangle and `danger` a cross, and what is wrong has to be in `text`. It is a list, so a screen reader reads each name with its text.
 - **With more than eight bars** the words do not fit. Then only the first and the last name are there, and the highest value above a line at the top. A mouse gets the others by pointing at a bar, and a screen reader reads them all. A phone shows no more than that, so put what matters on the page too.
-- **Bars are grey** and take another colour with `color`, or a class such as `text-brand`. A line, two series and values below zero are not for this.
+- **Bars are grey** and take another colour with `color`, or a class such as `text-brand`. A line over time is under "Lines over time", and values below zero are not for this.
 - **`RelativeTime`** stays true while the page is open. It changes when its text does, looks at the clock once a minute at most in between, and does nothing in a tab that is not in front. `ago` is that of `@vyoh/server/dates`, or any function that gives a `text` and after how many milliseconds that `changesIn`. Make it once, outside the component, or it starts to wait again at each draw. To go by the clock of the server, give `ago` another `now` in there. The moment itself is in `dateTime`, and a `title` can say it to a mouse.
 
 What each adds to the first visit is under "The parts in React".
+
+## Lines over time
+
+```tsx
+import { Lines } from '@vyoh/ui/lines';
+import { useMemo } from 'react';
+
+const lines = useMemo(
+  () => [{ values: memory.average, highest: memory.highest }] as const,
+  [memory],
+);
+const marks = useMemo(
+  () => deploys.map(({ at, text }) => ({ at: (at - from) / step, text })),
+  [deploys, from, step],
+);
+
+<Lines
+  label={texts.memoryOfHello} // "Memory of hello, the last 24 hours: 173 MB of 512, highest 181, one deploy"
+  lines={lines}
+  max={512}
+  limit={limit} // { value: 512, text: '512 MB' }, made once
+  first={firstMeasured}
+  after={1}
+  marks={marks}
+  className="h-36"
+/>;
+```
+
+- **Time is counted in steps** from the beginning of the first one, and the part knows no dates. Value `i` covers `i` to `i + 1` and is drawn in the middle of it. So a moment is at `(moment − from) / step`, and 2.5 is in the middle of the third step.
+- **`values`** has one for each step, and `null` where nothing was measured. That is drawn as a grey gap, except before `first`, where there could be none yet, and during one of the `spans`. `highest` is the highest within each step, drawn as a pale part above the line. Without it a short peak is lost in the average.
+- **`max` is what the whole height stands for.** Take the real limit where there is one, so that a quiet server looks quiet. What is higher is drawn at the top. `limit` draws a dashed line at a value, with its words.
+- **Two lines at most,** each as long as the other and with a `name`. Their colours are `--chart-1` and `--chart-2`. Say on the page which is which, for instance with a dot in `bg-chart-1` beside its figure. The name also shows to a mouse at the end of the line.
+- **`marks`** are moments, such as a deploy, and `spans` are what lasted, such as an outage. `text` shows only to a mouse, so put what matters on the page too. One that is newer than the values stands at the edge, and one from before the graph is left out.
+- **`after`** leaves room behind the last value, for the step that is still going on. With `ahead` the first line goes on, dotted, to a value in the future.
+- **A screen reader** gets one picture, and `label` is all that it says. So write the sentence that someone would say who looks at it: what it is, the last value, and what stands out.
+- **It is 4.5rem high** and as wide as its place. A class such as `h-36` gives it another height. The lines come in once, in half a second, and at once for who asked for less movement.
+- **It is only drawn again when what it gets is another list or object,** so keep each of them the same with `useMemo`, or make it outside the component. Another width draws nothing again, because CSS stretches the drawing. TanStack Query keeps a list the same when an answer brings the same numbers.
+
+What it adds to the first visit is under "The parts in React".
 
 ## The end of a long list
 
@@ -540,7 +580,8 @@ test('has a look that everyone can read', async ({ page }) => {
 
 The check sets the page to light and to dark for a moment, and puts it back. Each problem is a sentence that names the token, such as ``In dark, `--input` on `--card` is 2.41 to 1. The edge of a field needs 3.`` A token that the look does not write itself, such as `--primary-hover`, follows from others in `tokens.css`. The look can give it a value of its own.
 
-- **What it measures:** all text, the edge of a field and of a ticked checkbox (`--checkbox-edge`), the focus ring, and a line or a mark in `--brand`, on the background, a card and a popover, in light and dark. The text of a tooltip is measured on its own ground, and that of a button on the button, also under the pointer and while it is pressed. The list is at the top of the file. A colour that is see-through is first laid over what is under it. A colour that only some screens can show is measured as the other screens show it.
+- **What it measures:** all text, the edge of a field and of a ticked checkbox (`--checkbox-edge`), the focus ring, a line or a mark in `--brand`, and the lines of a graph, on the background, a card and a popover, in light and dark. The text of a tooltip is measured on its own ground, and that of a button on the button, also under the pointer and while it is pressed. The list is at the top of the file. A colour that is see-through is first laid over what is under it. A colour that only some screens can show is measured as the other screens show it.
+- **The two lines of a graph** also have to be far enough apart, because two colours with a good contrast can still look the same. The check takes their distance in OKLab, times 100. It has to be 15, and 8 as someone with protanopia or deuteranopia sees them, the two common kinds of colour blindness. `--chart-1` and `--chart-2` have a value in `tokens.css`, so a look only gives them when it wants others, or when its light ground is darker than ours: on that of `looks/platform.css` the second one has 3.5 to 1.
 - **What it leaves out:** `--border`, because it is only decoration, and the names for components copied from shadcn that no part here uses, such as `--card-foreground`.
 - **A look with a `--ground`:** the check takes a picture of the ground, as large as the window of the test, and measures at its worst spot. Run it at the size of a phone too, because gradients can overlap there. The picture takes about 0.1 seconds for each mode, and 0.6 for one with as many colours as a photo.
 - **A look with one mode** writes `--only-mode: dark` and the reason in `--only-mode-because`. Only that mode is measured, so the page has to have `data-mode="dark"` on `<html>`.

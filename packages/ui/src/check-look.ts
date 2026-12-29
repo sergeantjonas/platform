@@ -29,6 +29,8 @@ const FOLLOWS: Record<string, string> = {
   'destructive-hover': 'color',
   tooltip: 'color',
   'tooltip-foreground': 'color',
+  'chart-1': 'color',
+  'chart-2': 'color',
   ground: 'background-image',
 };
 
@@ -68,7 +70,17 @@ const PAIRS = [
   { colour: 'checkbox-edge', on: GROUNDS, needs: 3, what: 'The edge of a ticked checkbox' },
   { colour: 'ring', on: GROUNDS, needs: 3, what: 'The focus ring' },
   { colour: 'brand', on: GROUNDS, needs: 3, what: 'A line or a mark' },
+  { colour: 'chart-1', on: GROUNDS, needs: 3, what: 'A line in a graph' },
+  { colour: 'chart-2', on: GROUNDS, needs: 3, what: 'A line in a graph' },
 ].flatMap(({ on, ...pair }) => on.map((layers) => ({ ...pair, layers })));
+
+/**
+ * How far apart the two lines of a graph have to be, because their contrast says nothing
+ * about that: both can be as light as each other. It is their distance in OKLab, times 100.
+ * The two kinds of colour blindness are the common ones, in which red and green look alike.
+ */
+const APART = { everyone: 15, protanopia: 8, deuteranopia: 8 };
+const LINES = ['chart-1', 'chart-2'];
 
 const MODES = ['light', 'dark'] as const;
 type Mode = (typeof MODES)[number];
@@ -140,7 +152,13 @@ export async function checkLook(page: Page): Promise<string[]> {
   const backgrounds = new Set<string>();
   for (const mode of modes) {
     const picture = hasGround ? await takePictureOfGround(page, mode) : undefined;
-    const { background, results } = await page.evaluate(measure, { pairs, mode, picture });
+    const { background, results, apart } = await page.evaluate(measure, {
+      pairs,
+      mode,
+      picture,
+      lines: LINES,
+      grounds: GROUNDS.flat(),
+    });
     backgrounds.add(background);
 
     for (const [index, { colour, needs, what }] of pairs.entries()) {
@@ -152,6 +170,16 @@ export async function checkLook(page: Page): Promise<string[]> {
       const contrast = Math.floor(result.contrast * 100) / 100;
       problems.add(
         `In ${mode}, \`--${colour}\` on ${on} is ${contrast} to 1${where}. ${what} needs ${needs}.`,
+      );
+    }
+
+    if ([...LINES, ...GROUNDS.flat()].some((name) => unknown.includes(name))) continue;
+    for (const who of ['everyone', 'protanopia', 'deuteranopia'] as const) {
+      if (apart[who] >= APART[who]) continue;
+      const far = Math.floor(apart[who] * 10) / 10;
+      const eyes = who === 'everyone' ? '' : ` for someone with ${who}`;
+      problems.add(
+        `In ${mode}, \`--chart-1\` and \`--chart-2\` are ${far} apart${eyes}. Two lines in a graph need ${APART[who]}.`,
       );
     }
   }
@@ -229,10 +257,14 @@ async function measure({
   pairs,
   mode,
   picture,
+  lines,
+  grounds,
 }: {
   pairs: { colour: string; layers: string[] }[];
   mode: string;
   picture: string | undefined;
+  lines: string[];
+  grounds: string[];
 }) {
   // A part of the page with a mode of its own, so the mode of the page stays.
   const part = document.createElement('div');
@@ -284,12 +316,16 @@ async function measure({
     const share = value / 255;
     return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
   });
-  const luminancesOf = (names: string[]) => {
+  /** Each spot, with these colours over what lies under everything. */
+  const pixelsOf = (names: string[]) => {
     context.putImageData(under, 0, 0);
     for (const name of names) fill(`var(--${name})`);
-    const { data } = context.getImageData(0, 0, canvas.width, canvas.height);
-    const light = (at: number) => linear[data[at] ?? 0] ?? 0;
-    return Float64Array.from({ length: data.length / 4 }, (_, spot) => {
+    return context.getImageData(0, 0, canvas.width, canvas.height).data;
+  };
+  const luminancesOf = (names: string[]) => {
+    const pixels = pixelsOf(names);
+    const light = (at: number) => linear[pixels[at] ?? 0] ?? 0;
+    return Float64Array.from({ length: pixels.length / 4 }, (_, spot) => {
       const red = spot * 4;
       return 0.2126 * light(red) + 0.7152 * light(red + 1) + 0.0722 * light(red + 2);
     });
@@ -315,7 +351,67 @@ async function measure({
     const seen = opaque < 0 ? layers : above.slice(opaque);
     return { contrast, seen, throughAll: opaque < 0 };
   });
+
+  type Light = [red: number, green: number, blue: number];
+  const mix = ([a, b, c]: Light, [red, green, blue]: Light) => a * red + b * green + c * blue;
+  // What is left of the light in each kind of eye: Machado, Oliveira and Fernandes, 2009.
+  const EYES: Record<'everyone' | 'protanopia' | 'deuteranopia', [Light, Light, Light]> = {
+    everyone: [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ],
+    protanopia: [
+      [0.152286, 1.052583, -0.204868],
+      [0.114503, 0.786281, 0.099216],
+      [-0.003882, -0.048116, 1.051998],
+    ],
+    deuteranopia: [
+      [0.367322, 0.860646, -0.227968],
+      [0.280085, 0.672501, 0.047413],
+      [-0.01182, 0.04294, 0.968881],
+    ],
+  };
+  const through = (rows: [Light, Light, Light], light: Light) =>
+    rows.map((row) => mix(row, light)) as Light;
+  const oklab = (seen: Light) => {
+    const cones = through(
+      [
+        [0.4122214708, 0.5363325363, 0.0514459929],
+        [0.2119034982, 0.6806995451, 0.1073969566],
+        [0.0883024619, 0.2817188376, 0.6299787005],
+      ],
+      seen.map((value) => Math.min(1, Math.max(0, value))) as Light,
+    ).map(Math.cbrt) as Light;
+    return through(
+      [
+        [0.2104542553, 0.793617785, -0.0040720468],
+        [1.9779984951, -2.428592205, 0.4505937099],
+        [0.0259040371, 0.7827717662, -0.808675766],
+      ],
+      cones,
+    );
+  };
+  const lightAt = (pixels: Uint8ClampedArray, red: number) =>
+    [red, red + 1, red + 2].map((at) => linear[pixels[at] ?? 0] ?? 0) as Light;
+  const apart = { everyone: Infinity, protanopia: Infinity, deuteranopia: Infinity };
+  const [one = '', other = ''] = lines;
+  // Two colours that nothing shines through are the same on each ground and at each spot.
+  const isSolid = lines.every(isOpaque);
+  for (const ground of isSolid ? grounds.slice(0, 1) : grounds) {
+    const above = ground === 'background' ? [] : [ground];
+    const first = pixelsOf([...above, one]);
+    const second = pixelsOf([...above, other]);
+    for (let spot = 0; spot < (isSolid ? 4 : first.length); spot += 4) {
+      for (const who of ['everyone', 'protanopia', 'deuteranopia'] as const) {
+        const [a, b, c] = oklab(through(EYES[who], lightAt(first, spot)));
+        const [d, e, f] = oklab(through(EYES[who], lightAt(second, spot)));
+        apart[who] = Math.min(apart[who], 100 * Math.hypot(a - d, b - e, c - f));
+      }
+    }
+  }
+
   const background = read('var(--background)');
   part.remove();
-  return { background, results };
+  return { background, results, apart };
 }

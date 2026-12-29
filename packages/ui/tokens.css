@@ -32,6 +32,11 @@
     );
     --tooltip-foreground: light-dark(var(--background), var(--foreground));
 
+    /* The two lines of a graph. Measured with looks/neutral.css and looks/platform.css, and
+       far enough apart for someone who sees less of red or green. */
+    --chart-1: light-dark(#8737ed, #a77bf3);
+    --chart-2: light-dark(#0086a3, #14a3a8);
+
     /* A picture behind the page, on top of the background. */
     --ground: none;
     --glass: none;

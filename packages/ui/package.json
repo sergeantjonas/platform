@@ -41,6 +41,10 @@
       "types": "./dist/form.d.ts",
       "default": "./dist/form.js"
     },
+    "./lines": {
+      "types": "./dist/lines.d.ts",
+      "default": "./dist/lines.js"
+    },
     "./list-end": {
       "types": "./dist/list-end.d.ts",
       "default": "./dist/list-end.js"
