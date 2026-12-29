@@ -149,7 +149,7 @@ The last line is for its images, which only a later deploy of the same project w
 
 ## The gates
 
-A project for `me` is behind [the gate](../gate) of its server, and Keycloak sends somebody back only to an address that it knows. With `KEYCLOAK`, the deployer keeps both gates registered there, `gate-vyoh` and `gate-argus`, each with the address of every project for `me` on that server. Only the one on `vyoh` has it, because Keycloak runs there, and one deployer does it for both servers from the whole list.
+A project for `me` is behind [the gate](../gate) of its server, once that runs there, and Keycloak sends somebody back only to an address that it knows. With `KEYCLOAK`, the deployer keeps both gates registered there, `gate-vyoh` and `gate-argus`, each with the address of every project for `me` on that server. Only the one on `vyoh` has it, because Keycloak runs there, and one deployer does it for both servers from the whole list.
 
 `KEYCLOAK` is `http://127.0.0.1:2200`. `KEYCLOAK_KEYS` is a file, which is read again every time. A key has at least 16 characters:
 
@@ -157,7 +157,7 @@ A project for `me` is behind [the gate](../gate) of its server, and Keycloak sen
 { "deployer": "…", "gate-vyoh": "…", "gate-argus": "…" }
 ```
 
-- **Every minute** it compares what is registered with what should be, and writes only when that differs. So a new project can be opened a minute after the list has it, and the same goes for a Keycloak that was restored, a new secret in the file, and a setting that somebody changed by hand.
+- **Every minute** it compares what is registered with what should be, and writes only when that differs. So a new project can be opened within two minutes after the list has it, and the same goes for a Keycloak that was restored, a new secret in the file, and one of the settings that it writes, when somebody changed it by hand.
 - **No deploy waits for it.** Each question to Keycloak has 5 seconds. What fails is tried again a minute later.
 - **Without a key** for the deployer or a gate it says so and leaves that part alone. When the list cannot be read, the last good one counts.
 - **A project that goes** from the list, or opens for everyone, goes from its gate too.

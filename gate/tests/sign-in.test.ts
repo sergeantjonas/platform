@@ -201,9 +201,12 @@ test('a round of the deployer changes nothing, or puts all of it right', async (
   expect(await back('gate-vyoh')).toEqual(at('one.vyoh.gg', 'two.vyoh.gg'));
   expect(await back('gate-argus')).toEqual(at(OTHER.address, MINE.address));
 
-  // A server without a project for the owner.
+  // A server without a project for the owner, also when the gate is new there.
   await register(OTHER);
   expect(await back('gate-vyoh')).toEqual([]);
+  await settings.change('DELETE', `/clients/${before.id}`);
+  expect(await register(OTHER)).toEqual(['registered gate-vyoh for no address']);
+  before.id = (await now('gate-vyoh')).id;
   expect(await register(OTHER)).toEqual([]);
 
   // A rule about tokens, which the deployer may not write, does not hold it up.

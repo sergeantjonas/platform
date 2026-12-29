@@ -39,7 +39,7 @@ The gate believes what nginx tells it, so these belong to the lock:
 
 ## What to know
 
-- **Once an hour** it asks Keycloak whether someone is still signed in. When Keycloak says no, or the role is gone, that ends the session at once. When Keycloak does not answer that question, it ends too, because the token of the last check is only good for five minutes.
+- **Once an hour** it asks Keycloak whether someone is still signed in. When Keycloak says no, or the role is gone, that ends the session at once. When Keycloak cannot be reached then, it ends too, because the token of the last check is only good for five minutes.
 - **The emergency password** opens one project for an hour, and is then asked again. Such a session has nothing that can be checked.
 - **Opening `/oauth2/sign_in`** ends the session for that project. With Keycloak there, the next page signs in again by itself.
 - **The pages** are in [`pages/`](pages/). `build.ts` puts the styles, the font and the script in the page itself. The gate could send a font file, but only with a rule that lets its address past the sign-in, and `gate.cfg` says what is wrong with that.

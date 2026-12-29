@@ -88,6 +88,10 @@ describe.concurrent('both gates', () => {
     // In one write, so that neither can undo the other.
     expect(writes()).toBe(3);
     expect(keycloak.backTo('gate-vyoh')).toEqual(at('books', 'films', 'notes'));
+    // Keycloak gives them in any order.
+    (keycloak.backTo('gate-vyoh') as string[]).reverse();
+    await round(entry('books'), entry('notes'), entry('films'));
+    expect(writes()).toBe(3);
     await round(entry('books', { server: 'vyoh-argus' }), entry('notes', { audience: 'users' }));
     expect(keycloak.backTo('gate-vyoh')).toEqual([]);
     expect(keycloak.backTo('gate-argus')).toEqual(at('books'));
