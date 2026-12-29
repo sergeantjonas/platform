@@ -1,0 +1,20 @@
+{
+  "name": "gate",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "build": "node ../images/build.ts",
+    "browsers": "node ../packages/platform/scripts/install-browsers.ts chromium webkit",
+    "test": "pnpm run build && vitest run",
+    "verify": "tsc && pnpm run '/^(browsers|build)$/' && pnpm --filter keycloak run build && vitest run",
+    "save": "node ../images/save.ts",
+    "load": "node ../images/load.ts",
+    "push": "node ../images/push.ts"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1"
+  }
+}

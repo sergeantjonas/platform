@@ -104,7 +104,16 @@ export class Server {
 
   /** Kills it, as Docker does when the memory runs out. Returns the seconds until it is back. */
   async killAndStart(): Promise<number> {
+    await this.kill();
+    return this.startAgain();
+  }
+
+  async kill(): Promise<void> {
     await docker(['kill', this.#keycloak]);
+  }
+
+  /** With all that it had. Returns the seconds until it is back. */
+  async startAgain(): Promise<number> {
     const from = performance.now();
     await docker(['start', this.#keycloak]);
     return this.#untilItAnswers(from);

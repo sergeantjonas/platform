@@ -1,0 +1,6 @@
+{
+  "extends": "../tsconfig.base.json",
+  // The tests also run parts in a page.
+  "compilerOptions": { "lib": ["ESNext", "DOM", "DOM.Iterable"] },
+  "include": ["pages", "tests", "vitest.config.ts"]
+}
