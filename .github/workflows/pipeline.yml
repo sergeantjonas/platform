@@ -139,7 +139,11 @@ jobs:
           used=$(docker --version; docker compose version)
           echo "$used"
           diff <(echo "$wanted") <(echo "$used")
+      - run: |
+          nohup sh -c 'while sleep 0.5; do docker network ls --quiet | wc -l; done' > "$RUNNER_TEMP/networks" 2>/dev/null &
       - run: pnpm --filter deployer run verify:part ${{ matrix.part }} ${{ strategy.job-index }} ${{ strategy.job-total }}
+      - if: always()
+        run: echo "most networks $(sort -n "$RUNNER_TEMP/networks" | tail -1) of $(wc -l < "$RUNNER_TEMP/networks") looks"
 
   # The deployer's tests that use its image. After a merge, `upload` gets that
   # same image from here.
