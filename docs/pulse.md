@@ -237,7 +237,7 @@ Grafana sends no warnings, so there is no second message about the same thing.
 - **The ways out are tried beforehand.** At its start and once a day the deployer on `vyoh` asks Discord whether its address still exists, which sends no message. Both read what healthchecks.io answers to a ping. When one of these is wrong for an hour, that is a problem like any other, as the fact `gg.vyoh.way-out`. When both cannot use the check, it is one problem.
 - The message of the deployer changes to "solved" too.
 
-**What ends:** eight checks at healthchecks.io, the Cloudflare Worker, GitHub's schedule for the status page and its Python script. The page `status.vyoh.gg` stays on GitHub Pages, where it also opens when both servers are down, and reads its data from pulse. The data for it is open for everyone. It holds the state and the last 90 days of the projects for `users` and of our other sites, and no reasons. Pulse itself and the throwaway project are left out. Eight media sites are one line in it, and only the console sees them by name. When it is old, the page says so.
+**What ends:** eight checks at healthchecks.io, the Cloudflare Worker, GitHub's schedule for the status page and its Python script. The page `status.vyoh.gg` stays on GitHub Pages, where it also opens when both servers are down, and reads its data from pulse. The data for it is open for everyone. It holds the state and the last 90 days of the projects for `users` and of our other sites, and no reasons. Pulse itself, the throwaway project and sign-in at `id.vyoh.gg` are left out. Eight media sites are one line in it, and only the console sees them by name. When it is old, the page says so.
 
 ## The console's first page
 
@@ -264,7 +264,7 @@ The console has no database: everything comes from pulse, in the first version f
 | Prometheus, for the numbers | argus | 256 MB, 180 days, 5 GB of disk |
 | Grafana, with its settings, plugin and pages in its image | argus | 512 MB |
 
-They run from a Compose file in `infra`, like Keycloak will. The images are named and tested in `platform`, in a folder `monitoring/`, so the update bot sees them.
+They run from a Compose file in `infra`, like Keycloak. The images are named and tested in `platform`, in a folder `monitoring/`, so the update bot sees them.
 
 **VictoriaLogs and not Loki,** because argus refuses backup copies when less than 20 GB of disk is free. VictoriaLogs has a maximum size. Loki has none, and its documentation does not support storage on a plain disk for production. In the trial 300,000 lines took 4 MB in VictoriaLogs and 65 MB in Loki. The servers write about 80,000 lines a day. With a limit of 256 MB, VictoriaLogs was killed when those 300,000 came within 2 seconds. With 512 MB it used 258.
 
@@ -294,7 +294,7 @@ They run from a Compose file in `infra`, like Keycloak will. The images are name
 
 ## Build steps
 
-Each step fits one session and can be merged on its own. What goes to a server, to `infra` or into the settings of GitHub and Hetzner waits for a yes from the owner. The steps come after steps 1 to 6 of the updates, because both change `launch` and `verify`, and before sign-in.
+Each step fits one session and can be merged on its own. What goes to a server, to `infra` or into the settings of GitHub and Hetzner waits for a yes from the owner. The steps come after steps 1 to 6 of the updates, because both change `launch` and `verify`. Steps 3 to 9 of sign-in come after step 11 here.
 
 1. **Secrets for projects,** in `platform`. Done on 2026-12-27. The field, the label `gg.vyoh.run` with all of its fields, the command, and the deployer that opens them. The project file also gets `memory` and `cpus`, because Engram needs more than 256 MB. The deployer gives everything in a restored dump to `app`, for the data of both apps. Then the packages are released. Done when the tests cover a secret that is missing, a file for another server, a changed value and a version that goes back, and no value shows in a log. A container with its own limits runs with them, and an image without the label runs as before. An image with several containers, or with a `databaseMemory` other than 256, is not deployed, and the log says why.
 
@@ -384,7 +384,7 @@ Each step fits one session and can be merged on its own. What goes to a server, 
 15. **The old senders move.** By then Engram and vyoh.gg run on the platform (steps 9 to 21 of the move), so their backups are in the nightly round and vyoh.gg sends nothing. What is left is `/messages` in pulse, Engram's address, and its nightly jobs. Engram keeps the last result of each job in its database, and sends it again until pulse has it. The check of the walker, the program on the media server that reads Engram's library, stays until Engram reads that library itself. Done when a message and a failed job of Engram reached pulse. Then `notify.vyoh.gg` is switched off.
 16. **The proof,** one evening with the owner. Pulse is stopped, argus is switched off, nginx on `vyoh` is stopped for four minutes, and the deployer on `vyoh` is stopped. Both servers lose their way to Discord. A throwaway project fails a deploy, and a night is done right away with a database that does not run. Done when each gives one message or mail that says what is wrong, and every message closes by itself.
 
-Between steps 14 and 15, Engram and vyoh.gg move onto the platform. Step 14 needs only step 7, and can move when that suits better. Steps 1 and 2 of sign-in only touch the new folder `keycloak/`, so they can run beside this plan. Step 7 of the updates changes `launch` and `updates.yml`, so it does not run at the same time as steps 2 and 10 here.
+Between steps 14 and 15, Engram and vyoh.gg move onto the platform. Step 14 needs only step 7, and can move when that suits better. Steps 1 and 2 of sign-in only touch the new folder `keycloak/`, so they can run beside this plan. Steps 3 to 5 come right after step 11, before Engram moves. Step 7 of the updates changes `launch` and `updates.yml`, so it does not run at the same time as steps 2 and 10 here.
 
 **Other documents change with the steps:** [`starter.md`](starter.md) ("The project file", "The deploy" with the list and the status page, "Later"), [`database.md`](database.md) ("Who is told", "Later") and the README of `infra`. In `platform.md` of commonplace, the private notes on what projects share, stored logs and metrics leave the waiting list, and the console is no longer the first app that uses the auth SDK. It also counts bringing `vyoh` under the code of argus as part of the first version, which is not in this plan. `notify-hub.md`, `status-page.md` and `map.md` there describe what goes. The plan for updates gets rows for the images in `monitoring/`, and a last job in `updates.yml` that reports.
 

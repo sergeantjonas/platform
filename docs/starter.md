@@ -349,7 +349,7 @@ Each step fits one session and is merged on its own. The deploy comes first, bec
 | The console keeps the record of what should be live, and replaces the `deploy` branches | once the console has a database and sign-in |
 | Texts in message files, ready for translation | before the first real project for users; `hello` is exempt |
 | A second server, and a warning when something expected does not happen (see [`pulse.md`](pulse.md)) | being built |
-| Sign-in (see [`sign-in.md`](sign-in.md)) | after pulse |
+| Sign-in (see [`sign-in.md`](sign-in.md)): Keycloak runs, and the gate for projects for `me` is next | steps 4 to 9 there |
 | Limit on page size | once a few projects show what is normal |
 | Private repos. The server then needs read access per project and a registry sign-in, and GitHub's free plan cannot block a merge on failed checks there | the first project that has to be private |
 | Old and new version side by side for zero downtime | a project that cannot miss a second |
