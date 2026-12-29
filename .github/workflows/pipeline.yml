@@ -29,8 +29,8 @@ jobs:
   # What `pnpm verify` checks one after the other on a laptop, in jobs that run
   # at the same time: these, `ui`, `deployer`, `image`, `keycloak`, `gate` and
   # `monitoring`. Each starts from a fresh clone.
-  # A step that is added to the root's `verify`, or to the deployer's, needs a place
-  # here as well.
+  # A step that is added to the root's `verify`, or to that of the deployer or of
+  # `@vyoh/ui`, needs a place here or in their `verify:part` as well.
   parts:
     name: ${{ matrix.part }}
     runs-on: ubuntu-24.04
@@ -66,7 +66,7 @@ jobs:
 
   # The tests of `@vyoh/ui`, which take the longest, in parts by browser. What is in each
   # is in packages/ui/scripts/verify-part.ts. Every part stops when one of them has no
-  # job here, or when a browser is in none.
+  # job here, or when a project of playwright.config.ts is in none.
   ui:
     name: ui ${{ matrix.part }}
     runs-on: ubuntu-24.04

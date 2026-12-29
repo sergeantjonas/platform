@@ -9,8 +9,9 @@
  */
 export function partOfJob<Name extends string>(names: Name[]): Name {
   const [name, index, total] = process.argv.slice(2);
-  const part = names[Number(index)];
-  if (part === undefined || part !== name || Number(total) !== names.length) {
+  const part = names.find((known) => known === name);
+  const isJob = index === String(names.indexOf(part as Name)) && total === String(names.length);
+  if (part === undefined || !isJob) {
     console.error(
       `✗ This is part "${name}", number ${index} of ${total}. The pipeline needs one job for each of these, in this order: ${names.join(', ')}.`,
     );

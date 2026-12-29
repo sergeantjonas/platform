@@ -10,12 +10,14 @@ import { partOfJob } from '../../pipeline/part.ts';
 const DEPLOYS = ['tests/database.test.ts', 'tests/deploy.test.ts', 'tests/interrupted.test.ts'];
 
 const part = partOfJob(['deploys', 'others']);
-const files = part === 'deploys' ? DEPLOYS : DEPLOYS.flatMap((file) => ['--exclude', file]);
-// Each part has three slow files. So this is as much at the same time as the five files
-// with three tests each in vitest.config.ts, and Docker has room for the networks.
-const atOnce = ['--maxWorkers=3', '--maxConcurrency=5'];
+// Of these files one has its tests one after the other, so at most eleven run at the same
+// time. That is less than all files together had, so Docker has room for the networks.
+const args =
+  part === 'deploys'
+    ? [...DEPLOYS, '--maxConcurrency=5']
+    : DEPLOYS.flatMap((file) => ['--exclude', file]);
 try {
-  run('vitest', ['run', ...files, '--exclude', '**/*.image.test.ts', ...atOnce]);
+  run('vitest', ['run', ...args, '--exclude', '**/*.image.test.ts']);
 } catch (error) {
   if (!(error instanceof CheckFailed)) throw error;
   console.error(`\n✗ ${error.message}`);

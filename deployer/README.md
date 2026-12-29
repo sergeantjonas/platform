@@ -13,7 +13,7 @@ Run these in this folder. The formatting, and the versions of Node and the tools
 
 The tests need Docker and git and take about five minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2136 to 2199. Everything they make is called `deployer-test-…` and is removed afterwards.
 
-A test that uses the deployer's own image is in a file that ends in `.image.test.ts`. The pipeline runs those in the job that builds the image, and the others at the same time in a second job, where there is no image. That second job takes the Docker command and Compose from the image that the [`Dockerfile`](Dockerfile) names, so an update of them is tested too. On a laptop those tests use the laptop's own. After a merge a third job uploads the image that the first one tested, and stops when it has another id.
+A test that uses the deployer's own image is in a file that ends in `.image.test.ts`. The pipeline runs those in the job that builds the image, and the others at the same time in two jobs without that image, in the parts of `tests/verify-part.ts`. Those two take the Docker command and Compose from the image that the [`Dockerfile`](Dockerfile) names, so an update of them is tested too. On a laptop those tests use the laptop's own. After a merge another job uploads the image that was tested, and stops when it has another id.
 
 ## What it reads
 
