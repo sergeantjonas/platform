@@ -27,7 +27,7 @@ for (const look of ['neutral', 'platform']) {
 
     const heights = await page
       .locator(
-        '.ui-button:visible, input.ui-input, .ui-select, .ui-disclosure > summary, .ui-mode-switch label, .ui-choice label, .ui-sort',
+        '.ui-button:visible, input.ui-input, .ui-select, .ui-disclosure > summary, .ui-mode-switch label, .ui-sort',
       )
       .evaluateAll((parts) => parts.map((part) => part.getBoundingClientRect().height));
     const withMouse = { neutral: 36, platform: 34 }[look];
@@ -114,17 +114,15 @@ test('puts the edge of the switch around the whole word, also on an iPhone', asy
   await openPage(page);
   await page.addStyleTag({ content: onAnIPhone });
 
-  const sizes = await page
-    .locator('.ui-mode-switch label, .ui-choice label')
-    .evaluateAll((labels) =>
-      labels.map((label) => {
-        const [word, choice] = [label, label.querySelector('input') ?? label].map((part) => {
-          const { width, height } = part.getBoundingClientRect();
-          return [width, height];
-        });
-        return { word, choice };
-      }),
-    );
+  const sizes = await page.locator('.ui-mode-switch label').evaluateAll((labels) =>
+    labels.map((label) => {
+      const [word, choice] = [label, label.querySelector('input') ?? label].map((part) => {
+        const { width, height } = part.getBoundingClientRect();
+        return [width, height];
+      });
+      return { word, choice };
+    }),
+  );
   expect(sizes).toHaveLength(3);
   for (const { word = [], choice = [] } of sizes) {
     // The edge lies on that of the switch, so it is 1 px larger on each side.

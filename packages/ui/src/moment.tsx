@@ -71,7 +71,8 @@ export type MomentsProps = ComponentProps<'div'> & {
   after?: number | undefined;
   /**
    * The number of the first step, counted from anywhere, such as its time divided by the
-   * length of a step. With it, a kept moment stays the same time when new values come in.
+   * length of a step. With it, a kept moment stays the same time when new values come in. A part of a step does
+   * not count.
    */
   start?: number | undefined;
 };
@@ -125,7 +126,8 @@ export function Moments({
     before.current = { shared, first };
   }, [shared, first]);
 
-  const downAt = useRef(0);
+  /** Where the first finger or a pen went down, and whether it went sideways since. */
+  const press = useRef({ from: 0, moved: false });
   /** `undefined` beside a graph. */
   const stepAt = ({ target, clientX }: MouseEvent) => {
     const graph = (target as Element).closest('.ui-lines:not(.ui-lines-apart)');
@@ -148,10 +150,13 @@ export function Moments({
         className={`ui-moments ${className}`.trim()}
         onPointerDown={(event) => {
           onPointerDown?.(event);
-          downAt.current = event.clientX;
+          // With a second finger it is about the page, such as making it larger.
+          press.current = { from: event.isPrimary ? event.clientX : Number.NaN, moved: false };
         }}
         onPointerMove={(event) => {
           onPointerMove?.(event);
+          if (Math.abs(event.clientX - press.current.from) > MOST_OF_A_TAP)
+            press.current.moved = true;
           const step = stepAt(event);
           if (step === undefined) shared.showKept();
           else shared.show(step);
@@ -159,8 +164,7 @@ export function Moments({
         onPointerUp={(event) => {
           onPointerUp?.(event);
           // A finger that moved gives no click, and one that taps does.
-          const moved = Math.abs(event.clientX - downAt.current);
-          if (event.pointerType !== 'mouse' && moved > MOST_OF_A_TAP) keep(event);
+          if (event.pointerType !== 'mouse' && press.current.moved) keep(event);
         }}
         onPointerLeave={(event) => {
           onPointerLeave?.(event);

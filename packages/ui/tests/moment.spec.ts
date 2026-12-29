@@ -196,6 +196,12 @@ test('keeps the last moment under a finger that moved, and none when it scrolled
   await touch('touchEnd');
   await expect(shown(page)).toHaveText('60');
 
+  // Also one that came back to where it began.
+  await touch('touchStart', x, y);
+  for (const way of [20, 60, 20, 2]) await touch('touchMove', x + way, y);
+  await touch('touchEnd');
+  await expect(shown(page)).toHaveText(/^2\d$/);
+
   await page.getByRole('button', { name: 'Back to now' }).click();
   await page.evaluate(() => {
     document.body.style.minHeight = '300vh';
@@ -219,8 +225,15 @@ test('has a slider that is large enough for a finger, and no wider than the page
   expect(sideways).toBeLessThanOrEqual(0);
 });
 
-test('a choice has a name, goes with the arrows, and says what was chosen', async ({ page }) => {
+test('a choice has a name, goes with the arrows, and says what was chosen', async ({
+  page,
+  isMobile,
+}) => {
   await open(page);
+  const heights = await page
+    .locator('.ui-choice label')
+    .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().height));
+  expect(heights).toEqual(Array(4).fill(isMobile ? 44 : 34));
   const period = page.getByRole('group', { name: 'Period' });
   await expect(period.getByRole('radio')).toHaveCount(2);
   await expect(radio(page, 'Day')).toBeChecked();
