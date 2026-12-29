@@ -104,7 +104,26 @@ export class Server {
 
   /** Kills it, as Docker does when the memory runs out. Returns the seconds until it is back. */
   async killAndStart(): Promise<number> {
+    await this.kill();
+    return this.startAgain();
+  }
+
+  async kill(): Promise<void> {
     await docker(['kill', this.#keycloak]);
+  }
+
+  /** Takes requests meanwhile, and answers none. */
+  async hang(meanwhile: () => Promise<void>): Promise<void> {
+    await docker(['pause', this.#keycloak]);
+    try {
+      await meanwhile();
+    } finally {
+      await docker(['unpause', this.#keycloak]);
+    }
+  }
+
+  /** With all that it had. Returns the seconds until it is back. */
+  async startAgain(): Promise<number> {
     const from = performance.now();
     await docker(['start', this.#keycloak]);
     return this.#untilItAnswers(from);

@@ -2,6 +2,7 @@
 
 import { SERVERS } from '../../packages/platform/src/lib/servers.ts';
 import { run } from './run.ts';
+import { parseAlso } from './sign-in/gates.ts';
 
 const {
   SERVER = '',
@@ -15,6 +16,9 @@ const {
   PULSE = '',
   PULSE_KEY = '/run/secrets/pulse-key',
   WAYS_OUT = '',
+  KEYCLOAK = '',
+  KEYCLOAK_KEYS = '/run/secrets/keycloak-keys',
+  ALSO_BEHIND_GATE = '',
 } = process.env;
 const intervalMs = Number(INTERVAL_SECONDS) * 1000;
 // Without a usual one: a deployer that forgot which server it is on would start the
@@ -36,5 +40,8 @@ await run({
   intervalMs,
   pulse: PULSE ? { address: PULSE, key: PULSE_KEY } : undefined,
   waysOut: WAYS_OUT ? { file: WAYS_OUT } : undefined,
+  keycloak: KEYCLOAK
+    ? { address: KEYCLOAK, keys: KEYCLOAK_KEYS, also: parseAlso(ALSO_BEHIND_GATE) }
+    : undefined,
   log: console.log,
 });

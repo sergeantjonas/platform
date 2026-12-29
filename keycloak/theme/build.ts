@@ -53,7 +53,7 @@ export function buildTheme(to: string, folders: string[]): void {
 }
 
 const read = (file: string) => readFileSync(file, 'utf8');
-const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\/\n?/g, '');
+export const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\/\n?/g, '');
 
 /**
  * Writes a file with a part of its content in the name, and returns that name. The
@@ -89,7 +89,7 @@ function describe(look: string): Listed {
  * The colours once more, for a browser from before 2024 that does not know
  * `light-dark()`: the light ones, or the dark ones of a look that is only dark.
  */
-function forOldBrowsers(css: string): string {
+export function forOldBrowsers(css: string): string {
   const rules = [...css.matchAll(/^(:root\S*) \{\n([\s\S]*?)^\}/gm)].flatMap(
     ([, selector = '', body = '']) => {
       const dark = /--only-mode:\s*dark;/.test(body);

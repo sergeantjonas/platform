@@ -37,7 +37,7 @@ test('two runs, with the work of a person in between, put a project online', asy
   await launch();
   expect(state.variables).toEqual({ DEPLOYS: 'on' });
   expect(state.deployed).toEqual([git('.', 'rev-parse', 'main')]);
-  expect(said()).toContain('host = "notes.vyoh.gg"');
+  expect(said()).toContain('It is not on https://status.vyoh.gg');
 });
 
 test('a run that is stopped after any change goes on where it was', async () => {
@@ -492,7 +492,7 @@ test('a project that is live stays as it is', async () => {
   await launch();
   const words = said();
   expect(words).toContain('✓ https://notes.vyoh.gg is live, with deploy 3, commit ccccccc.');
-  expect(words).toContain('host = "notes.vyoh.gg"');
+  expect(words).toContain('It is not on https://status.vyoh.gg');
   expect(words).toContain('https://github.com/apps/vyoh-updates/installations/new');
   expect(words).not.toContain('DEPLOYS');
 
@@ -502,6 +502,16 @@ test('a project that is live stays as it is', async () => {
   expect(state.variables).toEqual({});
   expect(state.changes).toBe(0);
   expect(state.deployed).toHaveLength(1);
+});
+
+test('a project for users is on the status page by itself', async () => {
+  const file = readFileSync('platform.jsonc', 'utf8');
+  writeFileSync('platform.jsonc', file.replace('"me"', '"users"'));
+  git('.', 'commit', '--quiet', '--all', '--message', 'feat: open it to everyone');
+  await launch();
+  byHand();
+  await launch();
+  expect(said()).toContain('It is on https://status.vyoh.gg by itself.');
 });
 
 test('an entry is added without touching the rest of the list', () => {

@@ -136,6 +136,16 @@ export default {
       matchPackageNames: ['keycloak/keycloak', 'adorsys/keycloak-config-cli'],
       prBodyNotes: ['After the merge, `infra` needs the digest of the new Keycloak image.'],
     },
+    {
+      // Only quay.io has it, and that gives no release dates. The bot would wait for one
+      // forever, without a word.
+      matchDatasources: ['docker'],
+      matchPackageNames: ['quay.io/oauth2-proxy/oauth2-proxy'],
+      minimumReleaseAge: null,
+      prBodyNotes: [
+        'Merge it when [the release](https://github.com/oauth2-proxy/oauth2-proxy/releases) is three days old, or sooner for a security fix. The bot cannot see its date. After the merge, `infra` needs the digest of the new gate, on both servers.',
+      ],
+    },
 
     // Only in the projects.
     { matchRepositories: [`!${PLATFORM}`], matchManagers: ['!npm'], enabled: false },

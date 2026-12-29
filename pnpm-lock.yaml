@@ -203,6 +203,15 @@ importers:
 
   deployer: {}
 
+  gate:
+    devDependencies:
+      '@axe-core/playwright':
+        specifier: 4.14.1
+        version: 4.14.1(playwright-core@1.66.1)
+      '@playwright/test':
+        specifier: 1.66.1
+        version: 1.66.1
+
   keycloak:
     devDependencies:
       '@axe-core/playwright':
