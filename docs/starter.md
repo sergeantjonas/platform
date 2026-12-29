@@ -19,13 +19,13 @@ Every project has one `platform.jsonc` in its root:
 }
 ```
 
-Four more fields are for a project that needs them: `database` (see [`database.md`](database.md)), `memory` and `cpus` for more than 256 MB and one core, and `secrets` with the names of its secrets (see [`pulse.md`](pulse.md), "Secrets"). The README of [`@vyoh/platform`](../packages/platform/README.md) shows them.
+Four more fields are for a project that needs them: `database` (see [`database.md`](database.md)), `memory` and `cpus` for more than 256 MB and one core, and `secrets` with the names of its secrets (see [`pulse.md`](pulse.md), "Secrets"). A fifth, `containers`, is for a project with more than one program. The deployer cannot start those yet, so `deploy` refuses them. The README of [`@vyoh/platform`](../packages/platform/README.md) shows them all.
 
 It is plain data, so the pipeline and later the console can read it without running project code. A project for `me` gets a password in nginx until sign-in exists. Later, `audience` also decides whether translations are expected.
 
 Rules for growing it:
 
-- A new field is optional, and leaving it out means the project does not need it. The four above came this way, and `signIn`, `signals`, `libraries` and `containers` will.
+- A new field is optional, and leaving it out means the project does not need it. The five above came this way, and `signIn`, `signals` and `libraries` will.
 - An unknown field is an error in the project's own command, so a typo is caught. The console reads projects on many versions and ignores fields it does not know.
 - An address is one name directly under `vyoh.gg`, because the server's certificate and its nginx entry cover no other. Only `vyoh.gg` itself can be one too, for the site that has its own of both. A project with a domain of its own needs more than another rule here.
 - The installed version of `@vyoh/platform` decides what is valid. The file has no version number of its own. A renamed field is a big version of the platform, and its pull request rewrites the file.
@@ -220,12 +220,12 @@ vyoh.gg can join without a rewrite. NestJS writes the same kind of file, tested 
 1. The setup: `@vyoh/server` and `@vyoh/ui` have the same version as `@vyoh/platform`, the pipeline is the one of that version, so is Drizzle in a project with a database, and a project with a look file or `@vyoh/ui` has a test that measures its look
 2. Formatting and lint
 3. Types
-4. The contract: `contract.json` fits the routes, and breaks nothing that was in it before the change
+4. The contract: `contract.json` fits the routes, and breaks nothing that was in it before the change. A project without an app to make it from has none.
 5. In a project that took over a contract, the copy: the owner still does what it says (see Contracts)
 6. In a project with a database, the migrations: they make the tables that the code names, and the version from before can work after each of them (see [`database.md`](database.md))
 7. API tests
-8. Build of the page and the image, printing the page's compressed size as measured on the files inside the image. The image build takes the Node version from `package.json` and installs pnpm from npm, in the version `package.json` names. The page is built inside the image build, so nothing from the machine's own folders ends up in it. The Dockerfile and the list of files that Docker may read stay in `@vyoh/platform`, so a project has neither.
-9. Page tests against that image, installing the browsers first where they are missing. Those are the ones that `playwright.config.ts` uses: WebKit and Chromium in the template. On GitHub they also need some 220 MB of system libraries. Those come from the mirror of GitHub's machines, and what is not there after a minute from Ubuntu's own: on 2026-12-27 the first gave a machine 100 kB per second, and GitHub stopped the job after 15 minutes. The image runs with the same limits and health check as on the server, from one definition in this repo. The check also fails when the container does not turn healthy in 30 seconds or does not stop cleanly, and it prints the memory in use.
+8. Build of the page and the image, printing the page's compressed size as measured on the files inside the image. The image build takes the Node version from `package.json` and installs pnpm from npm, in the version `package.json` names. The page is built inside the image build, so nothing from the machine's own folders ends up in it. The Dockerfile and the list of files that Docker may read stay in `@vyoh/platform`, so a project has neither. One that is built in another way has a `Dockerfile` in its root, which is then used. The build adds the labels to both.
+9. Page tests against that image, installing the browsers first where they are missing. Those are the ones that `playwright.config.ts` uses: WebKit and Chromium in the template. On GitHub they also need some 220 MB of system libraries. Those come from the mirror of GitHub's machines, and what is not there after a minute from Ubuntu's own: on 2026-12-27 the first gave a machine 100 kB per second, and GitHub stopped the job after 15 minutes. The image runs with the same limits and health check as on the server, from one definition in this repo. The check also fails when the container does not turn healthy in 30 seconds or does not stop cleanly, and it prints the memory in use. With several containers that holds for each of them. Each gets only the secrets that it names, and only one that asks for the database can reach it.
 
 A pull request runs `verify` and never uploads an image. It does check whether its image could be uploaded, so a fault there shows before the merge. A failure blocks the merge. After a merge, `main` runs `verify`, `push` and `deploy`, one merge at a time. Every merge waits its turn (`queue: max`): by default GitHub keeps one waiting run and drops it when the next arrives, which would leave a commit without an image to go back to. The image that goes live is the one that was just tested.
 

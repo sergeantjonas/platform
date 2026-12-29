@@ -1,3 +1,5 @@
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { writeDeploy } from '../src/lib/deploy-branch.ts';
 import { digestOf, git, standIn } from './github.ts';
@@ -122,4 +124,22 @@ test('what is not a digest is refused, wherever it comes from', async () => {
     await expect(release({ findDigest: async () => text })).rejects.toThrow(message);
   }
   expect(live()).toBeUndefined();
+});
+
+test('a version with several containers is refused, and going back past it works', async () => {
+  const single = merge();
+  await deploy(single);
+  const containers = { web: { start: 'node web.js' }, api: { start: 'node api.js' } };
+  writeFileSync(join(at.clone, 'platform.jsonc'), `// two\n${JSON.stringify({ containers })}`);
+  git(at.clone, 'add', 'platform.jsonc');
+  const several = merge();
+
+  const reason = /cannot be deployed: its platform\.jsonc names several containers/;
+  for (const refused of [deploy(several), first(several), goBack(several), release()]) {
+    await expect(refused).rejects.toThrow(reason);
+  }
+  expect(live()).toMatchObject({ commit: single, deployNumber: 1 });
+  // Also while the file with several is checked out.
+  await goBack(single);
+  expect(live()).toMatchObject({ commit: single, deployNumber: 2 });
 });

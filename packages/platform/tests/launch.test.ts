@@ -534,3 +534,12 @@ function publicHalfOf(privateKey = ''): string {
     rmSync(folder, { recursive: true, force: true });
   }
 }
+
+test('a project with several containers is refused before anything is made', async () => {
+  const site = { name: 'notes', address: 'notes.vyoh.gg', audience: 'me' };
+  const containers = { web: { start: 'node web.js' }, api: { start: 'node api.js' } };
+  writeFileSync('platform.jsonc', JSON.stringify({ ...site, containers }));
+  git('.', 'commit', '--quiet', '--all', '--message', 'feat: two containers');
+  await expect(launch()).rejects.toThrow('the server cannot start those yet');
+  expect(state.changes).toBe(0);
+});

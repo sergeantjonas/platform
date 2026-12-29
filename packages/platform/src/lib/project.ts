@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { NO_PROJECT_FILE, PROJECT_FILE, readCommit, readRepo } from './clone.ts';
 import type { DATABASE } from './database.ts';
-import { type ContainerNeeds, USUAL } from './needs.ts';
+import { APP, type Needs, needsOf, USUAL } from './needs.ts';
 import { type ProjectFile, parseProjectFile } from './project-file.ts';
 import { CheckFailed } from './run.ts';
 import { EXAMPLE_SECRETS } from './secrets.ts';
@@ -13,8 +13,10 @@ export type Project = {
   address: string;
   audience: 'users' | 'me';
   database: typeof DATABASE | undefined;
-  /** What its container gets to run with. */
-  needs: ContainerNeeds;
+  /** What each of its containers gets to run with. */
+  needs: Needs;
+  /** The names of all its secrets. */
+  secrets: string[];
   /** What stands in for its secrets on a laptop and in the pipeline, as variables. */
   examples: Record<string, string>;
   /** One sentence about it, from package.json. */
@@ -34,7 +36,7 @@ export const builtNow = new Set<string>();
 /** Reads the project in the folder that the command runs in. */
 export function readProject(): Project {
   const file = readProjectFile();
-  const { name, address, audience, database, memory = USUAL.memory, cpus = USUAL.cpus } = file;
+  const { name, address, audience, database } = file;
   const manifest = JSON.parse(readFileSync('package.json', 'utf8'));
   // The server reports the name from package.json, the image takes it from here.
   if (manifest.name !== name) {
@@ -54,10 +56,8 @@ export function readProject(): Project {
     address,
     audience,
     database,
-    needs: {
-      ...{ memory, cpus, database: database !== undefined },
-      secrets: Object.keys(file.secrets ?? {}),
-    },
+    needs: needsOf(containersIn(file)),
+    secrets: Object.keys(file.secrets ?? {}),
     examples: examplesIn(file),
     description: String(manifest.description ?? ''),
     nodeVersion,
@@ -65,6 +65,20 @@ export function readProject(): Project {
     repo: readRepo(),
     image: `${name}:${commit}`,
   };
+}
+
+/** Without a name for each there is one, which gets every secret and the database. */
+function containersIn(file: ProjectFile): Needs['containers'] {
+  const { database, secrets = {}, memory = USUAL.memory, cpus = USUAL.cpus } = file;
+  if (file.containers === undefined) {
+    const has = { database: database !== undefined, secrets: Object.keys(secrets) };
+    return { [APP]: { memory, cpus, ...has } };
+  }
+  const named = Object.entries(file.containers).map(([name, container]) => [
+    name,
+    { ...USUAL, database: false, secrets: [], ...container },
+  ]);
+  return Object.fromEntries(named);
 }
 
 function readProjectFile(folder = '.'): ProjectFile {

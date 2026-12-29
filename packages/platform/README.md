@@ -21,6 +21,45 @@ Every project has a `platform.jsonc` in its root:
 
 Its rules are in [`src/lib/project-file.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/project-file.ts), and only there. The build writes `project.schema.json` from them, which gives the editor the same rules. The build writes `database`, the limits and the names of the secrets into the image, as the labels that the deployer reads. They are in the [README of the deployer](https://github.com/sergeantjonas/platform/blob/main/deployer/README.md). What a project with a database has in its code is in the README of [`@vyoh/server`](https://github.com/sergeantjonas/platform/blob/main/packages/server/README.md), under "With a database".
 
+### Several containers
+
+A project with more than one program names each of them. `memory`, `cpus` and the secrets then belong to a container:
+
+```jsonc
+"database": "postgres-18",
+"secrets": { "API_KEY": "example" },
+"containers": {
+  "web": { "start": "node apps/web/server.ts", "memory": 512 },
+  "api": {
+    "start": "node apps/api/main.js",
+    "memory": 1024, // left out: 256
+    "cpus": 3, // left out: 1
+    "database": true, // left out: it cannot reach the database
+    "secrets": ["API_KEY"] // left out: none
+  }
+}
+```
+
+- **One has to be called `web`,** because the address leads to it. The names `app`, `database` and `migration` are taken. They reach each other by name, as in `http://api:3000`.
+- **`start`** is a program with its arguments. No shell reads it, so signs such as `&&` and `$` are refused.
+- **All of them run from one image,** each on port 3000, where it answers `/health` with the commit and the deploy number.
+- **Every secret is named by at least one container.** The code of every container finds `EXAMPLE_SECRETS`, also when it has no secret itself.
+- **The server cannot start them yet.** `verify` works, and `deploy` and `launch` refuse such a project until a newer version.
+
+### A Dockerfile of its own
+
+A `Dockerfile` in the root of a project is used in the place of the shared one, for a project that is built in another way. `verify` gives it `NODE_VERSION` and `COMMIT` as build arguments, and puts the labels on the image. It has to do the rest:
+
+- `ENV COMMIT=$COMMIT`, which `/health` answers with, and `ENV PORT=3000`, unless the code has that port itself.
+- `USER node`, or another user without root rights. `verify` refuses an image that runs as root.
+- No `ENTRYPOINT` of its own: it would get `start` and the migration as its arguments.
+- `src/server/migrate.ts` under the folder that the image starts in, in a project with a database.
+- A `.dockerignore` that names what may go in, so that no `.env` ends up in a public image. `verify` asks for that file, and does not read it.
+
+### Several packages
+
+When `pnpm-workspace.yaml` has `packages`, `verify` runs the script `typecheck` and then the script `test` of every package, and of the root when it has them. So a script of that name in the root checks only the root's own files. `verify` names the packages that do not have the script, and fails when none has it. The settings of Biome and Playwright stay in the root, and so does every library that `verify` starts.
+
 ## The commands
 
 ```sh
@@ -51,13 +90,13 @@ pnpm platform compress <folder>         # writes the compressed copies of a buil
 
 1. `setup`: the project fits the installed version of this package, see below. When it has the file `src/web/look.css` or uses `@vyoh/ui`, a test in `tests/` also has to call `checkLook` from [`@vyoh/ui/test`](https://github.com/sergeantjonas/platform/blob/main/packages/ui/README.md#the-check-of-a-look). This only reads the text of the tests, so it does not notice one that is skipped.
 2. `format`: formatting and lint, with Biome
-3. `types`: the three parts of the project, each with its own `tsconfig` file
-4. `contract`: see below
+3. `types`: the three parts of the project, each with its own `tsconfig` file. A repo with [several packages](#several-packages) checks each of them.
+4. `contract`: see below. A project with neither `contract.json` nor `src/server/app.ts` has none, and passes.
 5. `copies`, in a project that took over a contract: see below
 6. `migrations`, in a project with a database: see below
-7. `api`: the tests that Vitest finds
-8. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package. A project has none of its own.
-9. `page`: the tests that Playwright finds, against that image. It runs with the project's own limits, and otherwise with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts). When the project has a database, it first starts an empty one as the server has it, and runs the image's own `src/server/migrate.ts` on it.
+7. `api`: the tests that Vitest finds, or those of each package
+8. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package, or with [its own](#a-dockerfile-of-its-own)
+9. `page`: the tests that Playwright finds, against that image. It runs with the project's own limits, and otherwise with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts). When the project has a database, it first starts an empty one as the server has it, and runs the image's own `src/server/migrate.ts` on it. With several containers all of them run, and each has to turn healthy, say in `/health` which version it is, and stop cleanly. The tests get the address of `web` in `BASE_URL`, and in `CONTAINERS` the `id` and `url` of each by its name, as JSON. With the `id` a test can run something in a container, such as a script that fills the database: `docker exec <id> node seed.js`.
 
 The tools are the project's own, so it lists them in its `devDependencies`. The image build runs the project's `build` script, which is `vite build && platform compress dist/web`.
 
@@ -79,7 +118,7 @@ pnpm first installs them, and then the command writes what the new version decid
 
 - `.github/workflows/pipeline.yml`. It is the same in every project, so a change of your own in it is gone.
 - `drizzle-orm` and `drizzle-kit` in `package.json`, and the lockfile, in a project with a database that uses them. Both get the version that the installed `@vyoh/server` works with.
-- `contract.json`, and the types of the contracts that the project took over.
+- `contract.json`, when the project has a contract, and the types of the contracts that it took over.
 
 It leaves `schema.ts` and the migrations alone. When `schema.ts` has to change for a new Drizzle, change it in the same pull request, without a migration: `verify` refuses one there, because it cannot read the tables of the version from before.
 

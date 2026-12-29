@@ -17,7 +17,7 @@ const ARGUS = `age1${'a'.repeat(58)}`;
 const project = {
   name: 'pulse',
   repo: 'https://github.com/me/pulse',
-  needs: { memory: 256, cpus: 1, database: false, secrets: ['DISCORD'] },
+  secrets: ['DISCORD'],
   examples: { DISCORD: 'an example', EXAMPLE_SECRETS: 'true' },
 } as unknown as Project;
 
@@ -202,7 +202,7 @@ test.each([
 });
 
 test('what is wrong is said before the value is asked for', async () => {
-  const none = { needs: { ...project.needs, secrets: [] } };
+  const none = { secrets: [] };
   await expect(give(VALUE, none)).rejects.toThrow('It names none. Add it under "secrets" first');
   await expect(give(VALUE, {}, VALUE)).rejects.toThrow(/^(?!.*made-up).*It names DISCORD/);
   await expect(give(VALUE, { repo: 'https://github.com/me/fork' })).rejects.toThrow(

@@ -141,7 +141,7 @@ export function newCheckout(name: string) {
 }
 
 /** Returns the environment that finds their commands. */
-function linkPackages(folder: string): NodeJS.ProcessEnv {
+export function linkPackages(folder: string): NodeJS.ProcessEnv {
   const modules = join(folder, 'node_modules');
   const link = (library: string) => {
     mkdirSync(dirname(join(modules, library)), { recursive: true });
@@ -183,7 +183,7 @@ function writeFiles(folder: string, name: string, packages: Packages): void {
   writeTemplate(folder, { ...text, audience: 'me', database: true }, packages);
 }
 
-function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {
+export function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {
   const options = { cwd: folder, env: { ...env, ...changes } };
   const run = (command: string, args: string[]) => {
     const { status, stdout, stderr, error } = spawnSync(command, args, {

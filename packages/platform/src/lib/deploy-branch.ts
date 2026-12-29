@@ -3,6 +3,7 @@
 // with git's own building blocks, so the checked-out files are never touched.
 
 import { spawnSync } from 'node:child_process';
+import { hasSeveral, PROJECT_FILE, SEVERAL } from './clone.ts';
 import { signInWith } from './deploy-key.ts';
 import { CheckFailed } from './run.ts';
 
@@ -75,6 +76,10 @@ async function write(wanted: Wanted, options: Options, git: Git): Promise<Deploy
     const files = tip === undefined ? [] : everyFile(git, tip).map(parseDeploy);
     const last = lastDeploy(files);
     const { commit, hold } = choose(git, wanted, last);
+    // The file of that commit, so that going back to one with a single container works.
+    if (hasSeveral(git(['show', `${commit}:./${PROJECT_FILE}`]).out)) {
+      throw new CheckFailed(`commit ${short(commit)} cannot be deployed: its ${SEVERAL}`);
+    }
     if (wanted.form === 'go back' && tip !== undefined) {
       await options.mayGoBack?.(commit, deployedCommits(git, files));
     }
