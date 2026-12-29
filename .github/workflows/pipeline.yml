@@ -18,7 +18,7 @@ permissions:
 # come after those before it, and `turn` sees to that.
 
 env:
-  RED: firefox
+  RED: safari
   # pnpm colours its output only when asked to on a build machine.
   FORCE_COLOR: 1
 
