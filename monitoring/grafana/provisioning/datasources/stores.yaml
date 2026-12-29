@@ -1,0 +1,14 @@
+apiVersion: 1
+datasources:
+  - name: Numbers
+    uid: numbers
+    type: prometheus
+    url: http://numbers:9090
+    isDefault: true
+    jsonData:
+      # As often as they are taken. Without it Grafana asks for steps with nothing in them.
+      timeInterval: 1m
+  - name: Logs
+    uid: logs
+    type: victoriametrics-logs-datasource
+    url: http://logs:9428

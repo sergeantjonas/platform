@@ -1,0 +1,287 @@
+// What a server sends to the stores: the logs of its containers, its system log and its
+// numbers. The README says what is left out, and why.
+//
+// SERVER is the name of the server, and WAY_IN the address of the stores. The key is a file.
+
+logging {
+	level = "warn"
+}
+
+// Containers
+
+discovery.docker "containers" {
+	// The filter in front of Docker, which only gives the lists of containers and networks.
+	host = "unix:///run/filter/docker.sock"
+	// Docker keeps a log only as long as its container, and that of a migration is soon gone.
+	refresh_interval = "5s"
+
+	// Also those that stand still. Otherwise the collector forgets how far it was in the log
+	// of a container that stops, and sends all of it again when that starts.
+	filter {
+		name   = "status"
+		values = ["created", "restarting", "running", "paused", "exited"]
+	}
+}
+
+// Names a container as pulse does, in deployer/src/pulse/containers.ts.
+discovery.relabel "containers" {
+	targets = discovery.docker.containers.targets
+
+	// The list of visits of Engram's web container has the address of every visitor.
+	rule {
+		source_labels = [
+			"__meta_docker_container_label_com_docker_compose_project",
+			"__meta_docker_container_label_com_docker_compose_service",
+		]
+		regex  = "engram-prod;web"
+		action = "drop"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_id"]
+		target_label  = "__path__"
+		replacement   = "/containers/$1/$1-json.log"
+	}
+
+	rule {
+		target_label = "project"
+		replacement  = "docker"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+		regex         = "(.+)"
+		target_label  = "project"
+	}
+
+	rule {
+		source_labels = ["__meta_docker_container_name"]
+		regex         = "/(.+)"
+		target_label  = "container"
+	}
+
+	rule {
+		source_labels = [
+			"__meta_docker_container_label_com_docker_compose_service",
+			"__meta_docker_container_label_com_docker_compose_oneoff",
+			"__meta_docker_container_label_com_docker_compose_container_number",
+		]
+		regex        = "(.+);False;1"
+		target_label = "container"
+	}
+
+	rule {
+		source_labels = [
+			"__meta_docker_container_label_com_docker_compose_service",
+			"__meta_docker_container_label_com_docker_compose_oneoff",
+			"__meta_docker_container_label_com_docker_compose_container_number",
+		]
+		regex        = "(.+);False;([2-9]|[1-9][0-9]+)"
+		target_label = "container"
+		replacement  = "$1-$2"
+	}
+
+	// The deployer calls the Compose project of a database after its project.
+	rule {
+		source_labels = ["container", "project"]
+		regex         = "database;(.+)_database"
+		target_label  = "project"
+	}
+}
+
+// The files in which Docker keeps the logs, and not Docker's own answer: for a file the
+// collector remembers how far it was to the byte. From Docker it gets whole seconds, and in a
+// trial it sent the whole log of a container again after a restart.
+loki.source.file "containers" {
+	targets    = discovery.relabel.containers.output
+	forward_to = [loki.process.containers.receiver]
+}
+
+loki.process "containers" {
+	forward_to = [loki.process.clean.receiver]
+
+	stage.docker { }
+
+	// Docker keeps the end of a line with it.
+	stage.replace {
+		expression = "(\\r?\\n)$"
+		replace    = ""
+	}
+
+	stage.label_drop {
+		values = ["filename", "stream"]
+	}
+}
+
+// The system log
+
+loki.relabel "system" {
+	forward_to = []
+
+	// Whole commands are in these lines, so also a value that someone typed in one.
+	rule {
+		source_labels = ["__journal_syslog_identifier"]
+		regex         = "sudo|ansible-.*"
+		action        = "drop"
+	}
+
+	rule {
+		source_labels = ["__journal_syslog_identifier"]
+		target_label  = "program"
+	}
+}
+
+loki.source.journal "system" {
+	path = "/var/log/journal"
+	// For its first start, and for one after it was away for long.
+	max_age       = "72h"
+	relabel_rules = loki.relabel.system.rules
+	forward_to    = [loki.process.clean.receiver]
+}
+
+// What may not leave the server. The original stays in Docker and in the system log.
+
+loki.process "clean" {
+	forward_to = [loki.write.stores.receiver]
+
+	stage.label_drop {
+		values = ["job"]
+	}
+
+	// The rules of the system log go by the name of the program, and Ansible can write under
+	// that of Python.
+	stage.drop {
+		expression          = "ansible-\\S+ Invoked with |; COMMAND="
+		drop_counter_reason = "command"
+	}
+
+	// What is behind the question mark of a request can be a name or a token.
+	stage.replace {
+		expression = "(\\?[^\\s\"'\\\\]+)"
+		replace    = "?[query]"
+	}
+
+	// The names that somebody typed in a sign-in that failed: at Keycloak, and over ssh.
+	stage.replace {
+		expression = "username=\"([^\"]*)\""
+		replace    = "[name]"
+	}
+
+	stage.replace {
+		expression = "(?:[Ii]nvalid user|Failed [a-z/-]+ for|authenticating user) (.*?) (?:from |[0-9a-fA-F.:]+ port )"
+		replace    = "[name]"
+	}
+
+	// Keys that a program should never write, in the forms that ours have. Before the mail
+	// addresses, because a password in front of an "@" looks like one.
+	stage.replace {
+		expression = "://[^\\s/:@\"]*:([^\\s\"'@/]+)@"
+		replace    = "[key]"
+	}
+
+	stage.replace {
+		expression = "(?i)(?:api/webhooks/|hc-ping\\.com/|bearer |authorization\\W+basic )([^\\s\"']+)"
+		replace    = "[key]"
+	}
+
+	stage.replace {
+		expression = "(AGE-SECRET-KEY-[0-9A-Z]+)"
+		replace    = "[key]"
+	}
+
+	// Postgres writes a mail address when it is there twice.
+	stage.replace {
+		expression = "([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+)"
+		replace    = "[mail]"
+	}
+
+	stage.replace {
+		expression = "\\b((?:[0-9]{1,3}\\.){3}[0-9]{1,3})\\b"
+		replace    = "[address]"
+	}
+
+	// IPv6, in full or with a "::", and then one that ends with it. A time such as 12:34:56
+	// has neither, and in std::fmt a letter comes before it.
+	stage.replace {
+		expression = "(?i)(?:^|[^0-9a-z_:])((?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}(?::[0-9a-f]{1,4}){1,7}|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})\\b"
+		replace    = "[address]"
+	}
+
+	stage.replace {
+		expression = "(?i)(?:^|[^0-9a-z_:])((?:[0-9a-f]{1,4}:){1,7}:)(?:$|[^0-9a-z_:])"
+		replace    = "[address]"
+	}
+}
+
+loki.write "stores" {
+	external_labels = {
+		server = sys.env("SERVER"),
+	}
+
+	endpoint {
+		url = sys.env("WAY_IN") + "/logs"
+		// Without end. By default it gives up after 10 tries, and the lines are gone.
+		max_backoff_retries = 0
+		max_backoff_period  = "30s"
+
+		basic_auth {
+			username      = sys.env("SERVER")
+			password_file = "/run/secrets/collector-key"
+		}
+	}
+}
+
+// The numbers of the server. Those of the containers and the room on the disk are in the
+// report of the deployer, and Prometheus gets them from pulse.
+
+prometheus.exporter.unix "server" {
+	procfs_path    = "/host/proc"
+	sysfs_path     = "/host/sys"
+	set_collectors = ["cpu", "diskstats", "loadavg", "meminfo", "netdev", "pressure"]
+
+	// Every container has a network card of its own, with a new name at each start.
+	netdev {
+		device_exclude = "^(lo|docker0|br-.*|veth.*)$"
+	}
+}
+
+discovery.relabel "server" {
+	targets = prometheus.exporter.unix.server.targets
+
+	rule {
+		target_label = "instance"
+		replacement  = sys.env("SERVER")
+	}
+
+	rule {
+		target_label = "job"
+		replacement  = "server"
+	}
+}
+
+prometheus.scrape "server" {
+	targets         = discovery.relabel.server.output
+	scrape_interval = "1m"
+	forward_to      = [prometheus.remote_write.stores.receiver]
+}
+
+prometheus.remote_write "stores" {
+	external_labels = {
+		server = sys.env("SERVER"),
+	}
+
+	endpoint {
+		url = sys.env("WAY_IN") + "/numbers"
+
+		basic_auth {
+			username      = sys.env("SERVER")
+			password_file = "/run/secrets/collector-key"
+		}
+	}
+
+	wal {
+		// As long as Prometheus still takes them: `out_of_order_time_window` in
+		// monitoring/numbers/prometheus.yaml.
+		max_keepalive_time = "8h"
+	}
+}

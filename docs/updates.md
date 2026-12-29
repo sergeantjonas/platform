@@ -23,6 +23,7 @@ How a project is made, checked and deployed is in [`starter.md`](starter.md), an
 | Docker's command in the deployer's image, and Renovate itself | a pull request | nothing |
 | Keycloak, and the tool that brings in its settings | a pull request for each | nothing |
 | oauth2-proxy, which is the gate | a pull request | nothing |
+| The images for logs and numbers, and Grafana's plugin | a pull request for each. Then the new digest in `infra` by hand | nothing |
 | The deployer's image | uploaded after every merge | by hand in `infra`, as now |
 
 - **Three days.** Renovate proposes a version three days after its release, because an author can withdraw it from npm in that time. The same goes for Docker images, and for Renovate itself. The gate's is the exception: it is only on quay.io, which gives no release dates, and Renovate then waits forever without a word (tried with 7.15.5). So its pull request comes at once, and says to look at the date first. Our own packages skip the wait: the owner has approved them. A pull request for a known security problem comes at once, from GitHub's alerts or for Node from a check of our own, but until the version is three days old it waits for us.

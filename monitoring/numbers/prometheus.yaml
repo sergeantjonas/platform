@@ -1,0 +1,20 @@
+global:
+  scrape_interval: 1m
+
+storage:
+  tsdb:
+    # A collector that could not reach this server sends what waited, up to 8 hours of it.
+    # Without this, what is an hour older than the newest number of any server is refused.
+    out_of_order_time_window: 8h
+
+scrape_configs:
+  # The numbers of the containers and the room on the disks, from the reports of the deployers.
+  - job_name: pulse
+    scheme: https
+    metrics_path: /api/metrics
+    # `server`, `project` and `container` are pulse's own.
+    honor_labels: true
+    authorization:
+      credentials_file: /run/secrets/metrics-key
+    static_configs:
+      - targets: [pulse.vyoh.gg]

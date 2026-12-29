@@ -77,6 +77,14 @@ export default {
       versioningTemplate:
         'regex:^(?<major>\\d+)\\.(?<minor>\\d+)-alpine(?<patch>\\d+)\\.(?<build>\\d+)$',
     },
+    {
+      customType: 'regex',
+      managerFilePatterns: ['/^monitoring/grafana/Dockerfile$/'],
+      matchStrings: ['plugins install victoriametrics-logs-datasource (?<currentValue>\\S+)'],
+      depNameTemplate: 'VictoriaMetrics/victorialogs-datasource',
+      datasourceTemplate: 'github-releases',
+      extractVersionTemplate: '^v(?<version>.+)$',
+    },
   ],
 
   // A later rule wins.
@@ -145,6 +153,12 @@ export default {
       prBodyNotes: [
         'Merge it when [the release](https://github.com/oauth2-proxy/oauth2-proxy/releases) is three days old, or sooner for a security fix. The bot cannot see its date. After the merge, `infra` needs the digest of the new gate, on both servers.',
       ],
+    },
+
+    {
+      matchFileNames: ['monitoring/**'],
+      matchManagers: ['dockerfile', 'custom.regex'],
+      prBodyNotes: ['After the merge, `infra` needs the new digest.'],
     },
 
     // Only in the projects.

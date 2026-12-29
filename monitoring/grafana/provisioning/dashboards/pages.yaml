@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: pages
+    allowUiUpdates: false
+    options:
+      path: /etc/grafana/pages

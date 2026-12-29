@@ -1,0 +1,12 @@
+{
+  "name": "monitoring",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm --filter collector --filter filter --filter numbers --filter grafana run build",
+    "test": "pnpm run build && vitest run",
+    "verify": "tsc && pnpm run build && vitest run"
+  }
+}
