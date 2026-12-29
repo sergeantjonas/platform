@@ -116,7 +116,7 @@ In these types pulse also reads what the rules below need. Any other field is we
 
 | Type | Subject | Pulse reads |
 |---|---|---|
-| `gg.vyoh.server`, the report of every minute | the server | `projects` with `name`, `address`, `audience` and `live`, `containers` with `name`, and `databases` |
+| `gg.vyoh.server`, the report of every minute | the server | `projects` with `name`, `address`, `audience` and `live`, `containers` with `name`, `databases`, and `disk` with `free` and `total` |
 | `gg.vyoh.container` | the project and the container, such as `vyoh-gg/api` | |
 | `gg.vyoh.deploy` | the project | |
 | `gg.vyoh.restore` | the project whose database was restored | `dumpedAt`, when the dump was made |
@@ -169,7 +169,7 @@ Failed and late open a problem, and the next good fact closes it.
 
 **When a server comes back, or facts arrive again after nothing reached pulse,** what is overdue gets the same 10 minutes, and the sites of that server get 3. A server that was away for less than 5 minutes was never called silent, and gets them too.
 
-**A disk that fills up** is known before it is full, from the free room in the reports. Pulse looks at how much came in per day over the last 3 days, or the last 7 when that is more, without the busiest day. It warns when the room is gone within 14 days at that pace, or when less than 10% of the disk is left. On argus the room ends at 20 GB free, because from there on it refuses copies of backups. The rest of the rule, and what solves it, is in the README of pulse, under "Disks". It needs 3 full days before it can say anything about a pace.
+**A disk that fills up** is known before it is full, from the free room in the reports. Pulse looks at how much came in per day over the last 3 days, or the last 7 when that is more, without the busiest day. The room is what is left until the disk is full, and on argus until 20 GB is free, because from there on it refuses copies of backups. Pulse warns when the room is gone within 14 days at that pace, or when it is less than 10% of the size of the disk. The rest of the rule, and what solves it, is in the README of pulse, under "Disks". It can say something about a pace from the fourth day on.
 
 **A project that leaves the list** takes its deploys and its site with it. Its database stays and is still backed up, so that signal stays too. A sender that stops for good leaves pulse's list.
 
@@ -274,7 +274,7 @@ They run from a Compose file in `infra`, like Keycloak. The images are named and
 **VictoriaLogs and not Loki,** because argus refuses backup copies when less than 20 GB of disk is free. VictoriaLogs has a maximum size. Loki has none, and its documentation does not support storage on a plain disk for production. In the trial 300,000 lines took 4 MB in VictoriaLogs and 65 MB in Loki. The servers write about 80,000 lines a day. With a limit of 256 MB, VictoriaLogs was killed when those 300,000 came within 2 seconds. With 512 MB it used 258.
 
 - **The way in.** Both stores and Grafana listen on argus's loopback address only, where no container of a project can reach them. Nginx passes on two paths under `logs.vyoh.gg/write/`, for a collector with the key of its server, and `logs.vyoh.gg/read/numbers`, for pulse with a key of its own. Everything else there asks for the password.
-- **When argus is away,** the collector tries again without end. In the trial it lost nothing that way in 30 seconds, and 57 of 60 lines with three tries. Logs wait in the files of Docker, and the collector goes on in the newest one, so a container that wrote more than 10 MB meanwhile loses the oldest part. Numbers wait for at most 8 hours, and Prometheus is set to take them that late. The numbers per container and the room on the disk have a gap then, because they come from pulse on argus itself. A collector that is restarted while argus is away loses the lines and numbers that waited.
+- **When argus is away,** the collector tries again without end. In the trial it lost nothing that way in 30 seconds, and 57 of 60 lines with three tries. Logs wait in the files of Docker, and the collector goes on in the newest one, so a container that wrote more than 10 MB meanwhile loses the oldest part. Numbers wait for at most 8 hours, and Prometheus is set to take them that late. The numbers per container, the room on the disk and the answer times of the sites have a gap then, because they come from pulse on argus itself. A collector that is restarted while argus is away loses the lines and numbers that waited.
 - **The numbers per container** are in the deployer's reports. Prometheus fetches them from pulse every minute, with a key. While a server is silent, pulse gives none for it, so an old number does not look like a new one. How long each site took to answer its last check comes along, as `vyoh_site_answer_seconds`. A site that is down has none.
 - **The collector reads the logs as files,** from the folder of Docker, and asks Docker itself only for the names. A filter lets nothing else through. The settings of every container are in that folder too, passwords included, so the collector is as sensitive as the deployer. It also uses the network of the server, or it would count only its own traffic.
 - **The numbers of the server** are load, processor, memory, disk and network, once a minute. The room on the disk comes from the deployer's report, because the collector would have to see the whole disk for it.
@@ -298,7 +298,7 @@ They run from a Compose file in `infra`, like Keycloak. The images are named and
 | A project on argus is taken over | It cannot reach the stores of the logs, and has no key of pulse but its own. The key of the console can also change messages once that is built |
 | Pulse's database is lost | It is restored from Backblaze. What it missed since then becomes unknown until the next fact |
 | A clock is wrong | Both servers keep theirs with NTP, and pulse compares the time in the reports of every minute with its own. Those are never sent again later, so an old time means a wrong clock |
-| Logs fill the disk | Both stores have a maximum size, and pulse warns of a disk that fills up before copies are refused |
+| Logs fill the disk | Both stores have a maximum size, and pulse warns of a disk that fills up. At night that message waits until 9, so a disk that fills within hours can refuse copies first |
 
 ## Build steps
 
