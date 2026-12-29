@@ -12,21 +12,24 @@ import {
   type SignIn,
 } from './lib/github.ts';
 import { makeKeyPair } from './lib/key-pair.ts';
+import { APP } from './lib/needs.ts';
 import { type Project, readProject } from './lib/project.ts';
 import { PROJECT_FILE } from './lib/project-file.ts';
 import { findDigest, imageName, NotPublic } from './lib/registry.ts';
+import { lacks, RULESETS, type Ruleset } from './lib/rulesets.ts';
 import { CheckFailed, read, run, WrongUse } from './lib/run.ts';
 import { askServer, deployerLog, type InUse, inDeployer } from './lib/server.ts';
 import {
   type Entry,
   findEntry,
-  freePort,
+  freePorts,
   LIST,
+  PORTS,
   type Pull,
   readList,
   withEntry,
 } from './lib/server-list.ts';
-import { portsOf, SERVERS, serverOf, USUAL_SERVER } from './lib/servers.ts';
+import { portsOf, SERVERS, serverOf, USUAL_SERVER, WEB } from './lib/servers.ts';
 import { PIPELINE } from './lib/setup.ts';
 import { type Answer, visit } from './lib/visit.ts';
 import { secretsToDo } from './secret.ts';
@@ -34,57 +37,6 @@ import { secretsToDo } from './secret.ts';
 // More than one command, and the first makes a last dump.
 const REMOVE_DATABASE =
   'How is in the README of the deployer, under "To remove a database":\n  https://github.com/sergeantjonas/platform/blob/main/deployer/README.md#databases';
-// GitHub Actions, so nothing else can report a green `verify`.
-const ACTIONS = 15368;
-const NEVER_GONE = [{ type: 'deletion' }, { type: 'non_fast_forward' }];
-// With `always` in the place of `exempt`, GitHub shows every pull request of the
-// owner as blocked, and `gh pr merge` refuses it.
-const OWNER = { actor_id: 5, actor_type: 'RepositoryRole', bypass_mode: 'exempt' };
-const DEPLOY_KEYS = { actor_id: null, actor_type: 'DeployKey', bypass_mode: 'exempt' };
-const RULESETS: { name: string; branch: string; rules: object[]; exceptions?: object[] }[] = [
-  {
-    name: 'main',
-    branch: '~DEFAULT_BRANCH',
-    rules: [
-      ...NEVER_GONE,
-      {
-        type: 'pull_request',
-        parameters: {
-          // Nobody can approve their own pull request.
-          required_approving_review_count: 0,
-          dismiss_stale_reviews_on_push: false,
-          require_code_owner_review: false,
-          require_last_push_approval: false,
-          required_review_thread_resolution: false,
-        },
-      },
-      {
-        type: 'required_status_checks',
-        parameters: {
-          required_status_checks: [{ context: 'verify', integration_id: ACTIONS }],
-          strict_required_status_checks_policy: false,
-        },
-      },
-    ],
-  },
-  // Without its history the deploy numbers start again, and the server refuses
-  // a number it has had.
-  { name: 'deploy', branch: 'refs/heads/deploy', rules: NEVER_GONE },
-  // An exception to a ruleset is one to all of its rules, so who may write is in
-  // rulesets of its own, and the two above hold for the owner too.
-  {
-    name: 'main-writers',
-    branch: '~DEFAULT_BRANCH',
-    rules: [{ type: 'update' }],
-    exceptions: [OWNER],
-  },
-  {
-    name: 'deploy-writers',
-    branch: 'refs/heads/deploy',
-    rules: [{ type: 'creation' }, { type: 'update' }],
-    exceptions: [OWNER, DEPLOY_KEYS],
-  },
-];
 // The pipeline of the template names both, and the title is what GitHub shows.
 const ENVIRONMENT = 'deploy';
 const KEY = { secret: 'DEPLOY_KEY', title: 'platform deploy' };
@@ -119,6 +71,9 @@ export async function launch(args: string[]): Promise<void> {
   if (server !== undefined && !SERVERS.includes(server)) {
     throw new WrongUse(`There is no server "${server}". There are: ${SERVERS.join(', ')}.`);
   }
+  const project = readProject();
+  // Before the repo and the entry on the list are made, because `deploy` would refuse it.
+  if (Object.keys(project.needs.containers).length > 1) throw new CheckFailed(SEVERAL);
   const world = {
     signIn: readSignIn(),
     api,
@@ -130,12 +85,11 @@ export async function launch(args: string[]): Promise<void> {
     // The deployer reads the list every minute, and nginx follows right after it.
     times: { untilKnown: 3 * 60_000, betweenLooks: 5_000 },
   };
-  await putOnline(readProject(), world, server);
+  await putOnline(project, world, server);
 }
 
 /** Without a server, the project goes where the list has it, and a new one to the usual one. */
 export async function putOnline(project: Project, world: World, asked?: string): Promise<void> {
-  if (Object.keys(project.needs.containers).length > 1) throw new CheckFailed(SEVERAL);
   const { signIn } = world;
   const repo = project.repo.replace('https://github.com/', '') || `${signIn.login}/${project.name}`;
   const listRepo = `${signIn.login}/infra`;
@@ -277,7 +231,7 @@ type Place = {
 
 /** Finds the project on the list, or the port and the certainty that it can be added. */
 async function findPlace(
-  { name, address, audience }: Project,
+  { name, address, audience, needs }: Project,
   repo: string,
   listRepo: string,
   { api, askServer, visit }: World,
@@ -292,7 +246,8 @@ async function findPlace(
         `${where} has ${name} on ${serverOf(entry)}, and not on ${asked}. A project moves to another server by hand, because its database does not go along.`,
       );
     }
-    return { entry: same(entry, wanted, where), isKnown: true, pull };
+    const containers = Object.keys(needs.containers);
+    return { entry: same(entry, wanted, where, containers), isKnown: true, pull };
   }
 
   const other = taken.find((entry) => entry.address === address || isSame(entry.repo, repo));
@@ -329,9 +284,17 @@ async function findPlace(
     );
   }
   // No port is on the list twice, also not for two servers.
-  const port = freePort([...taken.flatMap(portsOf), ...inUse.ports]);
-  const entry = { name, address, repo, port, audience };
+  const inUsePorts = [...taken.flatMap(portsOf), ...inUse.ports];
+  const entry = { name, address, repo, ...portsFor(needs, inUsePorts), audience };
   return { entry: server === USUAL_SERVER ? entry : { ...entry, server }, isKnown: false };
+}
+
+/** One port, or one for each container when they have names. */
+function portsFor({ containers }: Project['needs'], taken: number[]) {
+  const names = Object.keys(containers);
+  const free = freePorts(names.length, taken);
+  if (names.join() === APP) return { port: free[0] };
+  return { ports: Object.fromEntries(names.map((name, index) => [name, free[index] ?? 0])) };
 }
 
 /** An entry that says something else than the project file is not followed: it decides on the password. */
@@ -339,6 +302,7 @@ function same(
   entry: Entry,
   wanted: Pick<Entry, 'name' | 'address' | 'repo' | 'audience'>,
   where: string,
+  containers: string[],
 ): Entry {
   if (!isSame(entry.repo, wanted.repo)) {
     throw new CheckFailed(
@@ -351,6 +315,17 @@ function same(
         `${where} says that the ${key} is "${entry[key]}", and ${PROJECT_FILE} says "${wanted[key]}". Make them the same first.`,
       );
     }
+  }
+  // The deployer lets a version wait when one of its containers has no port. A single
+  // container takes the port of `web`.
+  const { port, ports = port === undefined ? {} : { [WEB]: port } } = entry;
+  const without = containers.filter((name) => name !== APP && !Object.hasOwn(ports, name));
+  if (without.length > 0) {
+    const now = Object.entries(ports).map(([name, one]) => `"${name}": ${one}`);
+    const all = [...now, ...without.map((name) => `"${name}": …`)].join(', ');
+    throw new CheckFailed(
+      `${where} has no port for ${without.join(' and ')}. Give the entry "ports": { ${all} }${port === undefined ? '' : ' in the place of "port"'}, with a port from ${PORTS.first} to ${PORTS.last} that no other entry has.`,
+    );
   }
   return entry;
 }
@@ -456,15 +431,26 @@ function usesKey(repo: string, api: Api): boolean {
 
 /** After the first push, which these rules would refuse, and after the key. */
 function protect(repo: string, api: Api): void {
-  type Ruleset = { name: string; enforcement: string };
-  const there = mustHave<Ruleset[]>(api, `repos/${repo}/rulesets`);
-  for (const { name, branch, rules, exceptions = [] } of RULESETS) {
+  type Listed = { id: number; name: string; enforcement: string };
+  const there = mustHave<Listed[]>(api, `repos/${repo}/rulesets?per_page=100`);
+  for (const wanted of RULESETS) {
+    const { name, branch, rules, exceptions = [] } = wanted;
     const found = there.find((ruleset) => ruleset.name === name);
     const isThere = found !== undefined;
     // Someone did that by hand, so only they know whether it can be on again.
     if (isThere && found.enforcement !== 'active') {
       console.log(
         `! the ruleset ${name} is there, but switched off, so it forbids nothing. Switch it on at https://github.com/${repo}/settings/rules.`,
+      );
+      continue;
+    }
+    // Also by hand, or from before the platform. It can have a reason, so it stays.
+    const missing = isThere
+      ? lacks(mustHave<Ruleset>(api, `repos/${repo}/rulesets/${found.id}`), wanted)
+      : [];
+    if (isThere && missing.length > 0) {
+      console.log(
+        `! the ruleset ${name} is there, and is not as it has to be:\n${missing.map((one) => `    it ${one}`).join('\n')}\n  Correct it at https://github.com/${repo}/settings/rules/${found.id}. Or delete it there, and the next \`pnpm platform launch\` makes a new one.`,
       );
       continue;
     }

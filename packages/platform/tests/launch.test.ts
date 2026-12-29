@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
 import { parseList } from '../../../deployer/src/list.ts';
-import { freePort, withEntry } from '../src/lib/server-list.ts';
+import { freePorts, withEntry } from '../src/lib/server-list.ts';
 import { git } from './github.ts';
 import { hello, standIn } from './launch-world.ts';
 
@@ -182,6 +182,22 @@ test('a guard that someone weakened by hand is named, and stays as it is', async
   expect(said()).toMatch(
     /! the deploy key "laptop" can write too.*\n(.*\n)*! .*deploy-writers is there, but switched off/,
   );
+  expect(state.changes).toBe(0);
+});
+
+test('an older rule on main that does not ask for `verify` is named, and not passed over', async () => {
+  await launch();
+  const [main] = state.rulesets as { rules: { type: string }[] }[];
+  if (main) main.rules = main.rules.filter(({ type }) => type !== 'required_status_checks');
+  said();
+  state.changes = 0;
+  await launch();
+  const output = said();
+  expect(output).toContain(
+    '! the ruleset main is there, and is not as it has to be:\n    it does not ask for the check "verify"\n  Correct it at https://github.com/me/notes/settings/rules/0.',
+  );
+  expect(output).not.toContain('the ruleset main: already there');
+  expect(output).toContain('the ruleset deploy: already there');
   expect(state.changes).toBe(0);
 });
 
@@ -372,7 +388,8 @@ test('the port is free on the list, in open pull requests and on the server', as
   await launch();
   expect(state.branches['launch/notes']).toContain('"port": 2104');
   const all = Array.from({ length: 100 }, (_, index) => 2100 + index);
-  expect(() => freePort(all)).toThrow('every port from 2100 to 2199 is in use');
+  expect(() => freePorts(1, all)).toThrow('of those from 2100 to 2199, every one is in use');
+  expect(() => freePorts(2, all.slice(1))).toThrow('every one but 2100 is in use');
 });
 
 test('a project can go to another server, and the list then says where it is', async () => {
@@ -535,11 +552,56 @@ function publicHalfOf(privateKey = ''): string {
   }
 }
 
-test('a project with several containers is refused before anything is made', async () => {
+const SEVERAL = { web: { start: 'node web.js' }, api: { start: 'node api.js' } };
+/** Gives the project of the test these containers, in a commit. */
+function name(containers: object): void {
   const site = { name: 'notes', address: 'notes.vyoh.gg', audience: 'me' };
-  const containers = { web: { start: 'node web.js' }, api: { start: 'node api.js' } };
   writeFileSync('platform.jsonc', JSON.stringify({ ...site, containers }));
-  git('.', 'commit', '--quiet', '--all', '--message', 'feat: two containers');
-  await expect(launch()).rejects.toThrow('the server cannot start those yet');
+  git('.', 'commit', '--quiet', '--all', '--message', 'feat: several containers');
+}
+
+// The command itself refuses such a project, for as long as the server cannot run one.
+// `several.test.ts` has that, and here is what comes after it.
+test('two runs put a project with several containers online, with a port for each', async () => {
+  name(SEVERAL);
+  state.inUse.ports.push(2102);
+  await launch();
+  expect(said()).toContain("an entry for the server's list, with port 2101 and 2103");
+  const { port: _, ...rest } = notes;
+  const ports = { web: 2101, api: 2103 };
+  // The deployer takes the port of `web` for the address.
+  expect(parseList(state.branches['launch/notes'] ?? '')).toEqual([
+    hello,
+    { ...rest, ports, port: 2101 },
+  ]);
+
+  byHand();
+  await launch();
+  expect(state.deployed).toEqual([git('.', 'rev-parse', 'main')]);
+
+  // One that went back to a single container keeps what the list has.
+  writeFileSync(
+    'platform.jsonc',
+    '{ "name": "notes", "address": "notes.vyoh.gg", "audience": "me" }',
+  );
+  git('.', 'commit', '--quiet', '--all', '--message', 'feat: one container');
+  state.changes = 0;
+  await launch();
+  expect(state.changes).toBe(0);
+});
+
+test.each([
+  [
+    { port: 2101 },
+    /has no port for api\. Give the entry "ports": \{ "web": 2101, "api": … \} in the place of "port", with a port from 2100 to 2199 that no other/,
+  ],
+  [
+    { port: undefined, ports: { web: 2101 } },
+    /has no port for api\. Give the entry "ports": \{ "web": 2101, "api": … \}, with a port/,
+  ],
+])('an entry with %j is named when a container has no port in it', async (change, reason) => {
+  name(SEVERAL);
+  propose('launch/notes', { ...notes, ...change });
+  await expect(launch()).rejects.toThrow(reason);
   expect(state.changes).toBe(0);
 });

@@ -5,6 +5,7 @@ import { DATABASE, SERVICE } from './database.ts';
 import { APP, CONTAINER_NAME, MOST, USUAL } from './needs.ts';
 import { CheckFailed } from './run.ts';
 import { SECRET_NAME } from './secrets.ts';
+import { WEB } from './servers.ts';
 
 export { PROJECT_FILE };
 
@@ -30,8 +31,6 @@ const cpus = number(CORES, 0.25, MOST.cpus)
   .optional()
   .describe(`How many cores its container can use. Left out: ${USUAL.cpus}.`);
 
-/** The one that the address leads to. */
-const WEB = 'web';
 /** The step of a deploy that is a container too, beside those of the project. */
 const MIGRATION = 'migration';
 const TAKEN = [APP, SERVICE, MIGRATION];

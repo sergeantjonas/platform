@@ -177,3 +177,10 @@ test('`platform update` and the check pass without a contract', () => {
     output: expect.stringContaining('contract.json is gone, and others can count on it.'),
   });
 });
+
+test('`platform launch` refuses it before it asks GitHub for anything', () => {
+  const { status, output } = project.run('platform', 'launch');
+  expect(status, output).toBe(1);
+  expect(output).toContain('the server cannot start those yet');
+  expect(output).not.toContain('gh was asked');
+});

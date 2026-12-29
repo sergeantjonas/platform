@@ -92,6 +92,31 @@ export function standIn() {
     vi.restoreAllMocks();
   });
 
+  /** With what GitHub added to the rulesets of `hello` by itself, as read on 2026-12-29. */
+  function asGitHubSays(ruleset: Body | undefined): Body | undefined {
+    const more: Record<string, Body> = {
+      pull_request: {
+        allowed_merge_methods: ['merge', 'squash', 'rebase'],
+        require_extra_approval_for_unattributed_changes: true,
+        required_reviewers: [],
+      },
+      required_status_checks: { do_not_enforce_on_create: false },
+    };
+    const { rules, bypass_actors, ...rest } = ruleset ?? {};
+    return (
+      ruleset && {
+        ...rest,
+        rules: (rules as { type: string; parameters?: Body }[]).map((rule) =>
+          rule.parameters
+            ? { ...rule, parameters: { ...more[rule.type], ...rule.parameters } }
+            : rule,
+        ),
+        // In another order than they were given.
+        bypass_actors: (bypass_actors as Body[]).toReversed(),
+      }
+    );
+  }
+
   /** A project with its first commit, as `@vyoh/create` leaves it. */
   function newProject(): void {
     const folder = join(at.folder, 'notes');
@@ -148,7 +173,15 @@ export function standIn() {
     if (path.startsWith('repos/me/notes/branches?')) {
       return git(bare(), 'branch', '--list').split('\n').filter(Boolean);
     }
-    if (path === 'repos/me/notes/rulesets') return state.rulesets;
+    if (path === 'repos/me/notes/rulesets?per_page=100') {
+      // GitHub says here nothing of what a ruleset holds.
+      return state.rulesets.map(({ name, target, enforcement }, id) => ({
+        ...{ id, name, target, enforcement },
+      }));
+    }
+    if (path.startsWith('repos/me/notes/rulesets/')) {
+      return asGitHubSays(state.rulesets[Number(path.split('/').at(-1))]);
+    }
     if (path === `repos/me/notes/contents/${PIPELINE}?ref=main`) {
       const text = git(bare(), 'show', `main:${PIPELINE}`);
       return { content: Buffer.from(text).toString('base64') };
