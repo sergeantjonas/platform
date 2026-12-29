@@ -9,10 +9,10 @@ import { serveFiles } from './open.ts';
 import { folderOfProject } from './project.ts';
 
 const manifest = readFileSync(join(import.meta.dirname, '../package.json'), 'utf8');
-/** Every part of the package but the styles, the script in the head and these two. */
+/** Every part of the package but the styles, the script in the head and these. */
 const PARTS = Object.keys(JSON.parse(manifest).exports)
   .map((name) => name.slice(2))
-  .filter((name) => !/[.*]/.test(name) && !['vite', 'test'].includes(name));
+  .filter((name) => !/[.*]/.test(name) && !['icons', 'vite', 'test'].includes(name));
 
 /** Opens a page with the part as the server draws it, and gives back what is said about it. */
 async function takeOver(page: Page, part: string): Promise<string[]> {

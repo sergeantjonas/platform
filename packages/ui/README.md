@@ -1,6 +1,6 @@
 # @vyoh/ui
 
-What the projects on `vyoh.gg` share of how they look: the names of the colours and sizes, and the parts that have rules for the keyboard or a screen reader. Each project has a look of its own on top. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md). It is made for my own projects: there is no license to use it, and no support. The fonts in `looks/fonts` have licenses of their own, which are beside them.
+What the projects on `vyoh.gg` share of how they look: the names of the colours and sizes, and the parts that have rules for the keyboard or a screen reader. Each project has a look of its own on top. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md). It is made for my own projects: there is no license to use it, and no support. The fonts in `looks/fonts` and the icons have licenses of their own, which are in `LICENSE`.
 
 | Part                             | Holds                                                                                 |
 | -------------------------------- | ------------------------------------------------------------------------------------- |
@@ -19,6 +19,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `pages`                          | the links to the numbered pages of a list, in React                                   |
 | `button`, `dialog`, `disclosure` | the other parts in React                                                              |
 | `choice`, `mode-switch`          | one out of a few that stay in view, and the one for light and dark, in React          |
+| `icons`                          | the icons of Lucide, each as one string, for a page with or without React             |
 | `vite`                           | the plugin for Vite                                                                   |
 | `mode.js`                        | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
 | `test`                           | the check of a look                                                                   |
@@ -49,11 +50,27 @@ export default defineConfig({
 });
 ```
 
-- **The plugin does three things.** It puts `mode.js` in the head of the page. It writes `data-mode` on `<html>` when the look says that it has only one mode. And it keeps Vite from rewriting `light-dark()` for old browsers.
+- **The plugin does four things.** It puts `mode.js` in the head of the page. It writes `data-mode` on `<html>` when the look says that it has only one mode. It keeps Vite from rewriting `light-dark()` for old browsers. And it writes `/licenses.txt`, with the license and the version of every package in the page. No page loads that file, and an app cannot turn it off.
 - **The look is in `src/web/look.css`.** For another place inside `src/web`, name it: `ui({ look: 'src/web/styles/look.css' })`. The image is built with only that folder. The plugin does not see an `--only-mode` in a file that the look imports. Leave `build.cssTarget` out of `vite.config.ts`: Vite would add those browsers to ours.
 - **Every colour and font has a class,** such as `bg-card`, `text-muted-foreground`, `border-brand` or `font-figures`. `rounded-lg` is the corner of the look, and a border without a colour gets `--border`. `transition-colors` moves as the look does, and not at all for who asked for less movement.
 - **`dark:` follows the system,** a choice by hand, and a part of the page with its own `data-mode`, but not a dark part in a light part of a dark page.
 - **A component copied from shadcn** takes on the look by itself. One that moves by another class, such as `animate-spin` or `duration-200`, needs `motion-reduce:` too.
+
+## Icons
+
+`@vyoh/ui/icons` has every icon of [Lucide](https://lucide.dev/icons). Each one is a string, the path of its drawing, so it works in React, in the HTML of a server and in a script. The build of an app keeps only the ones that it imports: ten add about 0.4 kB.
+
+```ts
+import { arrowUpRightIcon, type IconPath } from '@vyoh/ui/icons';
+
+const draw = (path: IconPath) =>
+  `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="${path}"/></svg>`;
+```
+
+- **The name** is that of Lucide with `Icon` behind it: `arrow-up-right` is `arrowUpRightIcon`.
+- **It is a drawing of lines,** 24 by 24. With a fill it is a black shape.
 
 ## The parts in React
 
@@ -688,7 +705,7 @@ When a part looks different:
 
 ### Sizes
 
-Each part has a limit in `tests/sizes.spec.ts`. One above it makes the pipeline red, and `verify` on the laptop too. There a part is weighed on its own, so it is a little more than what it adds to a page: about 180 bytes for the button, where a page grows by 120. The room is a quarter. One more prop on the button takes about 10 bytes and fits. With a small library, `class-variance-authority`, it would be about 600 and not fit. A new export of the package fails until it has a limit.
+Each part has a limit in `tests/sizes.spec.ts`. One above it makes the pipeline red, and `verify` on the laptop too. There a part is weighed on its own, so it is a little more than what it adds to a page: about 180 bytes for the button, where a page grows by 120. The room is a quarter. One more prop on the button takes about 10 bytes and fits. With a small library, `class-variance-authority`, it would be about 600 and not fit. A new export of the package fails until it has a limit. The icons have one for a small app with ten of them, which fails when the whole set comes along.
 
 ### Drawn on a server
 
@@ -698,4 +715,10 @@ React's strict mode is on there, which takes each part off the page once and put
 
 ### The rest
 
-The fonts in `looks/fonts` are from `@fontsource-variable/hanken-grotesk` and `@fontsource-variable/jetbrains-mono`, both 6.0.0, with only the Latin letters. Another letter, such as the Ł in a name, comes from a font of the system. Until Hanken Grotesk is there, Arial or Roboto stands in for it, set to its width and height, so that no text moves. Their licences are beside them.
+The fonts in `looks/fonts` are from `@fontsource-variable/hanken-grotesk` and `@fontsource-variable/jetbrains-mono`, both 6.0.0, with only the Latin letters. Another letter, such as the Ł in a name, comes from a font of the system. Until Hanken Grotesk is there, Arial or Roboto stands in for it, set to its width and height, so that no text moves. Their licenses are beside them.
+
+The build writes two files that are not in git, with `scripts/icons.ts`: `src/icons.ts`, from the version of `lucide-static` in `package.json`, and `LICENSE`, with the licenses of the icons and the fonts. `tests/icons.spec.ts` draws each icon beside the original, and fails when more than 16 of the 9,216 pixels differ. Lucide sometimes renames an icon. So before a release, run this after a build, from the root of the repo. It prints the names that are on npm and gone here, for the text of the release. With an error of `curl` it has compared nothing:
+
+```sh
+diff <(curl -fsSL https://unpkg.com/@vyoh/ui/dist/icons.d.ts | grep -o '[A-Za-z0-9]*Icon:') <(grep -o '[A-Za-z0-9]*Icon:' packages/ui/dist/icons.d.ts) | grep '^<'
+```

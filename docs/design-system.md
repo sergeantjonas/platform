@@ -99,8 +99,9 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `mode.js` | the script for light and dark |
 | `tailwind.css` | `tokens.css` and `ui.css`, and the names for Tailwind |
 | `looks/neutral.css` | the look that a project starts with |
-| `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licences, and its brief beside it |
-| `vite` | the plugin: it puts `mode.js` in the page, holds the page in the mode of a look with only one, and has the setting for Vite |
+| `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licenses, and its brief beside it |
+| `icons` | every icon of Lucide as one string, for pages with and without React. A build keeps only the ones that a page imports |
+| `vite` | the plugin: it puts `mode.js` in the page, holds the page in the mode of a look with only one, has the setting for Vite, and writes `/licenses.txt` with the licenses of all that is in the page |
 | `button`, `field`, `select`, `checkbox`, `dialog`, `disclosure`, `mode-switch` | the parts in React. `field` has a line of text and a larger one, and `disclosure` is for rows that open |
 | `tooltip`, `popover`, `message` | what appears above the page, in React |
 | `table`, `bars`, `relative-time` | a table that sorts, bars, and how long ago something was, in React |
