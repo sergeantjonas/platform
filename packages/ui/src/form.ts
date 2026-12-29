@@ -312,8 +312,9 @@ export function useForm<Schema extends StandardSchemaV1, Answer>(
             const { name, message, issues = [] } = Object(error);
             if (name === 'Refused') shown.refused = issues.length > 0 ? issues : [{ message }];
             else shown.refused = [{ message: texts.notSent }];
-            // For `window`, where the project hears of what nobody meant.
-            if (name !== 'Refused' && name !== 'Unreachable') reportError(error);
+            // For `window`, where the project hears of what nobody meant. The page itself
+            // stopped what was aborted.
+            if (!['Refused', 'Unreachable', 'AbortError'].includes(name)) reportError(error);
             show(shown, [], true);
             return;
           }

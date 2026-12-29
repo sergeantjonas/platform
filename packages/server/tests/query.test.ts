@@ -32,11 +32,12 @@ app.register(
     api.post('/broken', async () => {
       throw new Error('broken');
     });
-    const refuse = async () => {
-      throw new Refusal(409, 'No.');
+    const refuse = (status: number) => async () => {
+      throw new Refusal(status, 'No.');
     };
-    api.get('/refused', refuse);
-    api.post('/refused', refuse);
+    api.get('/refused', refuse(409));
+    for (const status of [400, 404, 409]) api.post(`/refused/${status}`, refuse(status));
+    api.post('/slow', () => new Promise(() => {}));
   },
   { prefix: '/api' },
 );
@@ -151,17 +152,44 @@ test('a change asks again for what it made old, and is done once that is there',
   for (const other of others) expect(other.getCurrentResult().isStale).toBe(false);
 });
 
-test('a change that was refused makes nothing old, and one without an answer does', async () => {
-  const one = await show(note('/api/notes/1'));
+test('a change makes nothing old when what was sent is wrong', async () => {
+  await show(note('/api/notes/1'));
   asked = [];
 
-  await expect(change('/api/refused', ['/api/notes'])).rejects.toThrow('No.');
-  expect(asked).toEqual(['/api/refused']);
+  await expect(change('/api/refused/400', ['/api/notes'])).rejects.toThrow('No.');
+  // A request that just left is not in `asked` yet.
+  expect(client.isFetching()).toBe(0);
+  expect(asked).toEqual(['/api/refused/400']);
+});
 
-  // Once, because it could otherwise happen twice.
-  await expect(change('/api/broken', ['/api/notes'])).rejects.toThrow();
-  await vi.waitUntil(() => isDone(one.getCurrentResult()));
-  expect(asked).toEqual(['/api/refused', '/api/broken', '/api/notes/1']);
+test.each(['/api/refused/404', '/api/refused/409', '/api/broken'] as const)(
+  'a change asks again for what the page shows, after %s',
+  async (address) => {
+    const one = await show(note('/api/notes/1'));
+    asked = [];
+
+    // Once, because it could otherwise happen twice.
+    await expect(change(address, ['/api/notes'])).rejects.toThrow();
+    await vi.waitUntil(() => asked.length > 1 && isDone(one.getCurrentResult()));
+    expect(asked).toEqual([address, '/api/notes/1']);
+  },
+);
+
+test('a change that the page stopped is no fault, and can have happened all the same', async () => {
+  const one = await show(note('/api/notes/1'));
+  asked = [];
+  const stop = new AbortController();
+  const stopped = new MutationObserver(client, {
+    mutationFn: () => ask('/api/slow', done, { method: 'POST', signal: stop.signal }),
+    meta: { changes: ['/api/notes'] },
+  }).mutate();
+  await vi.waitUntil(() => asked.length > 0);
+  stop.abort();
+
+  await expect(stopped).rejects.toThrow(expect.objectContaining({ name: 'AbortError' }));
+  await vi.waitUntil(() => asked.length > 1 && isDone(one.getCurrentResult()));
+  expect(asked).toEqual(['/api/slow', '/api/notes/1']);
+  expect(reported).toEqual([]);
 });
 
 test('the reporter hears of faults, and not of a refusal or a refresh without an answer', async () => {
@@ -182,7 +210,7 @@ test('the reporter hears of faults, and not of a refusal or a refresh without an
   await answer('/api/wrong');
   expect(reported.splice(0)).toEqual(['query: UnexpectedAnswer']);
 
-  await change('/api/refused', []).catch(() => {});
+  await change('/api/refused/409', []).catch(() => {});
   await change('/api/broken', []).catch(() => {});
   expect(reported).toEqual(['mutation: Unreachable']);
 });

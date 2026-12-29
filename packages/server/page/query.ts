@@ -29,6 +29,9 @@ declare module '@tanstack/react-query' {
   }
 }
 
+// What the page changes is gone, or is not as the page shows it.
+const SAYS_OLD = [404, 409];
+
 /** The client of a project. `report` hears of the errors that nobody meant. */
 export function createQueryClient({
   report,
@@ -45,10 +48,12 @@ export function createQueryClient({
     }),
     mutationCache: new MutationCache({
       onError(error, _sent, _before, { meta }, { client }) {
-        if (error instanceof Refused) return;
-        report('mutation', error);
-        // The server can have done it all the same.
-        void makeOld(client, meta?.changes);
+        const isRefused = error instanceof Refused;
+        // The page itself stopped what was aborted.
+        if (!isRefused && error.name !== 'AbortError') report('mutation', error);
+        // After any other refusal the page is right. Without one, the server can have done
+        // it all the same.
+        if (!isRefused || SAYS_OLD.includes(error.status)) void makeOld(client, meta?.changes);
       },
       // Is waited for, so a button stays busy until the screen shows what it changed.
       onSuccess: (_answer, _sent, _before, { meta }, { client }) => makeOld(client, meta?.changes),

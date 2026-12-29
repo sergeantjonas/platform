@@ -493,12 +493,16 @@ test.describe('in a dialog', () => {
   });
 });
 
+/** Goes there inside the app, because the project has only one file of HTML. */
+const goTo = (page: Page, path: string) =>
+  page.evaluate((path) => {
+    history.pushState({}, '', path);
+    dispatchEvent(new PopStateEvent('popstate'));
+  }, path);
+
 test('asks before someone goes to another page of the app', async ({ page }) => {
   await openForm(page);
-  await page.evaluate(() => {
-    history.pushState({}, '', '/settings');
-    dispatchEvent(new PopStateEvent('popstate'));
-  });
+  await goTo(page, '/settings');
   const heading = page.getByLabel('Heading');
   const elsewhere = page.getByRole('link', { name: 'Elsewhere' });
   await heading.fill('Rome');
@@ -521,10 +525,7 @@ test('asks before someone goes to another page of the app', async ({ page }) => 
 
 test('forgets a check that ends after a later one', async ({ page }) => {
   await openForm(page);
-  await page.evaluate(() => {
-    history.pushState({}, '', '/settings');
-    dispatchEvent(new PopStateEvent('popstate'));
-  });
+  await goTo(page, '/settings');
   const heading = page.getByLabel('Heading');
   await heading.fill('ab');
   await heading.blur();
@@ -545,4 +546,89 @@ test('forgets a check that ends after a later one', async ({ page }) => {
   await expect(heading).not.toHaveAttribute('aria-invalid');
   await page.getByRole('link', { name: 'Elsewhere' }).press('Enter');
   await expect(page.getByText('Elsewhere.')).toBeVisible();
+});
+
+test('says nothing to the project when the page itself stops what is sent', async ({ page }) => {
+  let arrived = () => {};
+  const isThere = new Promise<void>((resolve) => {
+    arrived = resolve;
+  });
+  const { heard } = await openForm(page, () => {
+    arrived();
+    return new Promise(() => {});
+  });
+  await goTo(page, '/move');
+  const move = page.getByRole('button', { name: 'Move it' });
+  await move.click();
+  await isThere;
+  await page.getByRole('button', { name: 'Stop' }).click();
+
+  await expect(page.getByRole('alert')).toHaveText('Not sent. It is all still here.');
+  await expect(move).not.toHaveAttribute('aria-disabled');
+  expect(heard).toEqual([]);
+});
+
+test.describe('a list that changes while its form is open', () => {
+  const press = (page: Page, name: string) => page.getByRole('button', { name }).click();
+  const folder = (page: Page) => page.getByLabel('Folder', { exact: true });
+  const held = (page: Page) => page.getByLabel('Held by the page');
+  const inList = (list: Locator) => list.locator('option').allTextContents();
+
+  test('keeps what was chosen, and sends that', async ({ page }) => {
+    const { sent } = await openForm(page);
+    await goTo(page, '/move');
+    await press(page, 'Without Oslo');
+
+    const byPlace = page.getByLabel('By its place');
+    for (const list of [folder(page), held(page), byPlace]) await expect(list).toHaveValue('Oslo');
+    expect(await inList(folder(page))).toEqual(['Rome', 'Bonn', 'No folder', 'Oslo']);
+    // Still there when the page draws again.
+    await press(page, 'Without Oslo');
+    await press(page, 'Move it');
+    await expect.poll(() => sent).toEqual([{ folder: 'Oslo' }]);
+    await expect(folder(page)).toHaveValue('Oslo');
+  });
+
+  test('has it once when it comes back, and still chosen', async ({ page }) => {
+    await openForm(page);
+    await goTo(page, '/move');
+    await press(page, 'Without Oslo');
+    await press(page, 'With Oslo');
+
+    for (const list of [folder(page), held(page)]) await expect(list).toHaveValue('Oslo');
+    expect(await inList(folder(page))).toEqual(['Rome', 'Oslo', 'Bonn', 'No folder']);
+    expect(await inList(held(page))).toEqual(['Rome', 'Oslo', 'Bonn']);
+  });
+
+  test('lets it go once another one is chosen', async ({ page }) => {
+    await openForm(page);
+    await goTo(page, '/move');
+    await press(page, 'Without Oslo');
+    for (const list of [folder(page), held(page)]) {
+      await list.selectOption('Bonn');
+      await press(page, 'Without Oslo');
+      await expect(list).toHaveValue('Bonn');
+    }
+    // The page draws again at a choice in the list that it holds.
+    expect(await inList(held(page))).toEqual(['Rome', 'Bonn']);
+    expect(await inList(folder(page))).toEqual(['Rome', 'Bonn', 'No folder']);
+  });
+
+  test('does not keep an option that nobody could choose', async ({ page }) => {
+    await openForm(page);
+    await goTo(page, '/move');
+    const list = page.getByLabel('Still to come');
+    await expect(list.locator('option:checked')).toHaveText('Loading…');
+    await press(page, 'Without Oslo');
+    await expect(list).toHaveValue('Rome');
+    expect(await inList(list)).toEqual(['Rome', 'Bonn']);
+  });
+
+  test('follows the page when that chooses another one', async ({ page }) => {
+    await openForm(page);
+    await goTo(page, '/move');
+    await press(page, 'Bonn for Oslo');
+    await expect(held(page)).toHaveValue('Bonn');
+    expect(await inList(held(page))).toEqual(['Rome', 'Bonn']);
+  });
 });

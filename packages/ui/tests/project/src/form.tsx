@@ -224,6 +224,71 @@ function Settings() {
   );
 }
 
+const moveSchema = z.object({ folder: z.optional(z.string()) });
+
+/** A list that changes while its form is open, and a request that the page stops itself. */
+function Move() {
+  const [folders, setFolders] = useState(['Rome', 'Oslo', 'Bonn']);
+  const [chosen, setChosen] = useState('Oslo');
+  const [stop] = useState(() => new AbortController());
+  const form = useForm(moveSchema, {
+    texts,
+    send: (body) => ask('/api/pages', madeSchema, { body, signal: stop.signal }),
+  });
+  const options = folders.map((name) => (
+    <option key={name} value={name}>
+      {name}
+    </option>
+  ));
+  return (
+    <>
+      <form {...form.props} aria-label="Move">
+        {form.refusal && <p role="alert">{form.refusal}</p>}
+        <Select label="Folder" defaultValue="Oslo" {...form.field('folder')}>
+          {options}
+          <option value="">No folder</option>
+        </Select>
+        <Button type="submit" busy={form.isSending}>
+          Move it
+        </Button>
+      </form>
+      <Select
+        label="Held by the page"
+        value={chosen}
+        onChange={({ currentTarget }) => setChosen(currentTarget.value)}
+      >
+        {options}
+      </Select>
+      <Select label="By its place" defaultValue="Oslo">
+        {folders.map((name, place) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: an app can do this too.
+          <option key={place}>{name}</option>
+        ))}
+      </Select>
+      <Select label="Still to come" defaultValue="">
+        {folders.length === 3 ? (
+          <option value="" disabled>
+            Loading…
+          </option>
+        ) : (
+          options
+        )}
+      </Select>
+      <Button onClick={() => stop.abort()}>Stop</Button>
+      <Button onClick={() => setFolders(['Rome', 'Bonn'])}>Without Oslo</Button>
+      <Button onClick={() => setFolders(['Rome', 'Oslo', 'Bonn'])}>With Oslo</Button>
+      <Button
+        onClick={() => {
+          setFolders(['Rome', 'Bonn']);
+          setChosen('Bonn');
+        }}
+      >
+        Bonn for Oslo
+      </Button>
+    </>
+  );
+}
+
 const rootRoute = createRootRoute({
   component: () => (
     <main className="mx-auto grid max-w-md gap-8 p-4">
@@ -245,6 +310,7 @@ const routeTree = rootRoute.addChildren([
     ),
   }),
   createRoute({ getParentRoute: () => rootRoute, path: '/settings', component: Settings }),
+  createRoute({ getParentRoute: () => rootRoute, path: '/move', component: Move }),
   createRoute({ getParentRoute: () => rootRoute, path: '/other', component: () => 'Elsewhere.' }),
 ]);
 declare module '@tanstack/react-router' {
