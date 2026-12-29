@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import {
   createServer as createProxy,
   type IncomingMessage,
+  type RequestListener,
   request,
   type Server,
   type ServerResponse,
@@ -25,11 +26,11 @@ export class Front {
   /** The other sites that a browser asked for. */
   readonly elsewhere: string[] = [];
 
-  constructor(keycloak: Keycloak) {
+  /** `project` answers for every name but that of Keycloak. */
+  constructor(keycloak: Pick<Keycloak, 'port'>, project: RequestListener = aProject) {
     const site = createServer(certificate(), (asked, answer) => {
-      if (`https://${asked.headers.host}` === ADDRESS) return passOn(keycloak, asked, answer);
-      answer.setHeader('content-type', 'text/html');
-      answer.end(`<!doctype html><html lang="en"><title>A project</title><h1>A project</h1>`);
+      if (`https://${asked.headers.host}` === ADDRESS) return passOn(keycloak.port, asked, answer);
+      project(asked, answer);
     });
     // The admin page has an address of its own, which the owner reaches over ssh.
     this.#proxy = createProxy((asked, answer) => {
@@ -40,7 +41,7 @@ export class Front {
         return;
       }
       asked.url = `${pathname}${search}`;
-      passOn(keycloak, asked, answer, 'http');
+      passOn(keycloak.port, asked, answer, 'http');
     });
     this.#proxy.on('connect', ({ url = '' }, socket) => {
       socket.on('error', () => socket.destroy());
@@ -65,16 +66,21 @@ export class Front {
   }
 }
 
+export const aProject: RequestListener = (_, answer) => {
+  answer.setHeader('content-type', 'text/html');
+  answer.end(`<!doctype html><html lang="en"><title>A project</title><h1>A project</h1>`);
+};
+
 /** As nginx does it, which also compresses the page itself. */
-function passOn(
-  keycloak: Keycloak,
+export function passOn(
+  port: number,
   asked: IncomingMessage,
   answer: ServerResponse,
   protocol = 'https',
 ): void {
   const { url, method, headers } = asked;
   const passed = request({
-    ...{ host: '127.0.0.1', port: keycloak.port, path: url, method },
+    ...{ host: '127.0.0.1', port, path: url, method },
     headers: { ...headers, 'x-forwarded-proto': protocol, 'x-forwarded-host': headers.host },
   });
   passed.on('error', () => answer.writeHead(502).end());

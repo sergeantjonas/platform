@@ -1,0 +1,13 @@
+# Nothing goes to Docker unless it is named here.
+*
+!gate/gate.cfg
+!gate/pages
+!keycloak/theme
+!packages/ui/tokens.css
+!packages/ui/ui.css
+!packages/ui/mode.js
+!packages/ui/looks
+
+# Also not from inside the folders named above.
+**/.env*
+**/.DS_Store

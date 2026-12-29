@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+{{$late := eq .Message "Login Failed: Unable to find a valid CSRF token. Please try again."}}
+{{$refused := eq .Message "You do not have permission to access this resource."}}
+{{$title := "Signing in did not work"}}
+{{if $late}}{{$title = "This sign-in is too old"}}{{else if $refused}}{{$title = "Only for the owner"}}{{end}}
+<title>{{$title}} · vyoh.gg</title>
+<!-- shared -->
+</head>
+<body>
+<main>
+<p class="quiet">vyoh.gg</p>
+<h1>{{$title}}</h1>
+<div class="parts">
+{{if $refused}}
+<p>The account that you signed in with may not open this site.</p>
+<a class="ui-button ui-button-primary" href="https://id.vyoh.gg/realms/vyoh/protocol/openid-connect/logout">Sign out of that account</a>
+<p class="quiet">After that, open this site again to use another one.</p>
+{{else}}
+{{if $late}}
+<p>It was started too long ago, or in another browser.</p>
+{{else}}
+<p>The sign-in at id.vyoh.gg did not answer as it should. It can be away for a moment.</p>
+{{end}}
+<a class="ui-button ui-button-primary" href="{{.ProxyPrefix}}/start?rd={{.Redirect}}">Try again</a>
+{{if not $late}}
+<p class="quiet">The owner can also <a href="{{.ProxyPrefix}}/sign_in?rd={{.Redirect}}">use the emergency password</a>.</p>
+{{end}}
+{{end}}
+</div>
+</main>
+</body>
+</html>

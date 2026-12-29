@@ -1,0 +1,64 @@
+/*
+ * Where things stand on the gate's own pages. How the parts look is in packages/ui, and
+ * the pages stand as those of Keycloak do, in keycloak/theme/page.css.
+ */
+body {
+  margin: 0;
+  padding: clamp(1.5rem, 24svh, 16rem) 1rem 2rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+/* Before 2023. */
+@supports not (height: 1svh) {
+  body {
+    padding: 6rem 1rem 2rem;
+  }
+}
+main {
+  max-width: 20rem;
+  margin-inline: auto;
+  overflow-wrap: break-word;
+}
+p {
+  margin: 0;
+}
+h1 {
+  margin: 0.5rem 0 1.25rem;
+  font: var(--weight-heading) 1.625rem / 1.25 var(--font-heading);
+  letter-spacing: -0.02em;
+}
+h2 {
+  margin: 0;
+  font: var(--weight-heading) 0.9375rem / 1.4 var(--font-heading);
+}
+.quiet {
+  color: var(--muted-foreground);
+}
+.parts,
+form {
+  display: grid;
+  gap: 0.875rem;
+}
+form {
+  margin-top: 1rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1.75rem;
+}
+.ui-button {
+  width: 100%;
+}
+.wrong {
+  color: var(--destructive);
+  font-weight: 500;
+}
+a:not(.ui-button) {
+  color: inherit;
+  text-underline-offset: 0.15em;
+}
+a:not(.ui-button):focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}

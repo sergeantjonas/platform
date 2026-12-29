@@ -22,9 +22,10 @@ How a project is made, checked and deployed is in [`starter.md`](starter.md), an
 | The Postgres image, within 18 | a pull request | nothing: it comes with a new deployer and our packages |
 | Docker's command in the deployer's image, and Renovate itself | a pull request | nothing |
 | Keycloak, and the tool that brings in its settings | a pull request for each | nothing |
+| oauth2-proxy, which is the gate | a pull request | nothing |
 | The deployer's image | uploaded after every merge | by hand in `infra`, as now |
 
-- **Three days.** Renovate proposes a version three days after its release, because an author can withdraw it from npm in that time. The same goes for Docker images, and for Renovate itself. Our own packages skip the wait: the owner has approved them. A pull request for a known security problem comes at once, from GitHub's alerts or for Node from a check of our own, but until the version is three days old it waits for us.
+- **Three days.** Renovate proposes a version three days after its release, because an author can withdraw it from npm in that time. The same goes for Docker images, and for Renovate itself. The gate's is the exception: it is only on quay.io, which gives no release dates, and Renovate then waits forever without a word (tried with 7.15.5). So its pull request comes at once, and says to look at the date first. Our own packages skip the wait: the owner has approved them. A pull request for a known security problem comes at once, from GitHub's alerts or for Node from a check of our own, but until the version is three days old it waits for us.
 - **One day is the floor.** pnpm refuses a younger version in `verify`, whoever put it in the lockfile. With the limit set to 30 days, it refused 95 entries of `hello` in 0.9 seconds. So a security fix can wait up to a day too. Libraries that come with other libraries only have this one day. For a security problem in one of those, someone starts the monthly pull request early.
 - **Once a week, together.** All small library updates of a project are one pull request. When one of them breaks a check, the rest waits until someone leaves that one out in the settings. Each large version is a pull request of its own, and so is a new middle number below 1.0. Libraries that belong together, such as `react` and `react-dom`, share one.
 - **Ranges are raised in `package.json` too.** `@vyoh/server` and `@vyoh/platform` name their libraries as `^1.2.0`. Renovate would by default change only the lockfile there, and such a change cannot be made again from `package.json` (see "Who may do what").
@@ -252,7 +253,6 @@ Each step fits one session. Changing settings on GitHub waits for a yes from the
 
 | What | When |
 |---|---|
-| New versions of oauth2-proxy: a pull request in `platform` that waits for us, as for Keycloak and the tool that brings in its settings. Then the new digests in `infra` by hand | with the steps for sign-in that add its image and put them on the server (see [`sign-in.md`](sign-in.md)) |
 | A job without any key prepares `contract.json` and the bot adds it | when running the command in every project becomes a chore |
 | Updates in `infra`: the deployer's image, Docker and Ansible | when it can have branch rules, or the console keeps the list |
 | A page that shows which project runs which version | in the console, once the reports to pulse name the versions |
