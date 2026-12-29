@@ -27,8 +27,8 @@ env:
 
 jobs:
   # What `pnpm verify` checks one after the other on a laptop, in jobs that run
-  # at the same time: these, `image`, `keycloak`, `gate` and `monitoring`. Each starts
-  # from a fresh clone.
+  # at the same time: these, `ui`, `deployer`, `image`, `keycloak`, `gate` and
+  # `monitoring`. Each starts from a fresh clone.
   # A step that is added to the root's `verify`, or to the deployer's, needs a place
   # here as well.
   parts:
@@ -52,10 +52,6 @@ jobs:
             run: pnpm --filter @vyoh/platform run verify
           - part: create
             run: pnpm --filter @vyoh/create run verify
-          - part: ui
-            run: pnpm --filter @vyoh/ui run verify
-          - part: deployer
-            run: pnpm --filter deployer run verify:source
           - part: updates
             run: pnpm --filter updates run verify
     steps:
@@ -66,11 +62,70 @@ jobs:
       # With a filter pnpm installs a part and what that depends on. The tests also
       # use libraries of parts that theirs does not name.
       - run: pnpm install
+      - run: ${{ matrix.run }}
+
+  # The tests of `@vyoh/ui`, which take the longest, in parts by browser. What is in each
+  # is in packages/ui/scripts/verify-part.ts. Every part stops when one of them has no
+  # job here, or when a browser is in none.
+  ui:
+    name: ui ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [chrome, firefox, safari, iphone, pictures]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install
+      - run: pnpm --filter @vyoh/ui run verify:part ${{ matrix.part }} ${{ strategy.job-index }} ${{ strategy.job-total }}
+      # For who looks at a part that changed: one page with the pictures, which opens in
+      # the browser. The pictures themselves are for the command that approves them.
+      - if: failure() && matrix.part == 'pictures'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        id: differences
+        with:
+          path: packages/ui/differences/differences.html
+          archive: false
+          if-no-files-found: ignore
+          overwrite: true # when the job is repeated
+      - if: failure() && matrix.part == 'pictures'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pictures
+          path: packages/ui/differences/new
+          if-no-files-found: ignore
+          overwrite: true # when the job is repeated
+      - if: failure() && steps.differences.outputs.artifact-url
+        run: |
+          echo "[Parts look different]($PAGE). Is that right? Then run this on the laptop, on the same commit, and push:" >> "$GITHUB_STEP_SUMMARY"
+          printf '\n```sh\npnpm --filter @vyoh/ui run approve\n```\n' >> "$GITHUB_STEP_SUMMARY"
+        env:
+          PAGE: ${{ steps.differences.outputs.artifact-url }}
+
+  # The deployer's tests that do not use its image, in parts as those of `ui`. What is in
+  # each is in deployer/tests/verify-part.ts.
+  deployer:
+    name: deployer ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [deploys, others]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install
       # On the server the deployer uses the Docker command and Compose of its own
       # image, and GitHub's runner has its own. With those a fault of the version in
       # the Dockerfile would not show. The engine stays the runner's.
-      - if: matrix.part == 'deployer'
-        run: |
+      - run: |
           image=$(sed -n 's/^FROM \(docker:.*\) AS docker$/\1/p' deployer/Dockerfile)
           : "${image:?deployer/Dockerfile has no line 'FROM docker:... AS docker'}"
           docker run --rm --volume /usr/local:/runner "$image" sh -ec '
@@ -84,30 +139,7 @@ jobs:
           used=$(docker --version; docker compose version)
           echo "$used"
           diff <(echo "$wanted") <(echo "$used")
-      - run: ${{ matrix.run }}
-      # For who looks at a part that changed: one page with the pictures, which opens in
-      # the browser. The pictures themselves are for the command that approves them.
-      - if: failure() && matrix.part == 'ui'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        id: differences
-        with:
-          path: packages/ui/differences/differences.html
-          archive: false
-          if-no-files-found: ignore
-          overwrite: true # when the job is repeated
-      - if: failure() && matrix.part == 'ui'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pictures
-          path: packages/ui/differences/new
-          if-no-files-found: ignore
-          overwrite: true # when the job is repeated
-      - if: failure() && steps.differences.outputs.artifact-url
-        run: |
-          echo "[Parts look different]($PAGE). Is that right? Then run this on the laptop, on the same commit, and push:" >> "$GITHUB_STEP_SUMMARY"
-          printf '\n```sh\npnpm --filter @vyoh/ui run approve\n```\n' >> "$GITHUB_STEP_SUMMARY"
-        env:
-          PAGE: ${{ steps.differences.outputs.artifact-url }}
+      - run: pnpm --filter deployer run verify:part ${{ matrix.part }} ${{ strategy.job-index }} ${{ strategy.job-total }}
 
   # The deployer's tests that use its image. After a merge, `upload` gets that
   # same image from here.
@@ -258,7 +290,7 @@ jobs:
   # GitHub skips a job when one that it needs has failed, and lets a merge
   # through when the job it asks for was skipped.
   verify:
-    needs: [parts, image, keycloak, gate, monitoring, offer]
+    needs: [parts, ui, deployer, image, keycloak, gate, monitoring, offer]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
