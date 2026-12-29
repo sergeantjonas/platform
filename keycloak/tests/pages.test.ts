@@ -172,6 +172,42 @@ async function visitAll(page: Page, project: string, look: (name: string) => Pro
   await look('You are signed out');
 }
 
+const passwordTest = (which: string) => {
+  test(`with a password lasts after the browser was closed ${which}`, async ({ open }) => {
+    const name = `someone-${++accounts}`;
+    await settings.makeAccount(name, 'chosen');
+    const { context, page } = await open('safari');
+    const sent: unknown[] = [];
+    page.on('request', (r) => { if (r.method() === 'POST') sent.push(r.postData()); });
+    await page.addInitScript(() => {
+      addEventListener('submit', () => console.log(`SEEN ${JSON.stringify((window as any).seen)}`), true);
+      const seen: string[] = ((window as any).seen = []);
+      for (const kind of ['focus', 'blur', 'input', 'load', 'DOMContentLoaded', 'click', 'submit'])
+        addEventListener(kind, (event) => {
+          const part = event.target as HTMLInputElement;
+          const fields = [...document.querySelectorAll<HTMLInputElement>('#username, #password')].map((one) => one.value);
+          seen.push(`${Math.round(performance.now())} ${kind} ${part.id || part.nodeName} ${fields.join('/')}`);
+        }, true);
+    });
+    const told: string[] = [];
+    page.on('console', (line) => told.push(line.text()));
+    page.on('framenavigated', (frame) => told.push(`at ${frame.url().slice(0, 90)}`));
+    await page.goto(signInAt('hello'));
+    await fillIn(page, { username: name, password: 'chosen' });
+    const how = await Promise.race([backAt(page, 'hello').then(() => 'in', () => 'out'), page.locator('.ui-error, .alert').first().waitFor().then(() => 'refused', () => 'closed')]);
+    if (how !== 'in') {
+      const log = (await server.log()).split('\n').filter((line) => line.includes('_ERROR') && !line.includes('full-scope')).slice(-6).join('\n');
+      console.log('CAUGHT', name, how, sent, told, (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 200), log);
+      throw new Error('refused');
+    }
+    const kept = (await context.cookies(`${REALM}/`)).find(
+      (one) => one.name === 'KEYCLOAK_IDENTITY',
+    );
+    expect(kept?.expires).toBeGreaterThan(Date.now() / 1_000 + 86_400);
+  });
+
+};
+
 describe.concurrent('every page', () => {
   for (const engine of ['chrome', 'safari'] as const) {
     for (const size of ['desktop', 'phone'] as const) {
@@ -179,6 +215,7 @@ describe.concurrent('every page', () => {
         for (const project of ['hello', 'market', 'cinema'] as const) {
           // Here for its one mode, which is the same in both and at each size.
           if (project === 'cinema' && (colorScheme === 'dark' || size === 'desktop')) continue;
+          for (let k = 0; k < Number(process.env.BESIDE ?? 20); k++) passwordTest(`beside ${engine} ${size} ${colorScheme} ${project} ${k}`);
           test(`holds in ${engine}, ${size}, ${colorScheme}, from ${project}`, async ({ open }) => {
             const { page } = await open(engine, { ...SIZES[size], colorScheme });
             const errors: string[] = [];
@@ -232,7 +269,8 @@ function measure() {
   };
 }
 
-describe.concurrent('signing in', () => {
+describe.concurrent('signing in', { repeats: 0 }, () => {
+  for (let again = 0; again < Number(process.env.AGAIN ?? 1); again++) {
   for (const project of ['hello', 'market'] as const) {
     test(`a first one makes a passkey, and the next needs nothing typed, from ${project}`, async ({
       open,
@@ -277,19 +315,7 @@ describe.concurrent('signing in', () => {
     });
   }
 
-  test('with a password lasts after the browser was closed', async ({ open }) => {
-    const name = `someone-${++accounts}`;
-    await settings.makeAccount(name, 'chosen');
-    const { context, page } = await open('safari');
-    await page.goto(signInAt('hello'));
-    await fillIn(page, { username: name, password: 'chosen' });
-    await backAt(page, 'hello');
-    const kept = (await context.cookies(`${REALM}/`)).find(
-      (one) => one.name === 'KEYCLOAK_IDENTITY',
-    );
-    expect(kept?.expires).toBeGreaterThan(Date.now() / 1_000 + 86_400);
-  });
-
+  passwordTest('alone');
   test('goes from one thing to the next with the keyboard, and says why a field is wrong', async ({
     open,
   }) => {
@@ -317,6 +343,7 @@ describe.concurrent('signing in', () => {
       expect(await page.locator(`#${reason}`).innerText()).toBe('Invalid username or password.');
     }
   });
+  }
 });
 
 describe.concurrent('the look', () => {
