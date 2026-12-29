@@ -64,7 +64,7 @@ test('names a pair below the floor in one mode', async ({ page }) => {
 test('names a pair that fails only under the pointer', async ({ page }) => {
   await change(
     page,
-    '--primary: #000; --primary-foreground: #fff; --primary-hover: #777; --brand: #777;',
+    '--primary: #000; --primary-foreground: #fff; --primary-hover: #777; --brand: #777; --checkbox-edge: #777;',
   );
   expect(await checkLook(page)).toEqual(
     ['light', 'dark'].map(
@@ -87,6 +87,34 @@ test('names an edge or a mark below its own floor', async ({ page }) => {
 
   await change(page, `--background: light-dark(#fff, #111); ${edges('#949494')}`);
   expect(await checkLook(page)).toEqual([]);
+});
+
+test('names the edge of a ticked checkbox, which a look can give a colour of its own', async ({
+  page,
+}) => {
+  // A pale button with dark words can be read, and its edge cannot be seen.
+  const pale = '--primary: light-dark(#ddd, #eee); --primary-foreground: #111; --brand: #767676;';
+  await change(page, `--background: light-dark(#fff, #111); ${pale}`);
+  expect(await checkLook(page)).toEqual(
+    ['background', 'card', 'popover'].map((ground) =>
+      expect.stringMatching(
+        new RegExp(
+          `^In light, \`--checkbox-edge\` on \`--${ground}\` is 1\\.\\d+ to 1\\. The edge of a ticked checkbox needs 3\\.$`,
+        ),
+      ),
+    ),
+  );
+
+  await change(
+    page,
+    `--background: light-dark(#fff, #111); ${pale} --checkbox-edge: var(--input);`,
+  );
+  expect(await checkLook(page)).toEqual([]);
+
+  await page.addStyleTag({ content: ':root { --checkbox-edge: rgb(1, 2, 3); }' });
+  const box = page.locator('.ui-checkbox').first();
+  await box.check();
+  await expect(box).toHaveCSS('border-top-color', 'rgb(1, 2, 3)');
 });
 
 /** On a page that is only dark and has black under it, with something else in the look. */

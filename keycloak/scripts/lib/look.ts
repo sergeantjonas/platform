@@ -52,6 +52,7 @@ const TOKENS: Record<string, Kind> = {
   brand: 'solid',
   'primary-hover': 'solid',
   'primary-press': 'solid',
+  'checkbox-edge': 'solid',
   hover: 'colour',
   'destructive-hover': 'colour',
   ground: 'ground',

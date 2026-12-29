@@ -51,6 +51,7 @@
 
   /* The purple of the button is too dark for a line or a mark on a dark ground. */
   --brand: light-dark(#8737ed, #cba6f7);
+  --checkbox-edge: var(--brand);
   /* The ones that follow from `primary` are too pale in light. */
   --primary-hover: #7526d6;
   --primary-press: #6620bf;

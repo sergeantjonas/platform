@@ -235,7 +235,7 @@
       border-color var(--duration) var(--ease);
 
     &:checked {
-      border-color: var(--primary);
+      border-color: var(--checkbox-edge);
       background-color: var(--primary);
       &::before {
         content: "";
@@ -579,6 +579,8 @@
     container-type: inline-size;
     /* What it asks for where its place is as wide as what is in it, as in a popover. */
     contain-intrinsic-inline-size: min(20rem, 100vw - 2rem);
+    /* What is `absolute` in it, such as a word for a screen reader, scrolls along. */
+    position: relative;
     overflow-x: auto;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -872,7 +874,8 @@
     height: 0.25rem;
     border-radius: 1rem;
     overflow: hidden;
-    background: var(--border);
+    /* Not `--border`, which is as dark as the text in some looks: it would look full. */
+    background: color-mix(in oklab, var(--foreground) 14%, transparent);
     color: var(--muted-foreground);
 
     &::before {
