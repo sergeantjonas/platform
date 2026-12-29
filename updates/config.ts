@@ -131,6 +131,11 @@ export default {
       matchPackageNames: ['postgres', 'docker'],
       prBodyNotes: ['After the merge, `infra` needs the digest of the new deployer.'],
     },
+    {
+      matchDatasources: ['docker'],
+      matchPackageNames: ['keycloak/keycloak', 'adorsys/keycloak-config-cli'],
+      prBodyNotes: ['After the merge, `infra` needs the digest of the new Keycloak image.'],
+    },
 
     // Only in the projects.
     { matchRepositories: [`!${PLATFORM}`], matchManagers: ['!npm'], enabled: false },
