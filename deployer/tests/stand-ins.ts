@@ -291,6 +291,61 @@ export async function standInForDiscord(context: Context) {
   return discord;
 }
 
+/**
+ * Answers like the admin API of Keycloak, as far as the deployer uses it. That the real
+ * one answers so is tried in `gate/tests`.
+ */
+export async function standInForKeycloak(context: Context) {
+  type Client = Record<string, unknown> & { id: string; clientId: string };
+  const keycloak = {
+    key: randomUUID(),
+    clients: new Map<string, Client>(),
+    /** Every request, such as "GET", and "sign in". */
+    requests: [] as string[],
+    /** As when it is stopped, or as when it takes a request and never answers. */
+    state: 'fine' as 'fine' | 'away' | 'hangs',
+    /** It hangs from this write on. */
+    hangsAtWrite: undefined as number | undefined,
+    address: '',
+    /** Where the gate may send somebody back to. */
+    backTo: (gate: string) => keycloak.clients.get(gate)?.redirectUris,
+  };
+  let writes = 0;
+  keycloak.address = await listen(context, async (request, response) => {
+    const { method = '', url = '', headers } = request;
+    const body = Buffer.concat(await request.toArray()).toString();
+    const { pathname, searchParams } = new URL(url, 'http://localhost');
+    const isSignIn = pathname === '/realms/vyoh/protocol/openid-connect/token';
+    keycloak.requests.push(isSignIn ? 'sign in' : method);
+    if (keycloak.state === 'away') return response.destroy();
+    if (keycloak.state === 'hangs') return;
+    if (isSignIn) {
+      const isKnown = new URLSearchParams(body).get('client_secret') === keycloak.key;
+      if (isKnown) return json(response, 200, { access_token: 'the-token' });
+      return json(response, 401, { error: 'unauthorized_client', error_description: body });
+    }
+    if (headers.authorization !== 'Bearer the-token') return json(response, 401, {});
+    const clients = '/admin/realms/vyoh/clients';
+    if (method === 'GET' && pathname === clients) {
+      const found = keycloak.clients.get(searchParams.get('clientId') ?? '');
+      return json(response, 200, found ? [found] : []);
+    }
+    writes += 1;
+    if (keycloak.hangsAtWrite !== undefined && writes >= keycloak.hangsAtWrite) return;
+    const client = JSON.parse(body);
+    if (method === 'POST') {
+      if (keycloak.clients.has(client.clientId)) return json(response, 409, {});
+      keycloak.clients.set(client.clientId, { ...client, id: randomUUID() });
+      return json(response, 201, {});
+    }
+    const isHere = keycloak.clients.get(client.clientId)?.id === pathname.split('/').at(-1);
+    if (method !== 'PUT' || !isHere) return json(response, 404, {});
+    keycloak.clients.set(client.clientId, client);
+    response.writeHead(204).end();
+  });
+  return keycloak;
+}
+
 async function listen(
   { onTestFinished }: Context,
   answer: (request: IncomingMessage, response: ServerResponse) => unknown,

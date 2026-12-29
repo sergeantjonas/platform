@@ -45,7 +45,7 @@ The list of projects is `projects.json` on the `main` branch of a repo of its ow
 - **`ports`** takes the place of `port` for a project with several containers. It has a port for each, by its name, and the address leads to `web`. A version with a single container gets the port of `web`. This deployer does not start several containers yet: such a version waits, and the log says why. The other projects go on.
 - **A name, an address, a repo and a port** may be there once, also when the projects are on two servers. Moving a project to another server is work by hand, because its database stays where it is.
 
-`audience` is `users`, or `me` for a project behind a password. The deployer refuses anything else, and only passes it on to pulse, in the report of every minute. The script in `infra` that tells nginx about the projects reads it, from `projects.json` in the deployer's `/state`.
+`audience` is `users`, or `me` for a project that is only for the owner. The deployer refuses anything else. It passes it on to pulse, in the report of every minute, and [registers](#the-gates) the projects for `me` at Keycloak. The script in `infra` that tells nginx about the projects reads it, from `projects.json` in the deployer's `/state`.
 
 A project's `deploy.json` is on the `deploy` branch of its own repo:
 
@@ -129,6 +129,9 @@ The Compose file it runs from on the server is in the private repo `infra`. That
 | `PULSE`             | the address of [pulse](#what-it-tells-pulse)                  | it reports nothing         |
 | `PULSE_KEY`         | the file with its key for pulse                               | `/run/secrets/pulse-key`   |
 | `WAYS_OUT`          | the file with what it needs to [watch pulse](#watching-pulse) | it does not watch pulse    |
+| `KEYCLOAK`          | the address of Keycloak on this server, for [the gates](#the-gates) | it registers nothing |
+| `KEYCLOAK_KEYS`     | the file with its keys for that                               | `/run/secrets/keycloak-keys` |
+| `ALSO_BEHIND_GATE`  | what is behind a gate and on no list, such as `gate-argus=logs.vyoh.gg` | only the projects |
 
 Without the key for secrets it still runs, and only a version that names a secret waits. Without the one for pulse it says so in its log and reports nothing.
 
@@ -143,6 +146,22 @@ docker image ls --all --digests --format '{{.Repository}}@{{.Digest}}' ghcr.io/<
 ```
 
 The last line is for its images, which only a later deploy of the same project would clean up. All of this leaves its database, when it has one, and its sealed secrets in the repo with the list.
+
+## The gates
+
+A project for `me` is behind [the gate](../gate) of its server, and Keycloak sends somebody back only to an address that it knows. With `KEYCLOAK`, the deployer keeps both gates registered there, `gate-vyoh` and `gate-argus`, each with the address of every project for `me` on that server. Only the one on `vyoh` has it, because Keycloak runs there, and one deployer does it for both servers from the whole list.
+
+`KEYCLOAK` is `http://127.0.0.1:2200`. `KEYCLOAK_KEYS` is a file, which is read again every time. A key has at least 16 characters:
+
+```json
+{ "deployer": "…", "gate-vyoh": "…", "gate-argus": "…" }
+```
+
+- **Every minute** it compares what is registered with what should be, and writes only when that differs. So a new project can be opened a minute after the list has it, and the same goes for a Keycloak that was restored, a new secret in the file, and a setting that somebody changed by hand.
+- **No deploy waits for it.** Each question to Keycloak has 5 seconds. What fails is tried again a minute later.
+- **Without a key** for the deployer or a gate it says so and leaves that part alone. When the list cannot be read, the last good one counts.
+- **A project that goes** from the list, or opens for everyone, goes from its gate too.
+- **Its log** says all of this behind `sign-in:`, and never has a key.
 
 ## What it tells pulse
 

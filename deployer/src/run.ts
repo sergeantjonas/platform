@@ -11,6 +11,7 @@ import { openWatcher } from './pulse/watcher.ts';
 import type { Places } from './pulse/ways-out.ts';
 import { restoreIfAsked } from './restore.ts';
 import { opener } from './secrets.ts';
+import { registrar, type Settings as SignIn } from './sign-in/gates.ts';
 
 export type Settings = {
   /** What the list calls this server. The projects of the others are left alone. */
@@ -34,6 +35,8 @@ export type Settings = {
   pulse?: { address: string; key: string } | undefined;
   /** Where to tell the owner that pulse is silent. Without it nobody watches pulse from here. */
   waysOut?: Places | undefined;
+  /** Only on the server where Keycloak runs. Without it nothing is registered from here. */
+  keycloak?: Omit<SignIn, 'list'> | undefined;
   log: (message: string) => void;
 };
 
@@ -49,11 +52,13 @@ export async function run(settings: Settings): Promise<void> {
   const ownCopy = join(stateDirectory, 'projects.json');
   const firstLook = Promise.withResolvers<void>();
   let entries: Map<string, Entry> | undefined;
+  /** The projects of every server. */
+  let everyone: Entry[] | undefined;
   /** What each of them asked for the last time. */
   const wishes = new Map<string, Wanted>();
   const followed = new Set<string>();
 
-  const ownIn = (text: string) => parseList(text).filter((entry) => serverOf(entry) === server);
+  const isOwn = (entry: Entry) => serverOf(entry) === server;
 
   function use(list: Entry[]): void {
     entries = new Map(list.map((entry) => [entry.name, entry]));
@@ -105,8 +110,10 @@ export async function run(settings: Settings): Promise<void> {
   // project whose swap was cut off is down until then.
   try {
     // A deployer that knew one server left only the second.
-    const last = readFile(wholeCopy, 'utf8').catch(() => readFile(ownCopy, 'utf8'));
-    use(ownIn(await last));
+    const whole = await readFile(wholeCopy, 'utf8').catch(() => undefined);
+    const last = parseList(whole ?? (await readFile(ownCopy, 'utf8')));
+    if (whole !== undefined) everyone = last;
+    use(last.filter(isOwn));
   } catch (error) {
     // There is none on a new server, and the list itself comes next.
     log(`starting without a copy of the list: ${messageOf(error)}`);
@@ -125,10 +132,24 @@ export async function run(settings: Settings): Promise<void> {
     }
   }
 
+  if (settings.keycloak) {
+    const register = registrar({ ...settings.keycloak, list: () => everyone });
+    // Beside everything else too: a Keycloak that hangs holds up no deploy.
+    void repeat(
+      intervalMs,
+      (message) => log(`sign-in: ${message}`),
+      async (say) => {
+        await firstLook.promise;
+        return register(say);
+      },
+    );
+  }
+
   await repeat(intervalMs, log, async (say) => {
     try {
       const text = await readList(settings.listRepo);
-      const list = ownIn(text);
+      const all = parseList(text);
+      const list = all.filter(isOwn);
       // Each by itself: a stop can come between the two.
       const changed = [
         await keepCopy(wholeCopy, text),
@@ -138,6 +159,8 @@ export async function run(settings: Settings): Promise<void> {
         const names = list.map((entry) => entry.name).join(', ');
         say(`the list has ${names || 'no projects'} for ${server}`);
       }
+      // After the copies: a start without a network then knows at least as much.
+      everyone = all;
       use(list);
     } catch (error) {
       throw new Error(`cannot use the list, so nothing changes: ${messageOf(error)}`);
