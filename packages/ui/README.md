@@ -14,6 +14,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `tooltip`, `popover`, `message`                 | what appears above the page, in React                                                 |
 | `table`, `bars`, `relative-time`                | a table that sorts, bars, and how long ago something was, in React                    |
 | `list-end`                                      | what stands below a list that comes in pages, in React                                |
+| `no-answer`                                     | what stands in the place of an answer that is not there, in React                     |
 | `pages`                                         | the links to the numbered pages of a list, in React                                   |
 | `button`, `dialog`, `disclosure`, `mode-switch` | the other parts in React                                                              |
 | `vite`                                          | the plugin for Vite                                                                   |
@@ -107,7 +108,11 @@ Each takes what its element takes in React, such as `className`, `id` and `ref`.
 - **`Disclosure`** is a row that opens, on the browser's own `<details>`. `open` is how it starts: the browser keeps what someone does with it, and React only touches it when `open` itself changes. `onToggle` tells when it opens or closes. Rows with the same `name` close each other, in browsers from September 2024 on. What is in a closed row is rendered too, so load what is heavy in `onToggle`. The lines between rows are the page's own. Give their frame `overflow: hidden` when it has round corners.
 - **`ModeSwitch`** has the choices system, light and dark, and keeps the choice for every site under `vyoh.gg`. Two on one page always say the same. Leave it out of a project whose look has only one mode.
 
-**A button that goes takes the focus along,** such as "Remove" in a row that is then gone. Put the focus on a heading that stays:
+A test finds a choice by its role, as in `page.getByRole('radio', { name: 'Dark' }).check()`.
+
+A test that measures colours in a dialog right after it opens asks for less movement first, with `page.emulateMedia({ reducedMotion: 'reduce' })`. The dialog is still appearing otherwise, and paler.
+
+**A button that goes takes the focus along,** such as "Remove" in a row that is then gone, after a dialog asked. Put the focus on a heading that stays:
 
 ```tsx
 flushSync(() => setOpen(undefined)); // of react-dom
@@ -116,11 +121,7 @@ heading.current?.focus(); // <h1 ref={heading} tabIndex={-1}>
 
 A dialog that closes gives the focus back to the button that opened it. With `flushSync` that is over before the heading gets it.
 
-A test finds a choice by its role, as in `page.getByRole('radio', { name: 'Dark' }).check()`.
-
-A test that measures colours in a dialog right after it opens asks for less movement first, with `page.emulateMedia({ reducedMotion: 'reduce' })`. The dialog is still appearing otherwise, and paler.
-
-What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, a field or a checkbox 0.3, and a select 0.7, or 0.8 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.37 and the time 0.18, or 0.91 for those three together. The end of a list adds 0.95, with the button in it, and the numbered pages 0.66. The styles of all parts together add 3.2 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, a field or a checkbox 0.3, and a select 0.6, or 0.75 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.37 and the time 0.18, or 0.91 for those three together. The end of a list adds 0.95 and an answer that did not come 0.4, both with the button in it, and the numbered pages 0.66. The styles of all parts together add 3.2 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
 
 ## Tooltip, popover and message
 
@@ -246,6 +247,42 @@ const list = useInfiniteQuery(pagesOf('/api/artifacts', artifactsSchema));
 - **The focus stays on the button** while rows come. The button goes with the last page, and the focus then goes to the place where it was.
 - **A screen reader** hears that it is loading, and `added` when the rows are there. Put the total in it, because some read the same words only once.
 - **`end`** stands below the last row, also when there was only one page. Leave it out where that says nothing. A list without rows gets no text here: the app says that it is empty.
+
+## An answer that did not come
+
+`NoAnswer` stands in the place of what `useQuery` asks for, until it is there. It says that it is under way, or that it did not come, with a button that asks again. For a list that comes in pages, `ListEnd` does this.
+
+```tsx
+import { NoAnswer } from '@vyoh/ui/no-answer';
+
+const note = useQuery(from('/api/notes/12', noteSchema));
+const heading = useRef<HTMLHeadingElement>(null);
+
+<>
+  <h1 ref={heading} tabIndex={-1}>
+    {texts.note}
+  </h1>
+  {note.data ? (
+    <Note note={note.data} />
+  ) : (
+    <NoAnswer
+      query={note}
+      focus={heading}
+      texts={{
+        loading: texts.asking,
+        failed: (error) => (error instanceof Refused ? error.message : texts.noAnswer),
+        again: texts.tryAgain,
+      }}
+    />
+  )}
+</>;
+```
+
+- **The error and the button stay** while it asks again. The query itself has no error then, so a page that goes by `isError` would jump.
+- **The focus goes to `focus`** when the button goes, such as when the answer takes its place, unless someone went elsewhere meanwhile. Give it something that is there before and after, such as a heading, with `tabIndex={-1}`.
+- **`failed` gets `null`** when someone comes back to the page while it is asked again, so it needs a text for that too.
+- **Not for a query that is off,** or for an answer that can be empty: it would say that it is loading for ever.
+- **Only while there is no data.** When asking again fails later, the page still shows what it had, and says so in its own way.
 
 ## Numbered pages
 

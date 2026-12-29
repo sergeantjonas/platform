@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { dates, en, zoneOfVisitor } from '@vyoh/server/dates';
 import { from } from '@vyoh/server/query';
 import { Button } from '@vyoh/ui/button';
+import { NoAnswer } from '@vyoh/ui/no-answer';
 import { useRef } from 'react';
 import { helloSchema } from '../contract/hello.ts';
 
@@ -12,19 +13,21 @@ export const helloQuery = from('/api/hello', helloSchema);
 // In the zone of the visitor. A page for the owner alone can name its own.
 const { moment } = dates(zoneOfVisitor(), en);
 
-export function HelloPage() {
-  const { data, isError, isFetching, errorUpdateCount, refetch } = useQuery(helloQuery);
-  // A retry without earlier data counts as a first load again. Having failed
-  // before keeps the error and its button in place while it runs.
-  const failed = isError || errorUpdateCount > 0;
-  const heading = useRef<HTMLHeadingElement>(null);
+const ANSWER_TEXTS = {
+  loading: 'Asking the server…',
+  again: 'Try again',
+  failed: () => (
+    <>
+      <span className="font-medium text-destructive">The server did not answer.</span> It may be
+      restarting. Trying again usually helps.
+    </>
+  ),
+};
 
-  // A retry that works takes the error and its button away. Focus then moves to
-  // the heading, so the keyboard and a screen reader do not lose their place.
-  const retry = async () => {
-    const result = await refetch();
-    if (result.isSuccess) heading.current?.focus();
-  };
+export function HelloPage() {
+  const hello = useQuery(helloQuery);
+  const { data, isError, isFetching, refetch } = hello;
+  const heading = useRef<HTMLHeadingElement>(null);
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center gap-8 px-5 py-12 sm:px-8">
@@ -35,7 +38,6 @@ export function HelloPage() {
 
       <section
         aria-labelledby="running"
-        aria-busy={isFetching}
         className="rounded-lg border border-border bg-card p-5 sm:p-6"
       >
         <h2
@@ -84,18 +86,8 @@ export function HelloPage() {
               )}
             </div>
           </>
-        ) : failed ? (
-          <div className="mt-4 flex flex-col items-start gap-4">
-            <p role="alert" key={errorUpdateCount}>
-              <span className="font-medium text-destructive">The server did not answer.</span> It
-              may be restarting. Trying again usually helps.
-            </p>
-            <Button busy={isFetching} onClick={retry}>
-              {isFetching ? 'Trying…' : 'Try again'}
-            </Button>
-          </div>
         ) : (
-          <p className="mt-4 text-muted-foreground">Asking the server…</p>
+          <NoAnswer className="mt-4" query={hello} focus={heading} texts={ANSWER_TEXTS} />
         )}
       </section>
     </main>

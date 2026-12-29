@@ -53,6 +53,10 @@
       "types": "./dist/mode-switch.d.ts",
       "default": "./dist/mode-switch.js"
     },
+    "./no-answer": {
+      "types": "./dist/no-answer.d.ts",
+      "default": "./dist/no-answer.js"
+    },
     "./pages": {
       "types": "./dist/pages.d.ts",
       "default": "./dist/pages.js"
