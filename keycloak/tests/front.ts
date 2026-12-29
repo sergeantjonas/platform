@@ -24,10 +24,19 @@ export class Front {
   readonly #proxy: Server;
   /** The other sites that a browser asked for. */
   readonly elsewhere: string[] = [];
+  /** For the search only. */
+  readonly posted: string[] = [];
 
   constructor(keycloak: Keycloak) {
     const site = createServer(certificate(), (asked, answer) => {
-      if (`https://${asked.headers.host}` === ADDRESS) return passOn(keycloak, asked, answer);
+      if (`https://${asked.headers.host}` === ADDRESS) {
+        if (asked.method === 'POST') {
+          let body = '';
+          asked.on('data', (part) => { body += part; });
+          asked.on('end', () => this.posted.push(`${new Date().toISOString()} ${body.slice(0, 200)}`));
+        }
+        return passOn(keycloak, asked, answer);
+      }
       answer.setHeader('content-type', 'text/html');
       answer.end(`<!doctype html><html lang="en"><title>A project</title><h1>A project</h1>`);
     });
