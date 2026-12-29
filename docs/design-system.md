@@ -143,7 +143,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 
 ## Light and dark
 
-A page follows the system until someone chooses. The switch has three choices: system, light and dark.
+A page follows the system until someone chooses. The switch has three choices: system, light and dark. The template has it at the top of its first page, since a second project wanted it (2026-12-29).
 
 **The choice counts for every site under `vyoh.gg`.** It is in one cookie, `vyoh-mode`, with only the word `light` or `dark`. A page accepts no other value. The cookie lasts a year, goes over https only, and has `SameSite=Lax`. On another domain or on the laptop, it belongs to that address only.
 
@@ -252,7 +252,6 @@ The changes that this plan asked of `starter.md`, `updates.md` and `platform.md`
 |---|---|
 | A menu, on Base UI | the first screen that needs one |
 | Pictures in a project | when an update breaks a project's own CSS rule |
-| The switch in the template | when a second project wants it |
 | Parts in Angular, or an Angular example on the public page | the first Angular project |
 | Tokens in the standard JSON format | when Figma or a phone app has to read them |
 | Colours for charts | the first chart with more than one series |

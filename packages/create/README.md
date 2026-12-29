@@ -38,7 +38,7 @@ pnpm config set --location=global --json minimumReleaseAgeExclude '["@vyoh/*"]'
 
 ## The look
 
-A project starts with a neutral look in `src/web/look.css`, and with six questions about it in `docs/look.md`, to answer before the first screen. Its button comes from [`@vyoh/ui`](https://github.com/sergeantjonas/platform/blob/main/packages/ui/README.md), and its page tests measure whether the look can be read. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md).
+A project starts with a neutral look in `src/web/look.css`, and with six questions about it in `docs/look.md`, to answer before the first screen. Its button and its switch for light and dark come from [`@vyoh/ui`](https://github.com/sergeantjonas/platform/blob/main/packages/ui/README.md), and its page tests measure whether the look can be read. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md).
 
 ## With a database
 

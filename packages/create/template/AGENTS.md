@@ -62,6 +62,10 @@ What is unusual here. The README has the commands and the layout.
   token in `look.css` first, and otherwise write a rule on the class of the part in
   `styles.css`. Make a part of your own only when neither is enough. A component that
   is copied from shadcn takes on the look by itself.
+- **The switch for light and dark is `ModeSwitch`,** at the top of `src/web/hello.tsx`. Another
+  page needs its own. The choice counts for every page and, online, for every site under
+  `vyoh.gg`. The plugin in `vite.config.ts` sets it before anything is drawn. A look with only
+  one mode would change until the next reload: take the switch and its test out there.
 - **`checkLook` in `tests/page.spec.ts` measures whether the look can be read.**
   `pnpm verify` refuses a project whose tests do not call it.
 - **Only `dependencies` reach the image.** What the server imports goes there.
