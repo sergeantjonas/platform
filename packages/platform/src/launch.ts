@@ -172,7 +172,7 @@ export async function putOnline(project: Project, world: World, asked?: string):
         'The variable DEPLOYS of the repo is not "on". The template\'s pipeline deploys a merge only when it is.',
       );
     }
-    sayWhatIsByHand(project.address);
+    sayWhatComesNext(project.audience);
     return;
   }
 
@@ -199,16 +199,20 @@ export async function putOnline(project: Project, world: World, asked?: string):
   turnOnDeploys(repo, world.api);
   await world.deployCommit(sha);
   console.log('Every merge goes live by itself from now on.');
-  sayWhatIsByHand(project.address);
+  sayWhatComesNext(project.audience);
 }
 
-/** What this command can neither do nor see. */
-function sayWhatIsByHand(address: string): void {
+/** What this command cannot do, and what pulse does by itself. */
+function sayWhatComesNext(audience: Project['audience']): void {
   console.log(
     `\nUpdates arrive as pull requests, once this repo is chosen for the App ${UPDATES_APP}:\n  https://github.com/apps/${UPDATES_APP}/installations/new`,
   );
   console.log(
-    `\nThe status page warns when the site is down, once this is in targets.toml of the status.vyoh.gg repo:\n\n[[target]]\nhost = "${address}"\npath = "/health"\nexpected = [200]\ngroup = "platform"`,
+    `\nPulse checks the site every minute and tells the owner when it is down. ${
+      audience === 'users'
+        ? 'It is on https://status.vyoh.gg by itself.'
+        : 'It is not on https://status.vyoh.gg, because it is not for everyone.'
+    }`,
   );
 }
 
