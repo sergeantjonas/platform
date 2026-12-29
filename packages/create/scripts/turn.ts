@@ -17,13 +17,17 @@ const RUNS = `repos/${GITHUB_REPOSITORY}/actions/workflows/pipeline.yml/runs?bra
 
 /** What this one still waits for, or `undefined` when nothing. */
 function reasonToWait(): string | undefined {
+  const { workflow_runs } = mustHave<{ workflow_runs: Run[] }>(api, RUNS);
+  const earlier = earlierIn(workflow_runs, Number(GITHUB_RUN_NUMBER));
+  if (earlier === undefined) return 'GitHub does not list this run yet.';
+  return earlier.length > 0 ? `Waits for the runs ${earlier.join(', ')}.` : undefined;
+}
+
+/** The same, for when GitHub answered before: one answer that fails is no reason to stop. */
+function reasonToWaitOn(): string | undefined {
   try {
-    const { workflow_runs } = mustHave<{ workflow_runs: Run[] }>(api, RUNS);
-    const earlier = earlierIn(workflow_runs, Number(GITHUB_RUN_NUMBER));
-    if (earlier === undefined) return 'GitHub does not list this run yet.';
-    return earlier.length > 0 ? `Waits for the runs ${earlier.join(', ')}.` : undefined;
+    return reasonToWait();
   } catch (error) {
-    // It asks again, and the job has a time limit.
     if (error instanceof CheckFailed) return error.message;
     throw error;
   }
@@ -31,10 +35,13 @@ function reasonToWait(): string | undefined {
 
 try {
   const { version, isRaised } = readVersion();
+  // Also when nothing has to wait, so that a fault in it shows before there is a version.
+  let reason = reasonToWait();
   if (isRaised) {
-    for (let reason = reasonToWait(); reason !== undefined; reason = reasonToWait()) {
+    while (reason !== undefined) {
       console.log(reason);
-      await sleep(15_000);
+      await sleep(30_000);
+      reason = reasonToWaitOn();
     }
     console.log(`No earlier merge is in the pipeline, so ${version} can be offered.`);
   } else {

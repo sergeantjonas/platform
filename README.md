@@ -36,7 +36,7 @@ pnpm stage approve
 
 On every pull request the job `offer` builds and packs all four as `release` would, and uploads nothing. So a package that cannot be built there shows before the merge. It cannot try the sign-in to npm, pnpm's own checks of the branch, or whether npm takes the version.
 
-- **Nothing waits after a merge that raised the version:** the run of that merge failed before its job `release`. Repeat its failed jobs on GitHub. While `turn` still goes, `release` waits for an earlier merge.
+- **Nothing waits after a merge that raised the version:** the run of that merge failed before its job `release`. Repeat its failed jobs on GitHub. While `turn` still goes, `release` waits for an earlier merge. When a later version was offered already, do not repeat the older one, because npm would then give everyone the older as the newest: raise the version again.
 - **`release` itself failed:** turn down what waits already with `pnpm stage reject`, because npm refuses a number that already waits. Then repeat the job. A fault in the code or the pipeline stays in a job that is repeated: repair it in a pull request that raises the version once more, and still turn down what waits, so that it never goes out alone.
 
 npm accepts a version only from the job `release` on `main`, and only as an offer. Each package has these settings on npmjs.com, and a new package needs them too, after a first upload by hand. `pnpm publish --recursive`, on `main`, uploads only what npm does not have yet. npm then took five minutes to show the package, and named only a version `0.0.0-stage` until then (2026-12-28). Release a next version within two days, because the first of these settings expires when nothing used it:

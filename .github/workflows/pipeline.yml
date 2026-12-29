@@ -13,9 +13,9 @@ on:
 permissions:
   contents: read
 
-# Nothing here waits for another run, also not on main. An image has only the tag of its
-# commit, so two merges never write the same one. A version of the packages is the one
-# thing that has an order, and `turn` keeps it.
+# Runs do not wait for each other, also not on main. An image has only the tag of its
+# commit, so two merges never write the same one. Only a version of the packages has to
+# come after those before it, and `turn` sees to that.
 
 env:
   # pnpm colours its output only when asked to on a build machine.
