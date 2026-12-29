@@ -126,6 +126,7 @@
     "project": "pnpm run build && cp ../server/page/ask.ts ../server/page/query.ts tests/project/src && vite tests/project --open",
     "test": "playwright test",
     "verify": "pnpm run build && tsc -p tests && node ../platform/scripts/install-browsers.ts chromium firefox webkit && playwright test",
+    "verify:part": "pnpm run build && tsc -p tests && node scripts/verify-part.ts",
     "prepack": "pnpm run build"
   },
   "dependencies": {

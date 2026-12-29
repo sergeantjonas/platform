@@ -667,7 +667,7 @@ Playwright's engine of Safari does not have the styles that Safari on an iPhone 
 
 ### Pictures
 
-The pipeline takes a picture of each part and compares it with the one that was approved, in `tests/pictures`. One pixel that differs makes the job `ui` red. A picture shows a part in all its states, in light and in dark. There is one for each look with a mouse, in the engine of Chrome, and one with a finger, in the engine of Safari. Two more show the classes on a page without React, Tailwind and a reset, as the sign-in page has them.
+The pipeline takes a picture of each part and compares it with the one that was approved, in `tests/pictures`. One pixel that differs makes the job `ui pictures` red. A picture shows a part in all its states, in light and in dark. There is one for each look with a mouse, in the engine of Chrome, and one with a finger, in the engine of Safari. Two more show the classes on a page without React, Tailwind and a reset, as the sign-in page has them.
 
 When a part looks different:
 

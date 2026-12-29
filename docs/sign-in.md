@@ -246,7 +246,7 @@ Each step fits one session. What goes to the server or to `infra` waits for a ye
    - A browser that does not know `light-dark()` shows the light values, tried by giving that function another name in the test.
    - The part that reads and writes a copied look refuses every attempt from the review of the design system (see "Sign-in in the look of the project" in [`design-system.md`](design-system.md)), and a look with more than 60 kB of fonts. The pipeline refuses a look that makes an error or a button invisible.
    - The settings of the realm let the browser load styles, fonts, pictures and connections only from `id.vyoh.gg`. A look that tries to load something from elsewhere is stopped, and signing in still works.
-   - The job takes about four minutes with the browsers, and four and a half after a merge. The longest of the others takes about five and a half.
+   - The job takes about four minutes with the browsers, and four and a half after a merge. The longest of the others takes about five.
    - A first visit is 47.8 kB in 10 files. The owner looked at every page, and signed in with a passkey on the laptop.
    - The rule for the browser holds for Keycloak's admin page too. That one has another address and asks for its tokens at the public one, so `id.vyoh.gg` is in the rule by name. Without that the admin page did not open.
    - The page where people manage their own account does not work with these settings, with or without that rule. It comes with the first users from outside.
