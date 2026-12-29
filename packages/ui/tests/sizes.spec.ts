@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync } from 'node:zlib';
 import { expect, test } from '@playwright/test';
-import { build } from 'vite';
+import { build, type Plugin } from 'vite';
 import { ui } from '../src/vite.ts';
 import { folderOfProject } from './project.ts';
 
@@ -42,16 +42,34 @@ const LIMITS: Record<string, number> = {
   'tailwind.css': 5800,
   'mode.js': 310,
 };
-/** The first two are not in a page, and a look is the project's own. */
-const WITHOUT = ['vite', 'test', 'looks/*'];
+/**
+ * A page gets only the icons that it imports, and they have a test of their own. The next
+ * two are not in a page, and a look is the project's own.
+ */
+const WITHOUT = ['icons', 'vite', 'test', 'looks/*'];
+
+const TEN_ICONS = [
+  'sun',
+  'moon',
+  'monitor',
+  'x',
+  'search',
+  'plus',
+  'ellipsis',
+  'folder',
+  'database',
+  'arrowUpRight',
+];
+/** In bytes, with the same room as a part. */
+const LIMIT_OF_TEN = 560;
 
 /** As a project builds it, without React. */
-async function buildPart(file: string): Promise<string> {
+async function buildPart(file: string, plugins: Plugin[] = []): Promise<string> {
   const built = await build({
     root: PACKAGE,
     configFile: false,
     logLevel: 'silent',
-    plugins: [ui()],
+    plugins: [ui(), ...plugins],
     build: {
       write: false,
       rolldownOptions: {
@@ -62,7 +80,10 @@ async function buildPart(file: string): Promise<string> {
     },
   });
   if (!('output' in built)) throw new Error('Vite built more than one thing.');
-  const parts = built.output.map((part) => (part.type === 'chunk' ? part.code : part.source));
+  const parts = built.output
+    // No page loads it.
+    .filter(({ fileName }) => fileName !== 'licenses.txt')
+    .map((part) => (part.type === 'chunk' ? part.code : part.source));
   return parts.join('');
 }
 
@@ -93,4 +114,19 @@ test('every part stays below its limit', async () => {
     .filter(({ size, limit }) => size > limit)
     .map(({ part, size, limit }) => `${part} is ${size} bytes, and its limit is ${limit}.`);
   expect(tooLarge).toEqual([]);
+});
+
+test('an app with ten icons gets those, and not the whole set', async () => {
+  const names = TEN_ICONS.map((name) => `${name}Icon`);
+  const app = `import { ${names} } from '${join(PACKAGE, 'dist/icons.js')}';
+    const draw = (path) => \`<svg class="ui-icon" viewBox="0 0 24 24"><path d="\${path}"/></svg>\`;
+    document.body.innerHTML = [${names}].map(draw).join('');`;
+  const small: Plugin = {
+    name: 'small-app',
+    resolveId: (id) => (id === 'small-app' ? id : null),
+    load: (id) => (id === 'small-app' ? app : null),
+  };
+  const size = brotliCompressSync(await buildPart('small-app', [small])).length;
+  console.log(`Ten icons: ${size} bytes, and the limit is ${LIMIT_OF_TEN}.`);
+  expect(size).toBeLessThanOrEqual(LIMIT_OF_TEN);
 });

@@ -1,3 +1,7 @@
+# Written by the build, from the version of Lucide in package.json.
+/LICENSE
+/src/icons.ts
+
 test-results/
 playwright-report/
 differences/

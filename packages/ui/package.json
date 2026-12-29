@@ -45,6 +45,10 @@
       "types": "./dist/form.d.ts",
       "default": "./dist/form.js"
     },
+    "./icons": {
+      "types": "./dist/icons.d.ts",
+      "default": "./dist/icons.js"
+    },
     "./lines": {
       "types": "./dist/lines.d.ts",
       "default": "./dist/lines.js"
@@ -121,7 +125,7 @@
   ],
   "scripts": {
     "approve": "node scripts/approve.ts",
-    "build": "rm -rf dist && tsc",
+    "build": "node scripts/icons.ts && rm -rf dist && tsc",
     "page": "vite --open /page/",
     "project": "pnpm run build && cp ../server/page/ask.ts ../server/page/query.ts tests/project/src && vite tests/project --open",
     "test": "playwright test",
@@ -162,6 +166,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.4.0",
     "class-variance-authority": "0.7.1",
+    "lucide-static": "1.96.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "tailwindcss": "4.3.5",

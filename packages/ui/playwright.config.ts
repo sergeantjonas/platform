@@ -2,7 +2,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 /** Wide enough for a sheet, and as sharp as most screens. */
 const PICTURE = { viewport: { width: 1000, height: 800 }, deviceScaleFactor: 2 };
-const [pictures, sizes] = ['pictures.spec.ts', 'sizes.spec.ts'];
+const pictures = 'pictures.spec.ts';
+/** The same in every browser, so they run once. */
+const once = ['sizes.spec.ts', 'icons.spec.ts'];
 
 export default defineConfig({
   testDir: 'tests',
@@ -19,12 +21,12 @@ export default defineConfig({
     toHaveScreenshot: { threshold: 0, maxDiffPixels: 0, scale: 'device' },
   },
   projects: [
-    { name: 'iphone', testIgnore: [pictures, sizes], use: { ...devices['iPhone 15'] } },
-    { name: 'android', testIgnore: [pictures, sizes], use: { ...devices['Pixel 7'] } },
-    { name: 'safari', testIgnore: [pictures, sizes], use: { ...devices['Desktop Safari'] } },
-    { name: 'chrome', testIgnore: [pictures, sizes], use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', testIgnore: [pictures, sizes], use: { ...devices['Desktop Firefox'] } },
-    { name: 'sizes', testMatch: sizes },
+    { name: 'iphone', testIgnore: [pictures, ...once], use: { ...devices['iPhone 15'] } },
+    { name: 'android', testIgnore: [pictures, ...once], use: { ...devices['Pixel 7'] } },
+    { name: 'safari', testIgnore: [pictures, ...once], use: { ...devices['Desktop Safari'] } },
+    { name: 'chrome', testIgnore: [pictures, ...once], use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', testIgnore: [pictures, ...once], use: { ...devices['Desktop Firefox'] } },
+    { name: 'sizes', testMatch: once },
     // One engine with a mouse and the other with a finger: that is every rule in ui.css.
     { name: 'desktop', testMatch: pictures, use: { ...devices['Desktop Chrome'], ...PICTURE } },
     { name: 'phone', testMatch: pictures, use: { ...devices['iPhone 15'], ...PICTURE } },

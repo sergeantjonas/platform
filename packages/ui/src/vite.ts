@@ -9,7 +9,8 @@ const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 
 /**
  * Puts the script for light and dark in the page, holds the page in the mode of a look
- * that has only one, and keeps Vite from rewriting `light-dark()`.
+ * that has only one, keeps Vite from rewriting `light-dark()`, and writes the licenses of
+ * all that is in the page to `/licenses.txt`.
  */
 export function ui({ look = 'src/web/look.css' }: { look?: string | undefined } = {}): Plugin {
   const script = readFileSync(new URL('../mode.js', import.meta.url), 'utf8');
@@ -18,7 +19,10 @@ export function ui({ look = 'src/web/look.css' }: { look?: string | undefined } 
     name: 'vyoh-ui',
     // Vite would otherwise write the colours for older browsers in a way that a part of
     // the page with its own mode does not follow.
-    config: () => ({ build: { cssTarget: BROWSERS } }),
+    config: () => ({
+      // As `.txt`, because our server compresses that and a browser shows it.
+      build: { cssTarget: BROWSERS, license: { fileName: 'licenses.txt' } },
+    }),
     configResolved({ root }) {
       file = resolve(root, look);
     },

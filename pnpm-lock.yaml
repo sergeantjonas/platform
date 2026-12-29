@@ -450,6 +450,9 @@ importers:
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
+      lucide-static:
+        specifier: 1.96.0
+        version: 1.96.0
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -1533,6 +1536,9 @@ packages:
   lru-cache@11.6.6:
     resolution: {integrity: sha512-Heyr7jU6mBSH7OHibrSrq9YqnGbWmIoYpJgGwhht+5bKBRHK1yPNf/OFk+1MnWTewID1IoALBqctcte5zvu/Kw==}
     engines: {node: 20 || >=22}
+
+  lucide-static@1.96.0:
+    resolution: {integrity: sha512-xjj8LLed8VFbH0iG45D7SCUkA/kZbGWP0vCwsufIeZE2TaGMJ4b8yKMY6dguauvTaNpliK1ofjAfiIuHY0USzQ==}
 
   magic-string@1.5.3:
     resolution: {integrity: sha512-0sEF9Kk18C0lziFk/Dkn8b3q4pCSNp19gNJeWY1FfjMFAjIgq/PgGCq9qzwoTRSVNRkR+lNG0lM7wnsncgmB1w==}
@@ -2754,6 +2760,8 @@ snapshots:
   lodash@4.18.1: {}
 
   lru-cache@11.6.6: {}
+
+  lucide-static@1.96.0: {}
 
   magic-string@1.5.3:
     dependencies:
