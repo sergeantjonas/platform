@@ -163,7 +163,7 @@ loki.process "clean" {
 	}
 
 	stage.replace {
-		expression = "(?:\\\\?\"url\\\\?\":\\\\?\"|://|\\b(?:GET|HEAD|POST|PUT|PATCH|DELETE) |\\s/)[^\\s\"?\\\\]*(\\?[^\\s\"\\\\]+)"
+		expression = "(?:\\\\?\"url\\\\?\":\\\\?\"|://|\\b(?:GET|HEAD|POST|PUT|PATCH|DELETE) |(?:^|[\\s=(])/)[^\\s\"?\\\\]*(\\?[^\\s\"\\\\]+)"
 		replace    = "?[query]"
 	}
 
@@ -212,7 +212,7 @@ loki.process "clean" {
 	}
 
 	stage.replace {
-		expression = "(?i)\\bcookie\\\\?\"?: ?(?:\\[(.*?)\\]|\\\\?\"?([^\"\\\\\\[]+))"
+		expression = "(?i)\\bcookie\\\\?\"?: ?(?:\\[(.*?)\\]|\\\\?\"?([^\"\\\\]+))"
 		replace    = "[key]"
 	}
 
