@@ -10,10 +10,9 @@
 // With DRY_RUN=true it packs all four as for npm and uploads nothing, whatever their
 // version is. The pipeline runs that on every pull request.
 
-import { readFileSync } from 'node:fs';
-import { CheckFailed, read, run } from '../../platform/src/lib/run.ts';
+import { CheckFailed, run } from '../../platform/src/lib/run.ts';
+import { readVersion } from './version.ts';
 
-const versionIn = (manifest: string): string => JSON.parse(manifest).version;
 const { DRY_RUN } = process.env;
 
 try {
@@ -21,14 +20,7 @@ try {
   if (DRY_RUN !== undefined && DRY_RUN !== 'true') {
     throw new CheckFailed(`DRY_RUN is "${DRY_RUN}". It can be "true", or left out.`);
   }
-  const before = read('git', ['show', 'HEAD^:./package.json'], 'show');
-  if (before === undefined) {
-    throw new CheckFailed(
-      'The commit before this one is not here. Check out two, with `fetch-depth: 2`.',
-    );
-  }
-  const version = versionIn(readFileSync('package.json', 'utf8'));
-  const isRaised = version !== versionIn(before);
+  const { version, isRaised } = readVersion();
   if (DRY_RUN) {
     // With `--force`, because npm has the version already when it was not raised. A pull
     // request is not on `main`, which pnpm would refuse.
