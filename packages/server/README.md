@@ -274,7 +274,7 @@ A `File` or a `Blob` as the `body` goes along as it is, with its own type. When 
 
 An answer has to be there in full within 15 seconds. What is sent gets a second more for about every 50 kB, so a file of 5 MB has 115 seconds, because a page cannot see how far it has come. For an answer that takes longer, or one that has to be there sooner, give `ask` a `timeout` in whole milliseconds. A change that ran out of time can have happened all the same, as with any `Unreachable`.
 
-An answer without content fits a schema that expects none, such as `z.undefined()`. What was cancelled with `signal` throws what `fetch` throws: an `AbortError`, as long as `abort()` gets no reason of its own. For a limit in time use `timeout` and not a signal: one from `AbortSignal.timeout()` throws a `TimeoutError`, which is reported as a fault. The texts of these errors leave out what follows the `?` in the address, because the page can report them.
+An answer without content fits a schema that expects none, such as `z.undefined()`. What was cancelled with `signal` throws what `fetch` throws: an `AbortError`, as long as `abort()` gets no reason of its own. For a limit in time use `timeout` and not a signal: one from `AbortSignal.timeout()` throws a `TimeoutError`, and not an `Unreachable`. The texts of these errors leave out what follows the `?` in the address, because the page can report them.
 
 ### With TanStack Query
 

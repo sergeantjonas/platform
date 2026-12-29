@@ -5,7 +5,7 @@ export type SelectProps = Omit<ComponentProps<'select'>, keyof AroundProps> & Ar
 
 /**
  * Lets someone choose from a list. Its children are the browser's own `<option>`s. When the
- * chosen one goes, it stays in the list until someone chooses another one.
+ * chosen one goes, it stays in the list, and stays chosen.
  */
 export function Select({ children, ...props }: SelectProps) {
   const { around, label, below, field } = useAround(props);
