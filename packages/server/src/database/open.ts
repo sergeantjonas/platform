@@ -7,6 +7,7 @@ import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
 import { type DatabaseCheck, setDatabaseCheck } from '../database-check.ts';
 import type { Server } from '../schemas.ts';
+import { clientThatAsks } from './client.ts';
 import { connectionTo, readDatabaseUrl } from './connection.ts';
 
 /** What `openDatabase` returns: `Database<typeof schema>`. */
@@ -14,9 +15,10 @@ export type Database<Schema extends Record<string, unknown>> = NodePgDatabase<
   ExtractTablesWithRelations<Record<never, never>, ExtractTablesFromSchema<Schema>>
 > & { $client: Pool };
 
-// Postgres has 20 places. During a deploy the old version and the check of the
-// new one both take these and one for `/health`, beside the migration, the
-// nightly dump and the administrator.
+// Postgres has 20 places, and keeps 3 for its administrator. During a deploy the
+// old version and the check of the new one both take these and one for `/health`,
+// beside the nightly dump and a person who looks. So 6 would fit too, and that is
+// not faster: Postgres has one processor.
 const CONNECTIONS = 5;
 
 // A server that stops waits for its requests, and gives up after 8 seconds. One
@@ -50,8 +52,20 @@ export function openDatabase<Schema extends Record<string, unknown>>(
   }
   const connection = connectionTo(url ?? NOWHERE);
 
+  const health = new Pool({
+    ...connection,
+    max: 1,
+    connectionTimeoutMillis: CHECK_STEP_MS,
+    query_timeout: CHECK_STEP_MS,
+    // Stays open, so a check does not have to sign in first.
+    idleTimeoutMillis: 0,
+  });
+  health.on('error', () => {});
+  setDatabaseCheck(app, checkWith(health, app));
+
   const pool = new Pool({
     ...connection,
+    Client: clientThatAsks(health, (message) => app.log.warn(message)),
     max: CONNECTIONS,
     // One stays, so a quiet site does not sign in again for every visit: 0.1
     // against 2 ms for a small query, measured on the laptop.
@@ -68,20 +82,10 @@ export function openDatabase<Schema extends Record<string, unknown>>(
   });
   pool.on('error', () => {});
 
-  const health = new Pool({
-    ...connection,
-    max: 1,
-    connectionTimeoutMillis: CHECK_STEP_MS,
-    query_timeout: CHECK_STEP_MS,
-    // Stays open, so a check does not have to sign in first.
-    idleTimeoutMillis: 0,
-  });
-  health.on('error', () => {});
-  setDatabaseCheck(app, checkWith(health, app));
-
   // By now every request has its answer.
   app.addHook('onClose', async () => {
-    await Promise.all([pool.end(), health.end()]);
+    await pool.end();
+    await health.end();
   });
 
   return drizzle({ client: pool, relations: defineRelations(schema) }) as Database<Schema>;
