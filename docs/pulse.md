@@ -406,4 +406,4 @@ Between steps 14 and 15, Engram and vyoh.gg move onto the platform. Step 14 need
 | `signIn` for a project on argus, or a demo of the console for visitors | the first one that needs it |
 | `status.vyoh.gg` as an app of our own | to be discussed |
 | `vyoh` under the same Ansible code as argus | a job of its own. Until then its files are put there by hand |
-| Which project runs which version of our packages | with the next version of the console |
+| Which project runs which version of our packages | once the reports to pulse name the versions |
