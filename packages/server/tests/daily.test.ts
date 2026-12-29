@@ -1,6 +1,7 @@
 import { createServer } from '@vyoh/server';
 import { jobs, openDatabase } from '@vyoh/server/database';
 import { daily } from '@vyoh/server/jobs';
+import { Client } from 'pg';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import { startPostgres, until } from './postgres.ts';
 
@@ -14,16 +15,24 @@ const TABLE = `create table jobs (name text primary key, started_at timestamptz 
   ended_at timestamptz, error text, tries integer default 1 not null);
   alter table jobs owner to app;`;
 let database: string;
+let url: string;
+/** `LOOK_AGAIN_MS` of `daily`. */
+const PAUSE_MS = 30_000;
+/** How many looks have ended, because the pause comes right after one. */
+let looks = 0;
 beforeEach(async () => {
   const made = await postgres.make();
-  database = made.database;
-  vi.stubEnv('DATABASE_URL', made.url);
+  ({ database, url } = made);
+  vi.stubEnv('DATABASE_URL', url);
   await postgres.ask(TABLE, database);
   // Only the date, because `pg` needs its timers. The half minute between two looks is short.
   vi.useFakeTimers({ toFake: ['Date'] });
   const { setTimeout: real } = globalThis;
-  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((what: () => void, ms?: number) =>
-    real(what, ms === 30_000 ? 5 : ms)) as typeof setTimeout);
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((what: () => void, ms?: number) => {
+    if (ms !== PAUSE_MS) return real(what, ms);
+    looks += 1;
+    return real(what, 5);
+  }) as typeof setTimeout);
 });
 afterEach(async () => {
   await Promise.all([...running].map((stop) => stop()));
@@ -35,8 +44,24 @@ afterEach(async () => {
 const running = new Set<() => Promise<void>>();
 type Do = (stop: AbortSignal) => Promise<void>;
 
-/** Starts a server with a job at this moment, and says when the job ran. */
-async function startAt(
+/**
+ * Waits for a look that began after this and has ended. The first to end can have begun
+ * before it. It counts the looks of all servers, so only one of them can be looking.
+ */
+async function settle() {
+  const before = looks;
+  await until(async () => looks >= before + 2, 30);
+}
+
+/** Starts a server with a job at this moment, and waits until it has looked. */
+async function startAt(moment: string, options?: Options) {
+  const app = await startOnly(moment, options);
+  await settle();
+  return app;
+}
+
+/** Does not wait, for a job that never looks or whose look does not end by itself. */
+async function startOnly(
   moment: string,
   { at = '03:30', work = async () => {}, needsSecrets }: Options = {},
 ) {
@@ -61,15 +86,9 @@ async function startAt(
     await app.close();
   };
   running.add(stop);
-  /** Lets it look a few times. */
-  const settle = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  };
-  await settle();
   return {
     ran,
     stop,
-    settle,
     until: async (next: string) => {
       vi.setSystemTime(next);
       await settle();
@@ -118,36 +137,44 @@ test('a new job runs at the first start', async () => {
 
 test('with example secrets, a job that calls others does not run', async () => {
   vi.stubEnv('EXAMPLE_SECRETS', 'true');
-  const calls = await startAt('2026-12-28T15:00:00Z', { needsSecrets: true });
-  expect(calls.ran).toEqual([]);
-  expect(await calls.row()).toBeUndefined();
+  const calls = await startOnly('2026-12-28T15:00:00Z', { needsSecrets: true });
   expect((await startAt('2026-12-28T15:00:00Z')).ran).toHaveLength(1);
+  // The second server has looked by now, and this one started before it.
+  expect(calls.ran).toEqual([]);
 });
 
+/** Stops the server while its job waits for the table, and then lets go of the table. */
+async function stopWhileItWaits(mode: 'share' | 'access exclusive') {
+  const holder = new Client({ connectionString: url });
+  await holder.connect();
+  await holder.query(`begin; lock table jobs in ${mode} mode`);
+  const abort = vi.spyOn(AbortController.prototype, 'abort');
+  try {
+    const { ran, stop } = await startOnly('2026-12-28T15:00:00Z');
+    await until(async () => {
+      const waiting = `select count(*) from pg_locks
+        where relation = 'jobs'::regclass and not granted`;
+      return (await postgres.ask(waiting, database)) !== '0';
+    });
+    const stopping = stop();
+    await until(async () => abort.mock.calls.length > 0);
+    await holder.query('commit');
+    await stopping;
+    return ran;
+  } finally {
+    await holder.end();
+  }
+}
+
 test('a stop while it writes down the start does not begin the work', async () => {
-  await postgres.ask(
-    `create function slow() returns trigger language plpgsql as
-     'begin perform pg_sleep(0.5); return new; end';
-     create trigger slow before insert on jobs for each row execute function slow();`,
-    database,
-  );
-  const { ran, stop } = await startAt('2026-12-28T15:00:00Z');
-  await stop();
-  expect(ran).toEqual([]);
+  // It can still read the table.
+  expect(await stopWhileItWaits('share')).toEqual([]);
   // It was written down, so it did stop halfway.
   expect(await postgres.ask('select tries, ended_at is null from jobs', database)).toBe('1|t');
 });
 
 test('a stop while it reads the last run writes down no start', async () => {
-  const locked = postgres.ask('begin; lock table jobs; select pg_sleep(1); commit', database);
-  await until(async () => {
-    const locks = `select count(*) from pg_locks where relation = 'jobs'::regclass`;
-    return (await postgres.ask(locks, database)) !== '0';
-  });
-  const { ran, stop } = await startAt('2026-12-28T15:00:00Z');
-  await stop();
-  await locked;
-  expect(ran).toEqual([]);
+  expect(await stopWhileItWaits('access exclusive')).toEqual([]);
   expect(await postgres.ask('select count(*) from jobs', database)).toBe('0');
 });
 
@@ -212,16 +239,16 @@ test('what a stop cut off is done again, and counts as failed after three times'
   const work: Do = (stop) =>
     new Promise((resolve) => stop.addEventListener('abort', () => resolve()));
   for (const tries of [1, 2, 3]) {
-    const app = await startAt('2026-12-28T03:00:00Z', { work });
-    expect(app.ran).toHaveLength(1);
+    const app = await startOnly('2026-12-28T03:00:00Z', { work });
+    await until(async () => app.ran.length === 1);
     expect(await app.row()).toMatchObject({ tries, endedAt: null });
     await app.stop();
   }
   const last = await startAt('2026-12-28T03:10:00Z', { work });
   expect(last.ran).toEqual([]);
   expect(await last.row()).toMatchObject({ error: 'It was cut off 3 times.' });
-  await last.until('2026-12-29T03:00:00Z');
-  expect(last.ran).toHaveLength(1);
+  vi.setSystemTime('2026-12-29T03:00:00Z');
+  await until(async () => last.ran.length === 1);
   expect(await last.row()).toMatchObject({ tries: 1, endedAt: null });
 });
 
@@ -229,8 +256,7 @@ test('a database that was away when the job ended still hears of it, once', asyn
   const work = async () => {
     await postgres.ask('alter table jobs rename to gone', database);
   };
-  const { ran, settle, row } = await startAt('2026-12-28T03:00:00Z', { work });
-  await settle();
+  const { ran, row } = await startAt('2026-12-28T03:00:00Z', { work });
   await postgres.ask('alter table gone rename to jobs', database);
   await settle();
   expect(ran).toHaveLength(1);
@@ -239,7 +265,7 @@ test('a database that was away when the job ended still hears of it, once', asyn
 
 test('without its table, it does not run', async () => {
   await postgres.ask('drop table jobs', database);
-  const { ran, settle } = await startAt('2026-12-28T03:00:00Z');
+  const { ran } = await startAt('2026-12-28T03:00:00Z');
   expect(ran).toEqual([]);
   await postgres.ask(TABLE, database);
   await settle();
