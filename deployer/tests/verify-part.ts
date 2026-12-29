@@ -15,12 +15,13 @@ const DEPLOYS = [
 ];
 
 const part = partOfJob(['deploys', 'others']);
-// Two of these files have their tests one after the other, so at most twelve run at the same
-// time. That is less than all files together had, so Docker has room for the networks.
+// More tests of a file at the same time than vitest.config.ts allows, because fewer slow
+// files run beside each other here. Docker has room for about 30 networks. The first part
+// had 20 at most, and the other 14 with three tests at a time (2026-12-29).
 const args =
   part === 'deploys'
     ? [...DEPLOYS, '--maxConcurrency=5']
-    : DEPLOYS.flatMap((file) => ['--exclude', file]);
+    : [...DEPLOYS.flatMap((file) => ['--exclude', file]), '--maxConcurrency=4'];
 try {
   run('vitest', ['run', ...args, '--exclude', '**/*.image.test.ts']);
 } catch (error) {

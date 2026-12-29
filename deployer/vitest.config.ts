@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     // Those that use the deployer's own image end in `.image.test.ts`. The pipeline
     // runs them in the job that builds it, and the others in the parts of
-    // tests/verify-part.ts, which has a higher `maxConcurrency` for one of them.
+    // tests/verify-part.ts, which have a higher `maxConcurrency`.
     include: ['tests/**/*.test.ts'],
     globalSetup: 'tests/versions.ts',
     // Room for all the slow files of the job with the image. They mostly wait, and
