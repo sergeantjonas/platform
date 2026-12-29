@@ -137,6 +137,31 @@ test('goes with the keyboard, and says the moment in words', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Back to now' })).toBeDisabled();
 });
 
+test('loses no step of the slider in the moment that it appears', async ({ page }) => {
+  await page.addInitScript(() => {
+    // React listens to the moment in a next piece of work. It does that piece at once when
+    // the first one was quick, so here each one seems to take long.
+    let time = 0;
+    performance.now = () => {
+      time += 10;
+      return time;
+    };
+    // This runs between the two.
+    new MutationObserver((_, observer) => {
+      const slider = document.querySelector<HTMLInputElement>('input[type=range]');
+      if (!slider) return;
+      observer.disconnect();
+      for (let i = 0; i < 3; i++) {
+        slider.stepDown();
+        slider.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
+  await open(page);
+  await expect(shown(page)).toHaveText('97');
+  await expect(slider(page)).toHaveValue('97');
+});
+
 test('stays the same time in another view and with new values, and ends with another period', async ({
   page,
 }) => {
