@@ -178,7 +178,12 @@ The `text` can also be an icon with a word, and the class `ui-choice-icons` then
 const option = (value: View, word: string, icon: IconPath) => ({
   value,
   title: word,
-  text: <><Icon of={icon} /><span>{word}</span></>,
+  text: (
+    <>
+      <Icon of={icon} />
+      <span>{word}</span>
+    </>
+  ),
 });
 ```
 
