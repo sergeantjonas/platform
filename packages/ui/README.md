@@ -107,6 +107,15 @@ Each takes what its element takes in React, such as `className`, `id` and `ref`.
 - **`Disclosure`** is a row that opens, on the browser's own `<details>`. `open` is how it starts: the browser keeps what someone does with it, and React only touches it when `open` itself changes. `onToggle` tells when it opens or closes. Rows with the same `name` close each other, in browsers from September 2024 on. What is in a closed row is rendered too, so load what is heavy in `onToggle`. The lines between rows are the page's own. Give their frame `overflow: hidden` when it has round corners.
 - **`ModeSwitch`** has the choices system, light and dark, and keeps the choice for every site under `vyoh.gg`. Two on one page always say the same. Leave it out of a project whose look has only one mode.
 
+**A button that goes takes the focus along,** such as "Remove" in a row that is then gone. Put the focus on a heading that stays:
+
+```tsx
+flushSync(() => setOpen(undefined)); // of react-dom
+heading.current?.focus(); // <h1 ref={heading} tabIndex={-1}>
+```
+
+A dialog that closes gives the focus back to the button that opened it. With `flushSync` that is over before the heading gets it.
+
 A test finds a choice by its role, as in `page.getByRole('radio', { name: 'Dark' }).check()`.
 
 A test that measures colours in a dialog right after it opens asks for less movement first, with `page.emulateMedia({ reducedMotion: 'reduce' })`. The dialog is still appearing otherwise, and paler.
@@ -327,7 +336,14 @@ const form = useForm(pageSchema, {
 - **When it was not sent,** `form.refusal` is `texts.notSent`, and everything is still there. It can have reached the server all the same, when only the answer was lost. So let the page make the `id` of a new thing, and the server add it once. An error that nobody meant goes to `window` too, where `reportErrors()` hears it. A request that the page itself stopped, with an `AbortController`, does not.
 - **Letters in a number and half a date** get `texts.unreadable`. The browser gives both as empty, and an optional field would pass.
 - **An empty field is left out,** but plain text is `''`. A checkbox is a yes or a no, a `<select multiple>` a list, and a file a `File`. A field that is disabled does not count. Several checkboxes need a name each, such as `tags.0` and `tags.1`, because with one name only the last counts.
-- **A file goes on its own,** as in `ask(address, schema, { body: file })`. JSON has no place for it, and would send `{}`.
+- **A file goes on its own,** as in `ask(address, schema, { body: file })`. JSON has no place for it, and would send `{}`. What belongs to it, such as a title, can go in the same request, as a header: `headers: { 'page-title': encodeURIComponent(title) }`. Use a request of its own for the rest only when a thing without its file is fine, because the answer in between can get lost.
+- **A file that was chosen can change on the disk.** Choosing it again then says nothing, because it has the same name. So empty the field at a click when its file was wrong, with `event.currentTarget.value = ''` in `onClick`. After a change Chrome and Safari cannot read the chosen file any more, and Firefox reads what it is by then (tried in Playwright's engines). So read it once, and check and send what was read.
+- **What a script fills in** tells nobody, such as a file that was dropped on the page. The form then keeps its old error. So send both events after it:
+
+  ```ts
+  for (const type of ['input', 'change']) field.dispatchEvent(new Event(type, { bubbles: true }));
+  ```
+
 - **Draw the form once its values are there.** A `defaultValue` that comes later counts as something that someone typed.
 - **`form.isSending`** stays true until `send` and `done` are both done. Meanwhile nothing is sent a second time. `done` does not run when the form is gone by then.
 - **Rows that come and go, and fields that depend on each other,** are not for this. Take TanStack Form there, for about 18 kB.

@@ -36,6 +36,8 @@ What is unusual here. The README has the commands and the layout.
   address and all below it. An answer is otherwise good for a minute.
 - **A list answers with `items` and `next`,** also when it is short. The page reads it
   with `useInfiniteQuery(pagesOf('/api/…', schema))`.
+- **`validateSearch` of a route names every field,** also one that is `undefined`. The router
+  fills in what is left out with what the address says, unchecked.
 - **Dates come from `@vyoh/server/dates`,** and not from `Intl`, which writes others in
   Safari. A moment has a zone (`z.iso.datetime()`), and a day has none (`z.iso.date()`).
 - **A `GET` never changes anything.** The server refuses a change from a page of another
