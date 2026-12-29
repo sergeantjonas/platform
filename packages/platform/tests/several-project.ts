@@ -130,6 +130,8 @@ export function newSeveralProject(name: string) {
     `#!/bin/sh\ncase "$1" in install*) exit;; esac\nexec "${itself}" "$@"\n`,
     { mode: 0o755 },
   );
+  // Nothing here may reach the real GitHub.
+  writeFileSync(join(own, 'gh'), '#!/bin/sh\necho gh was asked >&2\nexit 1\n', { mode: 0o755 });
   const project = checkoutIn(folder, { ...linked, PATH: `${own}${delimiter}${PATH}` });
   // It has no look, and with this package a test would have to measure one.
   project.remove('node_modules/@vyoh/ui');

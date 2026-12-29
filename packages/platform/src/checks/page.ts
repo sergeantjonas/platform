@@ -10,6 +10,7 @@ import { letIn, needDatabaseImage, ownDatabaseService, PASSWORD } from '../lib/p
 import { builtNow, type Project, readProject } from '../lib/project.ts';
 import { CheckFailed, MB, needDocker, read, run } from '../lib/run.ts';
 import { EXAMPLE_SECRETS } from '../lib/secrets.ts';
+import { WEB } from '../lib/servers.ts';
 import { HEALTHY_WITHIN_SECONDS, PORT, service } from '../lib/service.ts';
 
 const CGROUP = '/sys/fs/cgroup';
@@ -71,7 +72,7 @@ export async function page(): Promise<void> {
     });
     // The address of the project leads to `web`, or to its only container.
     const [only] = running;
-    const web = running.find(({ name }) => name === 'web') ?? only;
+    const web = running.find(({ name }) => name === WEB) ?? only;
     const hasSeveral = running.length > 1;
     if (hasSeveral) await needThisVersion(running, project.commit);
 

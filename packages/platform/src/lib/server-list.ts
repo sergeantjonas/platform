@@ -9,7 +9,7 @@ import { SERVERS } from './servers.ts';
 
 export const LIST = 'projects.json';
 // Kept free on every server for these projects.
-const PORTS = { first: 2100, last: 2199 };
+export const PORTS = { first: 2100, last: 2199 };
 
 // Only what is needed to read it. The deployer checks the rest.
 const listSchema = z.object({
@@ -86,9 +86,15 @@ export function withEntry(text: string, entry: Entry): string {
   return `${text.slice(0, end)},${line}${text.slice(end)}`;
 }
 
-export function freePort(taken: number[]): number {
-  for (let port = PORTS.first; port <= PORTS.last; port += 1) {
-    if (!taken.includes(port)) return port;
+/** The lowest that nothing uses. */
+export function freePorts(count: number, taken: number[]): number[] {
+  const free: number[] = [];
+  for (let port = PORTS.first; port <= PORTS.last && free.length < count; port += 1) {
+    if (!taken.includes(port)) free.push(port);
   }
-  throw new CheckFailed(`every port from ${PORTS.first} to ${PORTS.last} is in use.`);
+  if (free.length === count) return free;
+  const left = free.length === 0 ? 'every one' : `every one but ${free.join(' and ')}`;
+  throw new CheckFailed(
+    `there are not enough free ports: of those from ${PORTS.first} to ${PORTS.last}, ${left} is in use.`,
+  );
 }
