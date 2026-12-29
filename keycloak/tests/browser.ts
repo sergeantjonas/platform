@@ -27,7 +27,20 @@ export function signInAt(project: string, extra: Record<string, string> = {}): s
   return `https://id.vyoh.gg/realms/vyoh/protocol/openid-connect/auth?${query}`;
 }
 
+/**
+ * For a test that types or clicks sooner than a person can. Waits until the page with
+ * this part has loaded, because its scripts listen from then on, and has drawn a frame,
+ * because `autofocus` comes with the first one. WebKit then takes the focus from a field
+ * that already has it, unlike Chromium, and a password ends up in the name.
+ */
+export async function ready(page: Page, part: string): Promise<void> {
+  await page.locator(part).waitFor();
+  await page.waitForLoadState();
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(done)));
+}
+
 export async function fillIn(page: Page, fields: Record<string, string>): Promise<void> {
+  await ready(page, `#${Object.keys(fields)[0]}`);
   for (const [id, value] of Object.entries(fields)) await page.locator(`#${id}`).fill(value);
   await page.locator('[type="submit"]').click();
 }

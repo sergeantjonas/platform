@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, inject, onTestFinished, test } from 'vitest';
 import { readImage } from '../scripts/lib/image.ts';
-import { addDevice, backAt, fillIn, launch, signInAt, tokensAt } from './browser.ts';
+import { addDevice, backAt, fillIn, launch, ready, signInAt, tokensAt } from './browser.ts';
 import { Front } from './front.ts';
 import { Server } from './server.ts';
 import { Admin, PROJECT, Visitor } from './visitor.ts';
@@ -37,6 +37,7 @@ test('an account of the previous version still signs in, also with its passkey',
   await page.goto(signInAt('hello'));
   await fillIn(page, { username: 'ann', password: 'made for ann' });
   await fillIn(page, { 'password-new': 'chosen', 'password-confirm': 'chosen' });
+  await ready(page, '#registerWebAuthn');
   await page.locator('#registerWebAuthn').click();
   await backAt(page, 'hello');
   const ann = await tokensAt(server, page);

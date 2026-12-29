@@ -14,7 +14,16 @@ import { checkLook } from '../../packages/ui/src/check-look.ts';
 import { readImage } from '../scripts/lib/image.ts';
 import { writeLook } from '../scripts/lib/look.ts';
 import { buildTheme } from '../theme/build.ts';
-import { addDevice, backAt, type Engine, fillIn, launch, SIZES, signInAt } from './browser.ts';
+import {
+  addDevice,
+  backAt,
+  type Engine,
+  fillIn,
+  launch,
+  ready,
+  SIZES,
+  signInAt,
+} from './browser.ts';
 import { Front } from './front.ts';
 import { ADDRESS, ADMIN_ADDRESS, Server } from './server.ts';
 import { Admin, PROJECT } from './visitor.ts';
@@ -244,6 +253,7 @@ describe.concurrent('signing in', () => {
       await fillIn(page, { 'password-new': 'chosen', 'password-confirm': 'chosen' });
 
       // Nobody touches the device, and then someone does.
+      await ready(page, '#registerWebAuthn');
       await page.locator('#registerWebAuthn').click();
       await page.getByRole('heading', { name: 'The passkey did not work' }).waitFor();
       await page.waitForLoadState();
@@ -252,6 +262,7 @@ describe.concurrent('signing in', () => {
       expect(await ground(page)).toBe(GROUNDS[project].light);
       await addDevice(page);
       await page.locator('#kc-try-again').click();
+      await ready(page, '#registerWebAuthn');
       page.once('dialog', (asked) => asked.accept('My laptop'));
       await page.locator('#registerWebAuthn').click();
       await backAt(page, project);
@@ -295,6 +306,7 @@ describe.concurrent('signing in', () => {
   }) => {
     const { page } = await open('chrome');
     await page.goto(signInAt('hello'));
+    await ready(page, '#username');
     const names: unknown[] = [];
     for (let step = 0; step < 5; step++) {
       names.push(
