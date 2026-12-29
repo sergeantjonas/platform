@@ -1,6 +1,6 @@
 # Sign-in
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 and 2 of the build steps at the end are done: the image with the sign-in page is in [`keycloak/`](../keycloak), and the pipeline builds, tests and uploads it. The other steps come after pulse ([`pulse.md`](pulse.md)), and nothing runs on the server before that.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 3 of the build steps at the end are done. The image with the sign-in page is in [`keycloak/`](../keycloak), and it runs on `vyoh` since 2026-12-29, at `id.vyoh.gg`. No project uses it yet: that starts with the gate, in steps 4 and 5.
 
 One account works in every project, on both servers, and each project decides what a person may do there. Keycloak handles the accounts at `id.vyoh.gg`. A project only for the owner gets sign-in without any code. A project that has to know who someone is says `signIn: true` and uses `@vyoh/server/sign-in`.
 
@@ -28,7 +28,7 @@ flowchart LR
     nginx -->|id.vyoh.gg| keycloak[Keycloak] --> db[(its Postgres)]
     nginx -->|"projects for me: is this the owner?"| gate[the gate]
     nginx --> project[a project]
-    settings["settings, runs once"] --> keycloak
+    settings["settings, after every start"] --> keycloak
     deployer -->|registers projects and both gates| keycloak
   end
   subgraph second["vyoh-argus"]
@@ -43,23 +43,25 @@ Keycloak, its Postgres and the gate of `vyoh` run from a Compose file in `infra`
 
 **Keycloak's image** holds the program, our sign-in page, the settings file and keycloak-config-cli, the tool that brings those settings in. The settings file is public, so it holds no secrets and no mail addresses.
 
-**Memory.** Keycloak gets 256 MB of heap within a limit of 768 MB. Its documentation counts on 1250 MB, for 10,000 people who are signed in. In the trial it used 353 MB when idle and 435 MB at most during 240 sign-ins. More of them take more: with the image of step 1 it was 555 MB after 3,150 sign-ins, ten at a time, and it hardly grew any more by then. Docker can show up to 200 MB on top of that. Those are Keycloak's files, which the kernel remembers and lets go when there is no room. So an alarm has to look at `anon` in the container's `memory.stat`. `vyoh` had 5.5 GB available on 2026-12-27.
+**Memory.** Keycloak gets 256 MB of heap within a limit of 768 MB. Its documentation counts on 1250 MB, for 10,000 people who are signed in. In the trial it used 353 MB when idle and 435 MB at most during 240 sign-ins. More of them take more: with the image of step 1 it was 555 MB after 3,150 sign-ins, ten at a time, and it hardly grew any more by then. Docker can show up to 200 MB on top of that. Those are Keycloak's files, which the kernel remembers and lets go when there is no room. So an alarm has to look at `anon` in the container's `memory.stat`. `vyoh` had 5.6 GB available before Keycloak came, and 5.0 GB with it.
 
 **One Keycloak, so no cluster.** Keycloak expects others of its kind by default. After it was killed, it waited for its former self and took 60 seconds to start. With the setting `cache=local` that was 4.5 seconds. The documentation calls that setting one for development and tests. What it gives up is sharing with a second Keycloak, and there is none. Sessions are in Postgres either way: someone who was signed in before a kill was still signed in after it. The setting only counts when Keycloak starts. In the build it is ignored without a word, so a test looks at how long a start after a kill takes.
 
 **Its Postgres** has the image and the limits of a project's database, with 256 MB and 20 connections. Keycloak may open 10 connections and used 3. By default it may open 100.
 
 - The volume has the label `gg.vyoh.database-of` with the value `keycloak`, and the database and its owner are both called `app`. The nightly backup finds a database by that label on its volume and expects that name. In the trial the platform's own backup code found it, dumped it in 0.1 seconds and tested the dump in 2.6 seconds, without a change.
-- The Postgres image makes the data at its first start. When that is cut off, the data can be wrong (see [`database.md`](database.md)). It happens once, by hand and before there is an account, so then the volume is removed and it starts again.
+- The empty database is made by a script in `infra`, with the same steps as the deployer's for a project, and not by the first start of the Postgres image. When that first start is cut off, the data can be wrong (see [`database.md`](database.md)). The script can be cut off and be done again.
 
-**Only what sign-in needs is public.** Nginx lets through `/resources/` and, under `/realms/vyoh/`, the sign-in, the address where programs read Keycloak's details, its public keys, and the address for tokens and the hourly check. Everything else is a 404: `/admin`, the realm `master`, the pages where people manage their account, and the one where programs can register themselves. `/health` and `/metrics` are on a port that is not published. In the trial everything under `/realms/vyoh/` was open and the rest was closed, so the narrower list still has to be tried.
+**Only what sign-in needs is public.** Nginx lets through `/resources/` and, under `/realms/vyoh/`, the sign-in, the address where programs read Keycloak's details, its public keys, and the address for tokens and the hourly check. Everything else is a 404: `/admin`, the realm `master`, the pages where people manage their account, and the one where programs can register themselves. `/health` and `/metrics` are on a port that is not published. Six more are open: two for signing out, and four that the admin page asks for at the public address and stays empty without. A script in `infra` tries 138 addresses, ways of writing them and ports.
 
 The gate on argus uses the last ones too, and asks over the internet. So the list is tried from argus as well.
+
+**One address gets 5 visits a second** to the sign-in page, and nginx answers 429 above that. Keycloak remembers every visit for half an hour. In a trial, 95,000 visits from one address filled its memory in two and a half minutes, and a page then took half a minute. Many computers at once can still do that.
 
 **The admin page** goes over ssh:
 
 ```sh
-ssh -L 2200:127.0.0.1:2200 vyoh
+ssh -N -L 2200:127.0.0.1:2200 vyoh
 ```
 
 It is then at `http://localhost:2200/admin/vyoh/console`, and the owner signs in there with their normal account. This worked in the engines of Chrome and Safari, with a password. A new passkey for a new device is asked for there too: Keycloak then wants it at the next sign-in. The admin page of the realm `master` does not work this way, because its sign-in is at the public address and closed there. A stolen session of the owner cannot reach the admin functions from outside, and what a project gets to see says only `owner`, also for someone with admin rights.
@@ -68,7 +70,7 @@ It is then at `http://localhost:2200/admin/vyoh/console`, and the owner signs in
 
 ## Settings from code
 
-[`keycloak/settings.yaml`](../keycloak/settings.yaml) says how long someone stays signed in, that passkeys are on and belong to `id.vyoh.gg`, which look to use, that there is a role `owner`, and what the deployer may do. keycloak-config-cli reads it once after every start and then stops. It changes only what the file names. In the trial it set up an empty Keycloak in 3 seconds, and a second run left the registration of a project alone.
+[`keycloak/settings.yaml`](../keycloak/settings.yaml) says how long someone stays signed in, that passkeys are on and belong to `id.vyoh.gg`, which look to use, that there is a role `owner`, and what the deployer may do. keycloak-config-cli reads it once after every start and then stops. On the server it runs in a container that waits for the next start of Keycloak, whoever caused it, and pulse tells when it keeps failing. It changes only what the file names. In the trial it set up an empty Keycloak in 3 seconds, and a second run left the registration of a project alone.
 
 - By default the tool skips a file that it has seen before. A setting that was changed by hand then stayed, and a new secret did not get in. With `IMPORT_CACHE_ENABLED=false` both were put right.
 - By default, anyone can offer a password at a public address of Keycloak without the sign-in page, through its own registration `admin-cli`. The file switches that off, because a second factor would not count there later.
@@ -199,7 +201,7 @@ That page is always there, also when Keycloak works. So the emergency password i
 - Before every update a command makes a dump. The way back is that dump with the previous image. In the trial 26.7.5 also ran on the newer data, but nothing in the documentation that was read promises that.
 - Keycloak brought out eleven versions between 9 July and 21 December 2026, some of them for security problems. So the bot matters here.
 
-**A restore** is done by hand, with commands in the README of `infra`: stop Keycloak, restore the dump in an empty database, start it. `platform backup restore` only works for projects on the list. In the trial Keycloak was back 4 seconds after the restore, with the same accounts, ids and signing keys.
+**A restore** is done by hand, with commands in the README of `infra`: stop Keycloak, restore the dump in an empty database, start it. `platform backup restore` only works for projects on the list. In the trial Keycloak was back 4 seconds after the restore, with the same accounts, ids and signing keys. The first real backup was restored in a copy on the day that Keycloak went live.
 
 **On a new server** the restored database still has the old key of the settings tool, so the tool cannot sign in with the new one. A command of Keycloak, `bootstrap-admin service`, makes a second key before the start. With that one the old key gets the new secret, and the second one is removed again. After that the settings and the deployer put the other new secrets in. This was done in the trial. The old secret worked until it was replaced, which matters when the old server was broken into.
 
@@ -244,7 +246,14 @@ Each step fits one session. What goes to the server or to `infra` waits for a ye
    - A first visit is 47.8 kB in 10 files. The owner looked at every page, and signed in with a passkey on the laptop.
    - The rule for the browser holds for Keycloak's admin page too. That one has another address and asks for its tokens at the public one, so `id.vyoh.gg` is in the rule by name. Without that the admin page did not open.
    - The page where people manage their own account does not work with these settings, with or without that rule. It comes with the first users from outside.
-3. **Keycloak on the server.** The Compose file, the script for the secrets, the nginx entry and the README, in `infra`. Compose runs the settings only when someone calls it, so something else has to do that when Docker starts Keycloak again by itself, or the server starts. Done when the owner signs in at `id.vyoh.gg` with a passkey, in Safari too, and opens the admin page over ssh. A setting that was changed by hand is put back after a restart of the server. A list of addresses that have to be closed is closed, and what the gate on argus needs is open, both tried from argus too. The nightly backup names `keycloak`, and its dump is restored in a copy with other secrets. Memory and start time are measured there, because the numbers above are from a laptop with another kind of processor. Pulse watches `id.vyoh.gg`, as one more address in its code, and the status page does not. The backup shows in the console by itself. The page of nginx for when Keycloak is down has the colours in itself, and a font of the system.
+3. **Keycloak on the server.** Done on 2026-12-29. The Compose file, the script for the secrets, the nginx entry and the README, in `infra`. Compose runs the settings only when someone calls it, so a container that waits brings them in after every start of Keycloak. Done when the owner signs in at `id.vyoh.gg` with a passkey, in Safari too, and opens the admin page over ssh. A setting that was changed by hand is put back after a restart of the server. A list of addresses that have to be closed is closed, and what the gate on argus needs is open, both tried from argus too. The nightly backup names `keycloak`, and its dump is restored in a copy with other secrets. The backup shows in the console by itself. Pulse watches `id.vyoh.gg`, as one more address in its code, and the status page does not show it. The page of nginx for when Keycloak is down has the colours in itself, and a font of the system.
+
+   - **The owner signed in** in Safari with a passkey, and later with the passkey alone, on the laptop and on the phone. The admin page opened over ssh, on the laptop. All 138 addresses were right from the laptop and from argus.
+   - **A start** took 5.7 seconds. After a restart of Keycloak it answered again after 10 seconds, and a setting changed by hand was back 3 seconds later.
+   - **Memory:** Keycloak had 479 MB of its own after the first sign-ins, and 491 at most. The settings tool took 156 MB of its 256.
+   - **The backup** is 256 kB. Restored in a throwaway machine on the laptop, with other secrets, it gave the same account id, password, passkey and signing keys. Pulse's report of that backup names `keycloak`, and the console reads that report. The page itself was not looked at.
+   - **The restart of the whole server** was tried on the laptop only. On `vyoh` only Keycloak was restarted, and the other waits for the next one that is needed.
+   - **The page for when Keycloak is away** does not name the owner's way in yet. That way comes with the gate in step 5, and so do the secrets of both gates.
 4. **The gate, in `platform`.** Its image with our look, and the deployer that registers both gates. Done when the tests cover Keycloak that is away, a restored Keycloak without the registration, a list that changes, a project that moves to the other server, a deployer for argus that registers nothing, two projects that are added at once, a Keycloak that hangs, and a deployer that is stopped in between. Its pages use the look of the platform's own pages. Whether the gate can send a font file is not tried. If it cannot, they use a font of the system.
 5. **The gate on both servers.** The new deployer with its key, the gates, the file with their rules and the nginx entries, in `infra`. All of it runs in a copy on the laptop first: the real entry with the real gate, starting from the entry of the trials. Done when a throwaway project for `me` opens with a passkey and somebody else gets a 403. The 19 requests of the trial do there what they should, against `logs.vyoh.gg` too, and so does a session of more than an hour. The emergency password works while Keycloak is stopped. With `vyoh` unreachable, the one of argus opens the console, also after a restart of its gate. Then the nginx password goes, on both servers. Done when also a choice for light or dark in the console holds on the sign-in page, tried in Safari itself.
 6. **`@vyoh/server/sign-in`,** with the part for the page. Done when its tests cover, against a real Keycloak: a session that ended, a role that was taken away, and an outage of ten seconds, for a session that was just confirmed and for one of two days old. They also cover a session made without the second secret, a request from another site and one from a program, a demo that writes, a route without a rule, and the eight addresses to return to.
@@ -252,7 +261,7 @@ Each step fits one session. What goes to the server or to `infra` waits for a ye
 8. **`@vyoh/platform`, the template and `create`.** The field, the label, the page for the laptop, also in Safari's engine without https, sessions for tests, and the image test. Then the packages are released. Done when this repo's pipeline makes and checks a project with sign-in, and one without it installs nothing new. A command fetches the look of a project, puts the checked copy in `keycloak/looks/` and opens the change. Done when also a trial project shows its own look at sign-in.
 9. **The proof.** Two throwaway projects with `signIn` on the server. Done when signing out in one reaches the other within the hour, and Keycloak and its database are stopped and killed while someone is signed in. Keycloak goes from the previous version to the newest, and back with a dump.
 
-Steps 3 to 9 come after pulse, which comes after the updates that arrive as pull requests. Those change the same packages and template as step 8, and their bot has to propose new versions of the gate, as it does for Keycloak and the tool. The version of Keycloak's Postgres is in `infra` and follows the one in the deployer by hand.
+Steps 3 to 5 come right after step 11 of pulse ([`pulse.md`](pulse.md)) and before Engram moves, because there are projects for `me` already and they share a password. Steps 6 to 9 come after the moves of Engram and vyoh.gg, or sooner when something has to be shared. The updates that arrive as pull requests change the same packages and template as step 8, and their bot has to propose new versions of the gate, as it does for Keycloak and the tool. The version of Keycloak's Postgres is in `infra` and follows the one in the deployer by hand.
 
 `starter.md` changes with the steps: "The project file", "The packages", "The deploy" with Nginx, `launch`, and "Later". `database.md` says that the backups find Keycloak by its label, which stays right. The plan for updates gets a row for the gate.
 
