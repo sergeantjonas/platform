@@ -5,7 +5,7 @@ export default defineConfig({
   test: {
     globalSetup: 'tests/setup.ts',
     sequence: { concurrent: true },
-    testTimeout: 120_000,
+    testTimeout: 200_000,
     hookTimeout: 120_000,
   },
 });

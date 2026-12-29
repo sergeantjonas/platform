@@ -19,7 +19,9 @@ services:
   numbers:
     <<: *strict
     image: ${NUMBERS:?}
-    volumes: ["numbers:/prometheus"]
+    volumes:
+      - numbers:/prometheus
+      - ${FOLDER:?}/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
     ports: ["127.0.0.1::9090"]
     mem_limit: 256m
     memswap_limit: 256m
@@ -33,7 +35,9 @@ services:
   way-in:
     image: nginx:1.31.6-alpine
     depends_on: [logs, numbers]
-    volumes: ["./nginx.conf:/etc/nginx/nginx.conf:ro"]
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${FOLDER:?}/pulse:/pulse:ro
     ports: ["127.0.0.1:${WAY_IN_PORT:?}:80"]
   filter:
     <<: *strict

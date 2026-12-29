@@ -35,6 +35,6 @@ They are files in [`grafana/pages/`](grafana/pages/), and what someone changes i
 The collector tries again without end. Logs wait in Docker and in the system log, and numbers wait in the collector for 8 hours. Prometheus takes them until then. Two things are lost:
 
 - **What the stores refuse with a 4xx.** The collector then drops what it sent.
-- **What the collector held in memory** when it is itself restarted while the stores are away. Alloy's queue on disk for logs is experimental, and lost lines too in a trial (1.23.0, 2026-12-29).
+- **What the collector held in memory** when it is itself restarted while the stores are away. Alloy's queue on disk for logs is experimental, and it also lost lines in a trial (1.23.0, 2026-12-29).
 
 A container that writes more than Docker keeps in one file (10 MB) before the collector reads on loses the oldest part. A collector that is killed, and not stopped, sends the last 10 seconds again.

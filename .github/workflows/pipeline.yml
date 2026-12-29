@@ -194,7 +194,7 @@ jobs:
           overwrite: true # when the job is repeated
           retention-days: 7 # an upload that failed can be repeated for so long
 
-  # The collector, Prometheus and Grafana, tried together. `upload` gets these same images.
+  # The collector, its filter, Prometheus and Grafana, tried together. `upload` gets these same images.
   monitoring:
     runs-on: ubuntu-24.04
     timeout-minutes: 15

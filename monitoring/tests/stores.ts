@@ -73,5 +73,7 @@ export function start(name: string, labels: Labels, script: string) {
     '--label',
     `com.docker.compose.${label}=${value}`,
   ]);
+  // With two ports the collector gets it twice from Docker.
+  flags.push('--publish', '127.0.0.1::80', '--publish', '127.0.0.1::81');
   docker('run', '--detach', '--name', name, ...flags, 'debian:13-slim', 'sh', '-c', script);
 }

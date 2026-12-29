@@ -32,7 +32,7 @@ test('the rule for the image without release dates has the name that the gate us
 });
 
 test('the version of the plugin in Grafana is found', () => {
-  const [, manager] = config.customManagers;
+  const manager = config.customManagers.find((one) => 'extractVersionTemplate' in one);
   const file = 'monitoring/grafana/Dockerfile';
   const text = readFileSync(join(import.meta.dirname, '../..', file), 'utf8');
   expect(file).toMatch(new RegExp(manager?.managerFilePatterns[0]?.slice(1, -1) ?? ''));

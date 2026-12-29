@@ -121,7 +121,7 @@ loki.relabel "system" {
 	// Whole commands are in these lines, so also a value that someone typed in one.
 	rule {
 		source_labels = ["__journal_syslog_identifier"]
-		regex         = "sudo|ansible-.*"
+		regex         = "sudo|audit|CRON|ansible-.*"
 		action        = "drop"
 	}
 
@@ -155,21 +155,43 @@ loki.process "clean" {
 		drop_counter_reason = "command"
 	}
 
-	// What is behind the question mark of a request can be a name or a token.
+	// What is behind the question mark of a request can be a name or a token. It is one when
+	// a "=" follows, or when it is in a request.
 	stage.replace {
-		expression = "(\\?[^\\s\"'\\\\]+)"
+		expression = "(\\?[^\\s\"\\\\=]*=[^\\s\"\\\\]*)"
+		replace    = "?[query]"
+	}
+
+	stage.replace {
+		expression = "(?:\"url\":\"|\\b(?:GET|HEAD|POST|PUT|PATCH|DELETE) )[^\\s\"?]*(\\?[^\\s\"\\\\]+)"
 		replace    = "?[query]"
 	}
 
 	// The names that somebody typed in a sign-in that failed: at Keycloak, and over ssh.
 	stage.replace {
-		expression = "username=\"([^\"]*)\""
+		expression = "username=\"((?:[^\"\\\\]|\\\\.)*)\""
 		replace    = "[name]"
 	}
 
 	stage.replace {
-		expression = "(?:[Ii]nvalid user|Failed [a-z/-]+ for|authenticating user) (.*?) (?:from |[0-9a-fA-F.:]+ port )"
+		expression = "(?:^User|[Ii]nvalid user|illegal user|authenticating user|exceeded for|Failed (?:password|publickey|none|keyboard-interactive/pam) for) (.*?) (?:from |not allowed |[0-9a-fA-F.:]+ port )"
 		replace    = "[name]"
+	}
+
+	stage.replace {
+		expression = "\\buser=([^\\s,;\"]+)"
+		replace    = "[name]"
+	}
+
+	// Postgres writes the values of a row that it refuses.
+	stage.replace {
+		expression = "(?:Key \\(.*?\\)=|Failing row contains )\\((.*)\\)"
+		replace    = "[values]"
+	}
+
+	stage.replace {
+		expression = "parameters: (.*)"
+		replace    = "[values]"
 	}
 
 	// Keys that a program should never write, in the forms that ours have. Before the mail
@@ -180,18 +202,23 @@ loki.process "clean" {
 	}
 
 	stage.replace {
-		expression = "(?i)(?:api/webhooks/|hc-ping\\.com/|bearer |authorization\\W+basic )([^\\s\"']+)"
+		expression = "(?i)(?:api/webhooks/|hc-ping\\.com/|bearer |authorization\\W+basic |x-api-key\\W+|password ')([^\\s\"'\\\\]+)"
 		replace    = "[key]"
 	}
 
 	stage.replace {
-		expression = "(AGE-SECRET-KEY-[0-9A-Z]+)"
+		expression = "(?i)\\bcookie\\\\?\"?: ?\\\\?\"?([^\"\\\\]+)"
 		replace    = "[key]"
 	}
 
-	// Postgres writes a mail address when it is there twice.
 	stage.replace {
-		expression = "([A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+)"
+		expression = "(AGE-SECRET-KEY-[0-9A-Z]+|eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]*)"
+		replace    = "[key]"
+	}
+
+	// It ends in letters, unlike the version in fastify@5.6.1.
+	stage.replace {
+		expression = "([A-Za-z0-9._%+-]+(?:@|%40)(?:[A-Za-z0-9-]+\\.)+[A-Za-z]{2,})\\b"
 		replace    = "[mail]"
 	}
 
@@ -200,10 +227,16 @@ loki.process "clean" {
 		replace    = "[address]"
 	}
 
-	// IPv6, in full or with a "::", and then one that ends with it. A time such as 12:34:56
+	// IPv6, in full or with a "::", also after a word such as "ip6:". A time such as 12:34:56
 	// has neither, and in std::fmt a letter comes before it.
 	stage.replace {
-		expression = "(?i)(?:^|[^0-9a-z_:])((?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}(?::[0-9a-f]{1,4}){1,7}|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})\\b"
+		expression = "(?i)(?:^|[^0-9a-z_:]|[0-9a-z_]*[g-z_][0-9a-z_]*:)((?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,7}(?::[0-9a-f]{1,4}){1,7}|::(?:[0-9a-f]{1,4}:){0,6}[0-9a-f]{1,4})\\b"
+		replace    = "[address]"
+	}
+
+	// One that ends with it. Twice, because the first takes the space between two of them.
+	stage.replace {
+		expression = "(?i)(?:^|[^0-9a-z_:])((?:[0-9a-f]{1,4}:){1,7}:)(?:$|[^0-9a-z_:])"
 		replace    = "[address]"
 	}
 

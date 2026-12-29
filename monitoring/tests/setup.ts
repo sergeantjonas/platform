@@ -18,6 +18,7 @@ export default async function setup(vitest: TestProject) {
   const project = `monitoring-test-${process.pid}`;
   writeFileSync(join(folder, 'key'), 'trial');
   makeSystemLog(folder);
+  standInForPulse(folder);
   const named = readFileSync(join(import.meta.dirname, '../images/Dockerfile'), 'utf8');
   const asIs = (name: string) => {
     const [, image] = new RegExp(`^FROM (\\S+) AS ${name}$`, 'm').exec(named) ?? [];
@@ -57,6 +58,34 @@ export default async function setup(vitest: TestProject) {
   return down;
 }
 
+/** Prometheus with its own settings, but it asks nginx.conf here in the place of pulse. */
+function standInForPulse(folder: string) {
+  const file = join(import.meta.dirname, '../numbers/prometheus.yaml');
+  let settings = readFileSync(file, 'utf8');
+  for (const [real, here] of [
+    ['scheme: https', 'scheme: http'],
+    ['pulse.vyoh.gg', 'way-in:80'],
+    ['credentials_file: /run/secrets/metrics-key', 'credentials: trial'],
+  ] as const) {
+    if (!settings.includes(real)) throw new Error(`prometheus.yaml has no "${real}"`);
+    settings = settings.replace(real, here);
+  }
+  writeFileSync(join(folder, 'prometheus.yaml'), settings);
+  // The names of src/server/metrics.ts in the pulse repo.
+  const server = ['disk_free_bytes', 'disk_bytes', 'memory_available_bytes', 'memory_bytes'];
+  const container = ['memory_bytes', 'memory_limit_bytes', 'cpu_seconds_total', 'restarts_total'];
+  mkdirSync(join(folder, 'pulse'));
+  writeFileSync(
+    join(folder, 'pulse/metrics.txt'),
+    [
+      ...server.map((name) => `vyoh_server_${name}{server="trial"} 1\n`),
+      ...container.map(
+        (name) => `vyoh_container_${name}{server="trial",project="hello",container="app"} 1\n`,
+      ),
+    ].join(''),
+  );
+}
+
 /** A system log in systemd's own form, because a laptop has none. */
 function makeSystemLog(folder: string) {
   const start = (Date.now() - 60_000) * 1000;
@@ -75,7 +104,7 @@ function makeSystemLog(folder: string) {
   writeFileSync(join(folder, 'system.txt'), entries.join(''));
   mkdirSync(join(folder, 'journal'));
   const make = [
-    'apt-get -qq update && apt-get -qq install -y systemd-journal-remote >/dev/null 2>&1',
+    'apt-get -qq update && apt-get -qq install -y systemd-journal-remote >/dev/null',
     'to=/w/journal/$(printf 2%.0s $(seq 32)) && mkdir $to',
     '/usr/lib/systemd/systemd-journal-remote -o $to/system.journal /w/system.txt',
     'chmod -R a+rwX /w/journal',

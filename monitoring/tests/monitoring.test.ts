@@ -13,33 +13,44 @@ const started = ['database', 'second', 'one-off', 'alone', 'visits', 'marks', 'c
 const UNCHANGED = [
   'fine? yes, basic things of 2026-12-29T12:34:56.789Z in version 1.2.3',
   'Server listening at http://localhost:2101/health, from std::fmt and Record::Base',
+  'at run (/app/node_modules/.pnpm/fastify@5.6.1/lib/route.js:3:10), what?! foo?.bar',
 ];
 
 // One line for each place that is masked.
 const MARKED = [
   `GET /a?token=${MARK} from ::ffff:198.51.100.7, 198.51.100.8 and [2001:db8::7]:443`,
-  `type="LOGIN_ERROR", ipAddress="2001:db8:0:0:0:0:0:7", username="${MARK} two"`,
+  `type="LOGIN_ERROR", ipAddress="2001:db8:0:0:0:0:0:7", username="${MARK} \\" ${MARK}"`,
   `Failed password for invalid user ${MARK} from 203.0.113.9 port 22 ssh2`,
   `Connection closed by authenticating user ${MARK} 203.0.113.9 port 22 [preauth]`,
-  `Key (email)=(${MARK}@example.org) already exists`,
+  `User ${MARK} from 203.0.113.9 not allowed because not listed in AllowUsers`,
+  `error: maximum authentication attempts exceeded for ${MARK} from 203.0.113.9 port 22 ssh2`,
+  `pam_unix(sshd:auth): authentication failure; rhost=203.0.113.9 user=${MARK}`,
+  `Key (lower(email::text), name)=(${MARK}@example.org, ${MARK} (x)) already exists`,
+  `Failing row contains (1, ${MARK}, null).`,
+  `parameters: $1 = '${MARK}'`,
+  `mail to ${MARK}@example.org or ${MARK}%40example.org`,
   `https://discord.com/api/webhooks/1/${MARK} and https://hc-ping.com/${MARK}`,
   `postgres://app:${MARK}@database:5432/app`,
   `authorization: Bearer ${MARK}`,
+  `x-api-key: ${MARK} and alter role app password '${MARK}'`,
+  JSON.stringify({ msg: `{"cookie":"a=${MARK}; b=${MARK}"} {"authorization":"Bearer ${MARK}"}` }),
   `AGE-SECRET-KEY-1${MARK.toUpperCase()}`,
   JSON.stringify({ level: 30, req: { url: `/b?c=${MARK}` }, msg: 'request completed' }),
-  'to 2001:db8:: and ::1',
+  'to 2001:db8:: 2001:db9:: and ::1, x-forwarded-for:2001:db8::7 ip6:2001:db8::7',
   ...UNCHANGED,
 ];
 
 beforeAll(() => {
-  const line = 'echo a line; sleep 600';
-  start(name('database'), { project: 'hello_database', service: 'database' }, line);
-  start(name('second'), { project: 'hello', service: 'app', number: '2' }, line);
-  start(name('one-off'), { project: 'hello', service: 'app', oneOff: true }, line);
+  // With the name of this run: a collector sees every container of this machine, also those
+  // of another run.
+  const line = `echo a line of ${project}; sleep 600`;
+  start(name('database'), { project: `${name('hello')}_database`, service: 'database' }, line);
+  start(name('second'), { project: name('hello'), service: 'app', number: '2' }, line);
+  start(name('one-off'), { project: name('hello'), service: 'app', oneOff: true }, line);
   start(name('alone'), {}, line);
   start(name('visits'), { project: 'engram-prod', service: 'web' }, line);
-  const print = MARKED.map((one) => `echo '${one}'`).join('; ');
-  start(name('marks'), { project: 'marks', service: 'app' }, `${print}; sleep 600`);
+  const print = `echo ${Buffer.from(`${MARKED.join('\n')}\n`).toString('base64')} | base64 -d`;
+  start(name('marks'), { project: name('marks'), service: 'app' }, `${print}; sleep 600`);
 });
 
 afterAll(() => {
@@ -47,7 +58,7 @@ afterAll(() => {
 });
 
 test('a container has the name that pulse gives it', async () => {
-  const query = '"a line" | fields server, project, container';
+  const query = `"a line of ${project}" | fields server, project, container`;
   const lines = await until(
     () => logs(query),
     (found) => found.length >= 5,
@@ -55,14 +66,17 @@ test('a container has the name that pulse gives it', async () => {
   const names = lines.filter((one) => one.project).map((one) => `${one.project}/${one.container}`);
   // Those of nameOf() in deployer/src/pulse/containers.ts. Engram's list of visits is not there.
   expect(names.sort()).toEqual(
-    ['hello/database', 'hello/app-2', `hello/${name('one-off')}`, `docker/${name('alone')}`].sort(),
+    ['hello/database', 'hello/app-2', `hello/${name('one-off')}`]
+      .map(name)
+      .concat(`docker/${name('alone')}`)
+      .sort(),
   );
   expect(new Set(lines.map((one) => one.server))).toEqual(new Set(['trial']));
 });
 
 test('what is personal or secret stays on the server', async () => {
   const lines = await until(
-    () => logs('project:=marks | sort by (_time)'),
+    () => logs(`project:=${name('marks')} | sort by (_time)`),
     (found) => found.length === MARKED.length,
   );
   const text = (line: Line) => `${line._msg}${line['req.url'] ?? ''}`;
@@ -71,13 +85,21 @@ test('what is personal or secret stays on the server', async () => {
     'type="LOGIN_ERROR", ipAddress="[address]", username="[name]"',
     'Failed password for [name] from [address] port 22 ssh2',
     'Connection closed by authenticating user [name] [address] port 22 [preauth]',
-    'Key (email)=([mail]) already exists',
+    'User [name] from [address] not allowed because not listed in AllowUsers',
+    'error: maximum authentication attempts exceeded for [name] from [address] port 22 ssh2',
+    'pam_unix(sshd:auth): authentication failure; rhost=[address] user=[name]',
+    'Key (lower(email::text), name)=([values]) already exists',
+    'Failing row contains ([values]).',
+    'parameters: [values]',
+    'mail to [mail] or [mail]',
     'https://discord.com/api/webhooks/[key] and https://hc-ping.com/[key]',
     'postgres://app:[key]@database:5432/app',
     'authorization: Bearer [key]',
+    "x-api-key: [key] and alter role app password '[key]'",
+    '{"cookie":"[key]"} {"authorization":"Bearer [key]"}',
     '[key]',
     'request completed/b?[query]',
-    'to [address] and [address]',
+    'to [address] [address] and [address], x-forwarded-for:[address] ip6:[address]',
     ...UNCHANGED,
   ]);
   expect(await logs(`~"(?i)${MARK}"`)).toEqual([]);
@@ -117,11 +139,10 @@ test('each number that the console draws is there', async () => {
   ]);
 });
 
-test('nothing is missing or double after all kinds of stops', { timeout: 200_000 }, async () => {
+test('nothing is missing or double after all kinds of stops', async () => {
   const script = 'i=0; while :; do i=$((i+1)); echo "count $i"; sleep 0.2; done';
-  start(name('counts'), { project: 'counts', service: 'app' }, script);
-  const counted =
-    'project:=counts | extract "count <n>" | stats count() n, count_uniq(_time) different';
+  start(name('counts'), { project: name('counts'), service: 'app' }, script);
+  const counted = `project:=${name('counts')} | stats count() n, count_uniq(_time) different`;
   await until(
     () => logs(counted),
     ([one]) => Number(one?.n) > 20,
@@ -184,10 +205,14 @@ test('the filter lets the collector ask only what it needs', () => {
   for (const path of ['json', 'archive?path=/etc/hosts', 'export', '../json/../../info']) {
     expect(ask('--path-as-is', `http://docker/containers/${id}/${path}`), path).toBe('403');
   }
-  expect(ask('http://docker/images/json')).toBe('403');
+  for (const path of ['images/json', 'containers/json/../../info', 'networks/x', 'v1.43/info']) {
+    expect(ask('--path-as-is', `http://docker/${path}`), path).toBe('403');
+  }
 });
 
 test('Grafana asks both stores, for each part of its pages', async () => {
+  // The kernel under Docker on a Mac does not count it.
+  const hasPressure = docker('exec', `${project}-way-in-1`, 'ls', '/proc').includes('pressure');
   const grafana = address('grafana', 3000);
   const post = (body: unknown, origin = grafana) =>
     fetch(`${grafana}/api/ds/query`, {
@@ -222,6 +247,15 @@ test('Grafana asks both stores, for each part of its pages', async () => {
       const { results } = (await response.json()) as { results: Record<string, unknown> };
       for (const result of Object.values(results)) {
         expect(result, `${page}: ${title}`).toMatchObject({ status: 200 });
+      }
+      // An empty answer is good too, so a name that nothing has would not show.
+      for (const [metric] of JSON.stringify(targets).matchAll(/\b(?:node|vyoh)_\w+/g)) {
+        if (metric.startsWith('node_pressure_') && !hasPressure) continue;
+        const found = await until(
+          () => numbers(metric),
+          (values) => values.length > 0,
+        );
+        expect(found, `${page}: ${title}: ${metric}`).not.toEqual([]);
       }
     }
   }
