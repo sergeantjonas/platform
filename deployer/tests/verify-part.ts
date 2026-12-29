@@ -17,7 +17,7 @@ const DEPLOYS = [
 const part = partOfJob(['deploys', 'others']);
 // More tests of a file at the same time than vitest.config.ts allows, because fewer slow
 // files run beside each other here. Docker has room for about 30 networks. The first part
-// had 20 at most, and the other 14 with three tests at a time (2026-12-29).
+// had 22 at most, and the other 19 (2026-12-29).
 const args =
   part === 'deploys'
     ? [...DEPLOYS, '--maxConcurrency=5']
