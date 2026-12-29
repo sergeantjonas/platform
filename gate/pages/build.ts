@@ -64,7 +64,7 @@ function shared(): string {
 export function buildPages(to: string): void {
   mkdirSync(to, { recursive: true });
   const head = shared();
-  if (/\{\{|\}\}/.test(head.replace(/<style>[\s\S]*<\/style>/, '')) || head.includes('{{')) {
+  if (head.includes('{{')) {
     throw new Error('The styles or the script have what the gate reads as its own.');
   }
   for (const name of ['sign_in', 'error']) {

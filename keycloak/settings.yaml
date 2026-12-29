@@ -30,7 +30,8 @@ ssoSessionMaxLifespan: 7776000
 # 0: the same for who ticked "Remember me".
 ssoSessionIdleTimeoutRememberMe: 0
 ssoSessionMaxLifespanRememberMe: 0
-# How long the gate goes on after a check that Keycloak did not answer.
+# Shorter than the hour between two checks of the gate, so that a check which Keycloak
+# does not answer ends the session there.
 accessTokenLifespan: 300
 # Two pages of a project may ask with the same key at the same moment.
 revokeRefreshToken: false

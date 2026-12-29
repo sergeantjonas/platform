@@ -34,12 +34,13 @@ The gate believes what nginx tells it, so these belong to the lock:
 - **`Authorization` stays out** of every request to the gate. The gate would take the emergency password there too, at any address and past a limit on the form, and it writes a key that it does not know in its log.
 - **Its cookies stay out** of every request to a project, up to eight, also to one that is open for everybody: it can have been closed before, and the browser then still has them.
 - **Of its own addresses** a browser needs `/oauth2/sign_in`, `/oauth2/start`, `/oauth2/callback` and `/oauth2/sign_out`. `/oauth2/userinfo` says who the owner is, and nothing needs it.
-- **It stops waiting by itself.** When Keycloak takes a question and never answers, neither does the gate, for who has to be checked. Everybody else goes on.
+- **Nginx stops waiting by itself.** When Keycloak takes a question and never answers, neither does the gate, for who has to be checked. Everybody else goes on.
+- **No line end** (`%0A` or `%0D`) in what is behind the question mark of `/oauth2/callback`: the gate writes what is in `error` there in its log, and somebody could add lines of their own.
 
 ## What to know
 
-- **Once an hour** it asks Keycloak whether someone is still signed in. When Keycloak says no, or the role is gone, that ends the session at once. When Keycloak does not answer, it goes on until the token is over, five minutes after it was made: so an hour after the last check it ends.
+- **Once an hour** it asks Keycloak whether someone is still signed in. When Keycloak says no, or the role is gone, that ends the session at once. When Keycloak does not answer that question, it ends too, because the token of the last check is only good for five minutes.
 - **The emergency password** opens one project for an hour, and is then asked again. Such a session has nothing that can be checked.
 - **Opening `/oauth2/sign_in`** ends the session for that project. With Keycloak there, the next page signs in again by itself.
 - **The pages** are in [`pages/`](pages/). `build.ts` puts the styles, the font and the script in the page itself. The gate could send a font file, but only with a rule that lets its address past the sign-in, and `gate.cfg` says what is wrong with that.
-- **What the error page says** follows from the texts of oauth2-proxy itself. The tests go through each, so a new version that says it in other words is red.
+- **What the error page says** follows from the texts of oauth2-proxy itself. The tests go through each, so a new version that says it in other words is red. "Only for the owner" is also what somebody sees whose token was not made for this sign-in.
