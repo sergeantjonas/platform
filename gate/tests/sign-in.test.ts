@@ -194,10 +194,30 @@ test('a round of the deployer changes nothing, or puts all of it right', async (
   const moved = { ...MINE, server: 'vyoh-argus' };
   const more = [project('one.vyoh.gg', 'vyoh'), project('two.vyoh.gg', 'vyoh')];
   await register(moved, OTHER, ...more);
+  // Also when Keycloak gives them in another order.
+  expect(await register(moved, OTHER, ...more)).toEqual([]);
   const back = async (gate: string) => (await settings.client(gate)).redirectUris.toSorted();
   const at = (...hosts: string[]) => hosts.map((host) => `https://${host}/oauth2/callback`);
   expect(await back('gate-vyoh')).toEqual(at('one.vyoh.gg', 'two.vyoh.gg'));
   expect(await back('gate-argus')).toEqual(at(OTHER.address, MINE.address));
+
+  // A server without a project for the owner.
+  await register(OTHER);
+  expect(await back('gate-vyoh')).toEqual([]);
+  expect(await register(OTHER)).toEqual([]);
+
+  // A rule about tokens, which the deployer may not write, does not hold it up.
+  await settings.change('POST', `/clients/${before.id}/protocol-mappers/models`, {
+    name: 'by hand',
+    protocol: 'openid-connect',
+    protocolMapper: 'oidc-hardcoded-claim-mapper',
+    config: { 'claim.name': 'by-hand', 'claim.value': 'yes', 'access.token.claim': 'true' },
+  });
+  await register(MINE, OTHER);
+  const { protocolMappers } = await settings.client('gate-vyoh');
+  expect(protocolMappers).toMatchObject([{ name: 'by hand' }]);
+  const rule = `/clients/${before.id}/protocol-mappers/models/${protocolMappers[0].id}`;
+  await settings.change('DELETE', rule);
 
   // By hand, and as after a restore of an older dump.
   await settings.change('PUT', `/clients/${before.id}`, {

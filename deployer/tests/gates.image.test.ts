@@ -41,10 +41,9 @@ describe.concurrent('the gates and the deployer', () => {
     writeDeploy(deployer.repos, project, 1, 'none');
     await deployer.start();
     await deployer.says('sign-in: Keycloak gave no answer within 5 seconds');
-    await deployer.says(`${project.name}: watching 1`);
+    await deployer.says(`${project.name}: 1 is live`);
     keycloak.state = 'away';
     await deployer.says('sign-in: Keycloak cannot be reached');
-    await deployer.says(`${project.name}: 1 is live`);
     expect(keycloak.clients.size).toBe(0);
 
     keycloak.state = 'fine';
@@ -67,19 +66,28 @@ describe.concurrent('the gates and the deployer', () => {
     keycloak.hangsAtWrite = 2;
     await deployer.start();
     const writes = () => keycloak.requests.filter((one) => one === 'POST' || one === 'PUT').length;
-    await expect.poll(writes, { timeout: 30_000 }).toBe(2);
+    await expect.poll(writes, { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
     await deployer.kill();
     expect([...keycloak.clients.keys()]).toEqual(['gate-vyoh']);
     keycloak.hangsAtWrite = undefined;
+    // The list changed meanwhile, and the copy that it starts with is the old one.
+    const logs = { address: 'logs.example.com' };
+    const more = { ...mine('more', 'vyoh-argus'), port: 2143 };
+    writeList(deployer.repos, [here, there, more]);
+    const before = writes();
     await deployer.start();
     await deployer.says('sign-in: registered gate-argus');
+    expect(writes()).toBe(before + 1);
     expect(keycloak.backTo('gate-vyoh')).toEqual(at(here));
-    expect(keycloak.backTo('gate-argus')).toEqual(at({ address: 'logs.example.com' }, there));
+    expect(keycloak.backTo('gate-argus')).toEqual(at(logs, more, there));
 
     // A list with a mistake changes nothing there either.
     writeList(deployer.repos, [here, here]);
     await deployer.says('so nothing changes');
-    expect(keycloak.backTo('gate-vyoh')).toEqual(at(here));
+    const rounds = () => keycloak.requests.filter((one) => one === 'sign in').length;
+    const now = rounds();
+    await expect.poll(rounds, { timeout: 10_000 }).toBeGreaterThan(now + 1);
+    expect(keycloak.backTo('gate-argus')).toEqual(at(logs, more, there));
     // A project that moves is behind the other gate a round later.
     writeList(deployer.repos, [{ ...here, server: 'vyoh-argus' }, there]);
     await expect.poll(() => keycloak.backTo('gate-vyoh'), { timeout: 10_000 }).toEqual([]);

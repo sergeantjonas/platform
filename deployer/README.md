@@ -116,22 +116,22 @@ It needs more memory with every project, because at its start it asks Docker abo
 
 The Compose file it runs from on the server is in the private repo `infra`. That file runs the [nightly backups](#nightly-backups) too. A second file there sets `SERVER`, because each server has its own. The list is in `infra` as well, so git reads it over ssh with a key. The Compose file sets `GIT_SSH_COMMAND` for it.
 
-| Variable            | Holds                                                                   | Without it                   |
-| ------------------- | ----------------------------------------------------------------------- | ---------------------------- |
-| `SERVER`            | what the list calls the server that it runs on                          | it does not start            |
-| `LIST_REPO`         | the address of the repo with the list, for git                          | it does not start            |
-| `REPOS`             | where the projects' repos are                                           | `https://github.com`         |
-| `REGISTRY`          | where their images are                                                  | `ghcr.io`                    |
-| `INTERVAL_SECONDS`  | the time between two looks at a repo                                    | 60                           |
-| `STATE_DIRECTORY`   | where it keeps what is below                                            | `/state`                     |
-| `BACKUPS_DIRECTORY` | where the dumps of databases go                                         | `/backups`                   |
-| `SECRETS_KEY`       | the file with the private key of `age`                                  | `/run/secrets/secrets-key`   |
-| `PULSE`             | the address of [pulse](#what-it-tells-pulse)                            | it reports nothing           |
-| `PULSE_KEY`         | the file with its key for pulse                                         | `/run/secrets/pulse-key`     |
-| `WAYS_OUT`          | the file with what it needs to [watch pulse](#watching-pulse)           | it does not watch pulse      |
-| `KEYCLOAK`          | the address of Keycloak on this server, for [the gates](#the-gates)     | it registers nothing         |
-| `KEYCLOAK_KEYS`     | the file with its keys for that                                         | `/run/secrets/keycloak-keys` |
-| `ALSO_BEHIND_GATE`  | what is behind a gate and on no list, such as `gate-argus=logs.vyoh.gg` | only the projects            |
+| Variable            | Holds                                                                   | Without it                                            |
+| ------------------- | ----------------------------------------------------------------------- | ----------------------------------------------------- |
+| `SERVER`            | what the list calls the server that it runs on                          | it does not start                                     |
+| `LIST_REPO`         | the address of the repo with the list, for git                          | it does not start                                     |
+| `REPOS`             | where the projects' repos are                                           | `https://github.com`                                  |
+| `REGISTRY`          | where their images are                                                  | `ghcr.io`                                             |
+| `INTERVAL_SECONDS`  | the time between two looks at a repo                                    | 60                                                    |
+| `STATE_DIRECTORY`   | where it keeps what is below                                            | `/state`                                              |
+| `BACKUPS_DIRECTORY` | where the dumps of databases go                                         | `/backups`                                            |
+| `SECRETS_KEY`       | the file with the private key of `age`                                  | `/run/secrets/secrets-key`                            |
+| `PULSE`             | the address of [pulse](#what-it-tells-pulse)                            | it reports nothing                                    |
+| `PULSE_KEY`         | the file with its key for pulse                                         | `/run/secrets/pulse-key`                              |
+| `WAYS_OUT`          | the file with what it needs to [watch pulse](#watching-pulse)           | it does not watch pulse                               |
+| `KEYCLOAK`          | the address of Keycloak on this server, for [the gates](#the-gates)     | it registers nothing                                  |
+| `KEYCLOAK_KEYS`     | the file with its keys for that                                         | `/run/secrets/keycloak-keys`                          |
+| `ALSO_BEHIND_GATE`  | what is behind a gate and on no list, such as `gate-argus=logs.vyoh.gg` | only the projects. With a wrong one it does not start |
 
 Without the key for secrets it still runs, and only a version that names a secret waits. Without the one for pulse it says so in its log and reports nothing.
 
