@@ -1,5 +1,5 @@
 import { once } from 'node:events';
-import { type AddressInfo, createServer as createTcpServer } from 'node:net';
+import { type AddressInfo, connect, createServer as createTcpServer } from 'node:net';
 import { createServer, type Server } from '@vyoh/server';
 import { openDatabase } from '@vyoh/server/database';
 import { eq } from 'drizzle-orm';
@@ -114,6 +114,46 @@ describe('with a database', () => {
     await app.close();
   });
 
+  // The connections stay open, as when the network is gone or Postgres hangs.
+  test.concurrent.for([
+    { what: 'nothing comes through any more', newOnesToo: true },
+    { what: 'only the connections that were there are silent', newOnesToo: false },
+  ])('a query ends in time when $what', async ({ newOnesToo }, { expect }) => {
+    const { app, db, way } = await openNew();
+    const ask = () => db.$count(schema.notes);
+    let goSilent = () => {};
+    const silent = new Promise<void>((resolve) => {
+      goSilent = resolve;
+    });
+    let begun = () => {};
+    const inTransaction = new Promise<void>((resolve) => {
+      begun = resolve;
+    });
+    const change = db.transaction(async (tx) => {
+      await tx.execute(`set local statement_timeout = '1min'`);
+      begun();
+      await silent;
+      await tx.insert(schema.notes).values({ body: 'lost' });
+    });
+    await Promise.all([ask(), inTransaction]);
+    // Then the connection of `/health` is one of those that go silent.
+    if (newOnesToo) await app.inject('/health');
+
+    way.close(newOnesToo);
+    goSilent();
+    const since = performance.now();
+    const ended = await Promise.allSettled([ask(), change]);
+    const took = performance.now() - since;
+    expect(took).toBeGreaterThan(3_900);
+    // Beside the 2 seconds that a query can wait for a connection.
+    expect(took).toBeLessThan(6_000);
+    expect(ended.map(({ status }) => status)).toEqual(['rejected', 'rejected']);
+
+    way.open();
+    expect(await ask()).toBe(0);
+    await app.close();
+  });
+
   // A restore stops the project and then renames its database.
   test.concurrent.for([
     { path: '/slow', signal: 'SIGTERM', ends: 'at the limit of the query', code: 0 },
@@ -150,14 +190,45 @@ describe('with a database', () => {
       'set role app; create table notes (id int generated always as identity primary key, body text not null)',
       database,
     );
+    const way = await wayTo(url);
     // Read when the database is opened, so tests at the same time do not mix.
-    process.env.DATABASE_URL = url;
+    process.env.DATABASE_URL = way.url;
     const app = create();
     const db = openDatabase(app, schema);
     delete process.env.DATABASE_URL;
-    return { database, app, db };
+    return { database, app, db, way };
   }
 });
+
+/** Passes everything on to the database, until it is closed. */
+async function wayTo(url: string) {
+  const { hostname, port } = new URL(url);
+  const ways = new Set<object>();
+  const silent = new Set<object>();
+  let closed = false;
+  const server = createTcpServer((app) => {
+    const database = connect(Number(port), hostname);
+    ways.add(app);
+    if (closed) silent.add(app);
+    app.on('data', (data) => silent.has(app) || database.write(data));
+    database.on('data', (data) => silent.has(app) || app.write(data));
+    app.on('error', () => {}).on('close', () => database.destroy());
+    database.on('error', () => {}).on('close', () => silent.has(app) || app.destroy());
+  }).listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  server.unref();
+  const own = String((server.address() as AddressInfo).port);
+  return {
+    url: url.replace(`:${port}/`, `:${own}/`),
+    close: (newOnesToo: boolean) => {
+      for (const way of ways) silent.add(way);
+      closed = newOnesToo;
+    },
+    open: () => {
+      closed = false;
+    },
+  };
+}
 
 describe('without an answer', () => {
   afterEach(() => vi.unstubAllEnvs());
