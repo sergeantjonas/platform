@@ -100,7 +100,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `tailwind.css` | `tokens.css` and `ui.css`, and the names for Tailwind |
 | `looks/neutral.css` | the look that a project starts with |
 | `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licenses, and its brief beside it |
-| `icon` | draws one of the icons, in React |
+| `icon`, `icon-button` | draws one of the icons, and a button with only an icon, in React |
 | `icons` | every icon of Lucide as one string, for pages with and without React. A build keeps only the ones that a page imports |
 | `vite` | the plugin: it puts `mode.js` in the page, holds the page in the mode of a look with only one, has the setting for Vite, and writes `/licenses.txt` with the licenses of all that is in the page |
 | `button`, `field`, `select`, `checkbox`, `dialog`, `disclosure`, `mode-switch` | the parts in React. `field` has a line of text and a larger one, and `disclosure` is for rows that open |
@@ -116,13 +116,15 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 
 **The parts are styled with plain CSS classes** that read only tokens. Keycloak can pass a class name to a page and nothing else, so a variant is a class too: `ui-button ui-button-primary`. A class of Tailwind in a project wins over them.
 
-**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.46, the dialog 0.29, and field, select and checkbox 0.75 together. The CSS of all parts together adds 4.1 kB to its styles. It stays one file: the sign-in page would save about 2 kB of its 50 without the parts that it does not use.
+**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.8, the dialog 0.29, and field, select and checkbox 0.75 together. The CSS of all parts together adds 4.3 kB to its styles. It stays one file: the sign-in page would save about 2 kB of its 50 without the parts that it does not use.
 
 **The open list of a select** has our look in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system, below a field that looks the same everywhere. A select of Base UI has its look in every browser, for 43 kB.
 
 **A part has no words of its own.** The app gives them, also for an error, so that a page can be in any language. Only the switch for light and dark has words of its own, in English.
 
-**Icons are those of Lucide,** as strings, because one string works in React, in the HTML of a server and in a script. Ten of them add 0.4 kB, where `lucide-react` adds 1.9 (measured on 2026-12-29). An icon is as large as the text beside it, has its colour, and is about as thick as its letters. That thickness is a token, `--icon-line`, because a look can have thin or bold letters. An icon is always hidden from a screen reader, so the word beside it or the name of the button has to say what it is.
+**Icons are those of Lucide,** as strings, because one string works in React, in the HTML of a server and in a script. Ten of them add 0.4 kB, where `lucide-react` adds 1.9 (measured on 2026-12-29). An icon is as large as the text beside it, has its colour, and is about as thick as its letters. That thickness is a token, `--icon-line`, because a look can have thin or bold letters. An icon is always hidden from a screen reader, so the word beside it or the name of the button has to say what it is. A button with only an icon asks for that name, and shows it as its tooltip.
+
+**The switch for light and dark has three icons, and the word of the chosen one.** A screen for "system" does not explain itself, and a phone shows no tooltip, so whoever chooses it reads there what it is. It is as wide with each choice, so nothing beside it moves.
 
 **A form is a small helper of our own,** on the browser's own form and the schema of the contract. It adds 1.3 kB, where TanStack Form is 18.2 and React Hook Form 17.6 (measured on 2026-12-28). The browser keeps what is typed, so typing draws nothing. It has no lists of rows that come and go, and no fields that depend on each other. A project that needs those takes TanStack Form. With something that is not sent, the browser asks when the tab closes. For leaving the page and for Escape in a dialog, the app asks, with code from the README.
 

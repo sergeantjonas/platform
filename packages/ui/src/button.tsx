@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 
 export type ButtonProps = Omit<ComponentProps<'button'>, 'aria-disabled'> & {
   variant?: 'primary' | 'outline' | 'quiet' | 'danger' | undefined;
-  /** Holds only an icon, so it is square. It then needs an `aria-label`. */
+  /** Holds only an icon, so it is square. It then needs a name, which `IconButton` asks for. */
   icon?: boolean | undefined;
   /** Shown as busy and deaf to clicks. It keeps the focus, which `disabled` would take away. */
   busy?: boolean | undefined;

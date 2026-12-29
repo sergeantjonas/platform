@@ -15,6 +15,9 @@ export type WithTooltip = Pick<AriaAttributes, 'aria-describedby' | 'aria-labell
     'onPointerEnter' | 'onPointerLeave' | 'onPointerDown' | 'onFocus' | 'onBlur'
   >;
 
+/** Hides the one that shows, on the whole page: the keyboard and the mouse can each open one. */
+let hideShown: (() => void) | undefined;
+
 export type TooltipProps = {
   text: ReactNode;
   /** The text is the name of the button, which has only an icon. Otherwise it says more about it. */
@@ -43,6 +46,8 @@ export function Tooltip({ text, isName = false, children }: TooltipProps) {
     clearTimeout(timer.current);
     const element = layer.current;
     if (!element || !button.isConnected || element.matches(':popover-open')) return;
+    hideShown?.();
+    hideShown = hide;
     from.current = button;
     element.showPopover();
     open.current = new AbortController();

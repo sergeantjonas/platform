@@ -24,10 +24,34 @@
           <label><input type="radio" name="look" value="platform" /> Platform</label>
           <label><input type="radio" name="look" value="neutral" /> Neutral</label>
         </fieldset>
-        <fieldset class="ui-mode-switch" aria-label="Light or dark">
-          <label><input type="radio" name="mode" value="system" /><span>System</span></label>
-          <label><input type="radio" name="mode" value="light" /><span>Light</span></label>
-          <label><input type="radio" name="mode" value="dark" /><span>Dark</span></label>
+        <fieldset class="ui-mode-switch ui-choice-icons" aria-label="Light or dark">
+          <label title="System">
+            <input type="radio" name="mode" value="system" checked />
+            <span>
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-10a2 2 0 0 1 2 -2zM8 21L16 21M12 17L12 21" />
+              </svg>
+              <span>System</span>
+            </span>
+          </label>
+          <label title="Light">
+            <input type="radio" name="mode" value="light" />
+            <span>
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 12a4 4 0 1 0 8 0a4 4 0 1 0 -8 0zM12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+              </svg>
+              <span>Light</span>
+            </span>
+          </label>
+          <label title="Dark">
+            <input type="radio" name="mode" value="dark" />
+            <span>
+              <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />
+              </svg>
+              <span>Dark</span>
+            </span>
+          </label>
         </fieldset>
       </form>
     </header>
@@ -308,6 +332,15 @@
       for (const choice of elements.look) {
         choice.onchange = () => location.assign(`?look=${choice.value}`);
       }
+
+      // For the focus ring: Safari does not say `:focus-visible` after an arrow key here.
+      const group = document.querySelector('.ui-mode-switch');
+      group.onkeydown = () => {
+        group.dataset.keys = '';
+      };
+      group.onpointerdown = () => {
+        delete group.dataset.keys;
+      };
 
       elements.mode.value = root.dataset.mode ?? 'system';
       // The same cookie as in mode.js, because another domain would make a second one.

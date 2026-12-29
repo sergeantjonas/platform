@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { Icon } from './icon.tsx';
+import { xIcon } from './icons.ts';
 
 export type MessageAction = {
   /** What stands on the button, such as "Undo". */
@@ -186,9 +188,7 @@ function Item({ id, text, action, close, leave }: ItemProps) {
         aria-label={close}
         onClick={() => leave(id)}
       >
-        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-          <path d="m4 4 8 8m0-8-8 8" fill="none" stroke="currentColor" strokeWidth="1.5" />
-        </svg>
+        <Icon of={xIcon} />
       </button>
     </li>
   );

@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { openProject } from './open.ts';
+import { openPage, openProject, serveFiles } from './open.ts';
 import { folderOfProject } from './project.ts';
 
 /** Finds a part of the package as the project would. */
@@ -22,6 +22,13 @@ async function checkLook(page: Page): Promise<string[]> {
 const hasOurList = (page: Page) => page.evaluate(() => CSS.supports('appearance', 'base-select'));
 const modeSwitch = (page: Page) => page.getByRole('group', { name: 'Light or dark', exact: true });
 const row = (page: Page, name: string) => page.locator('details', { hasText: name });
+const MODES = ['System', 'Light', 'Dark'];
+/** The page with the same classes, without React. */
+async function openPlainPage(page: Page): Promise<void> {
+  await page.context().unrouteAll();
+  await serveFiles(page.context());
+  await openPage(page);
+}
 const cookies = (page: Page) => page.context().cookies('https://id.vyoh.gg');
 
 test('has every part that the package promises', () => {
@@ -362,6 +369,69 @@ test.describe('the switch for light and dark', () => {
       await expect(row(page, 'hello').locator('summary')).toBeFocused();
       await page.keyboard.press('Shift+Tab');
       await expect(choice('Dark')).toBeFocused();
+    }
+  });
+
+  test('names each button, and shows the word of the chosen one', async ({ page }) => {
+    await openProject(page, 'platform');
+    for (const chosen of MODES) {
+      await modeSwitch(page).getByRole('radio', { name: chosen, exact: true }).check();
+      for (const name of MODES) {
+        const button = modeSwitch(page).getByRole('radio', { name, exact: true });
+        await expect(button).toHaveAccessibleName(name);
+        const word = await modeSwitch(page).getByText(name, { exact: true }).boundingBox();
+        if (name === chosen) expect(word?.width).toBeGreaterThan(20);
+        else expect(word?.width).toBe(1);
+      }
+    }
+  });
+
+  test('is as wide with each choice, and the one that was clicked stays there', async ({
+    page,
+    isMobile,
+  }) => {
+    for (const look of ['platform', 'neutral'] as const) {
+      await openProject(page, look);
+      const widths = [];
+      for (const name of [...MODES, 'System', 'Dark', 'Light']) {
+        const button = modeSwitch(page).getByTitle(name, { exact: true });
+        const before = await button.boundingBox();
+        const [x, y] = [
+          (before?.x ?? 0) + (before?.width ?? 0) / 2,
+          (before?.y ?? 0) + (before?.height ?? 0) / 2,
+        ];
+        await page.mouse.click(x, y);
+        await expect(button.getByRole('radio')).toBeChecked();
+        const after = await button.boundingBox();
+        expect(after?.x).toBeLessThan(x);
+        expect((after?.x ?? 0) + (after?.width ?? 0)).toBeGreaterThan(x);
+        widths.push((await modeSwitch(page).boundingBox())?.width);
+
+        const sizes = await modeSwitch(page)
+          .locator('label')
+          .evaluateAll((all) => all.map((one) => one.getBoundingClientRect().width));
+        if (isMobile) expect(Math.min(...sizes)).toBeGreaterThanOrEqual(44);
+      }
+      // Less than what a screen shows, because an engine adds the parts up in its own way.
+      const numbers = widths.map((width) => width ?? 0);
+      expect(Math.max(...numbers) - Math.min(...numbers), look).toBeLessThan(0.1);
+    }
+  });
+
+  test('keeps the focus ring after an arrow key, and has none after a click', async ({ page }) => {
+    const sites = [() => openProject(page, 'platform'), () => openPlainPage(page)];
+    for (const open of sites) {
+      await open();
+      const light = modeSwitch(page).getByRole('radio', { name: 'Light' });
+      // Not with a click, which gives no focus in Safari.
+      await modeSwitch(page).getByRole('radio', { name: 'System' }).focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(light).toBeFocused();
+      await expect(light).toHaveCSS('outline-style', 'solid');
+
+      const dark = modeSwitch(page).getByRole('radio', { name: 'Dark' });
+      await dark.click();
+      await expect(dark).toHaveCSS('outline-style', 'none');
     }
   });
 

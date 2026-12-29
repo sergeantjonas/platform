@@ -19,7 +19,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `pages`                          | the links to the numbered pages of a list, in React                                   |
 | `button`, `dialog`, `disclosure` | the other parts in React                                                              |
 | `choice`, `mode-switch`          | one out of a few that stay in view, and the one for light and dark, in React          |
-| `icon`                           | draws one of the icons, in React                                                      |
+| `icon`, `icon-button`            | draws one of the icons, and a button with only an icon, in React                      |
 | `icons`                          | the icons of Lucide, each as one string, for a page with or without React             |
 | `vite`                           | the plugin for Vite                                                                   |
 | `mode.js`                        | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
@@ -81,7 +81,7 @@ const draw = (path: IconPath) =>
 ```
 
 - **The name** is that of Lucide with `Icon` behind it: `arrow-up-right` is `arrowUpRightIcon`.
-- **A screen reader never hears of an icon.** The word beside it says what it is, or the `aria-label` of a button with only an icon.
+- **A screen reader never hears of an icon.** The word beside it says what it is, or the name of a button with only an icon.
 - **It is as large as the text beside it,** and has its colour. In a button with only an icon it is a little larger. Beside the name of a thing, such as a folder, give it the colour of quiet text.
 - **How thick its lines are** is `--icon-line`, in units of the drawing, which is 24 high. It is 2, and a look with thin or thick letters gives another value. The arrows of a row that opens and of the numbered pages follow it from 1.5 px on. A browser rounds those down to whole pixels of the screen, so a small step may not show.
 
@@ -90,12 +90,12 @@ const draw = (path: IconPath) =>
 ```tsx
 import { Button } from '@vyoh/ui/button';
 import { Disclosure } from '@vyoh/ui/disclosure';
-import { Icon } from '@vyoh/ui/icon';
+import { IconButton } from '@vyoh/ui/icon-button';
 import { xIcon } from '@vyoh/ui/icons';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
 
 <Button busy={isSaving} onClick={save}>Save</Button>
-<Button variant="outline" icon aria-label="Close"><Icon of={xIcon} /></Button>
+<IconButton icon={xIcon} label={texts.close} onClick={close} />
 
 <Disclosure summary="hello, 2 minutes ago">What is in the row.</Disclosure>
 
@@ -134,13 +134,14 @@ And what appears above the page, under "Tooltip, popover and message" below, and
 Each takes what its element takes in React, such as `className`, `id` and `ref`. None has words of its own but the switch: the app gives them.
 
 - **`Button`** is `primary` unless `variant` says `outline`, `quiet` or `danger`. While it is `busy` it ignores a click and does not send its form, and it keeps the focus, which `disabled` would take away.
+- **`IconButton`** is a `Button` with only an icon, and `quiet` unless `variant` says something else. `label` is its name for a screen reader and its tooltip. A phone shows no tooltip, so take an icon that everyone knows, such as the cross or the three dots, and a word for the rest. It takes no `onFocus`, `onBlur`, `onPointerDown`, `onPointerEnter` or `onPointerLeave`, because the tooltip needs those. A link stays a link, with the classes `ui-button ui-button-quiet ui-button-icon` and an `aria-label`.
 - **`Field`, `TextArea`, `Select` and `Checkbox`** are the browser's own `<input>`, `<textarea>`, `<select>` and checkbox, with a `label`, and a `hint` and an `error` when there are any. With an `error` the field gets its edge, and a screen reader reads the help and the error when it gets to the field. `className`, `style` and `hidden` are for the field with all that stands around it, and the rest is for the element.
 - **A file** is a `Field` with `type="file"`. The button in it and its words are the browser's, in the language of the browser. Someone can also drop a file on it.
 - **The open list of `Select`** has the look of the project in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system. It opens to the side with the most room.
 - **When the chosen option of a `Select` goes,** such as a folder that another tab removed, it stays at the end of the list until it comes back, or until the list is drawn again after someone chose another one. The browser would take the first one without a word. So the server still gets what was chosen, and has to refuse what is gone. Let it name the field in its list of issues, so that the message stands beside it. This counts for options that change when the `Select` is drawn again, and not for `multiple`. It does not help when the choice is missing from the start, so draw the `Select` once its options are there. An option that says that they are still to come has to be `disabled`, or it counts as chosen and stays too. A list that depends on another field needs a `key` of that field, or the old choice stays.
 - **`Dialog`** is the browser's own `<dialog>`, above a page that waits. It opens and closes with `open`, and what is in it is only there while it is open, so a form in it starts empty each time. The first field or button gets the focus, or the one with `autoFocus`. After Escape, and after a `<form method="dialog">`, `onClose` has to set `open` to false, because the browser has closed it already. To keep it open at Escape, call `preventDefault()` in `onCancel`, as under "A form in a dialog". The browsers listen to that only a few times in a row, so the dialog asks them itself, in Chrome from 134, Firefox from 139 and Safari from 18.4 on. The back gesture of Android does not go through the dialog, and can still close it when it comes more than once. A click beside it does nothing, because a form would lose what was typed. A phone has no Escape, so give it a button that closes it.
 - **`Disclosure`** is a row that opens, on the browser's own `<details>`. `open` is how it starts: the browser keeps what someone does with it, and React only touches it when `open` itself changes. `onToggle` tells when it opens or closes. Rows with the same `name` close each other, in browsers from September 2024 on. What is in a closed row is rendered too, so load what is heavy in `onToggle`. The lines between rows are the page's own. Give their frame `overflow: hidden` when it has round corners.
-- **`ModeSwitch`** has the choices system, light and dark, and keeps the choice for every site under `vyoh.gg`. Two on one page always say the same. Leave it out of a project whose look has only one mode.
+- **`ModeSwitch`** has the choices system, light and dark, each with its icon. The chosen one shows its word too, and it is as wide with each choice, so nothing beside it moves. It keeps the choice for every site under `vyoh.gg`. Two on one page always say the same. Leave it out of a project whose look has only one mode.
 
 A test finds a choice by its role, as in `page.getByRole('radio', { name: 'Dark' }).check()`.
 
@@ -171,9 +172,24 @@ import { Choice } from '@vyoh/ui/choice';
 />;
 ```
 
-`ModeSwitch` is one too, so a rule of the project on `ui-choice` counts for both.
+The `text` can also be an icon with a word, and the class `ui-choice-icons` then shows the word of the chosen one only. The word has to be there for each, in a `<span>` after the icon, because it is the name of the button. `title` shows it for the mouse:
 
-What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.46, the dialog 0.29, the form 1.3, a field or a checkbox 0.3, and a select 0.6, or 0.75 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.37 and the time 0.18, or 0.91 for those three together. The lines over time add 1.03, the moment that graphs share 0.91 and a choice 0.19, or 1.9 for those three together. The end of a list adds 0.95 and an answer that did not come 0.4, both with the button in it, and the numbered pages 0.66. The styles of all parts together add 4.1 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+```tsx
+const option = (value: View, word: string, icon: IconPath) => ({
+  value,
+  title: word,
+  text: (
+    <>
+      <Icon of={icon} />
+      <span>{word}</span>
+    </>
+  ),
+});
+```
+
+`ModeSwitch` is one too, so a rule of the project on `ui-choice` counts for both. Neither takes `onKeyDown` or `onPointerDown`, because the focus ring needs those: Safari does not say `:focus-visible` after an arrow key in a group of radio buttons.
+
+What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.8, the dialog 0.29, the form 1.3, a field or a checkbox 0.3, and a select 0.6, or 0.75 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.37 and the time 0.18, or 0.91 for those three together. The lines over time add 1.03, the moment that graphs share 0.91 and a choice 0.2, or 1.9 for those three together. The end of a list adds 0.95 and an answer that did not come 0.4, both with the button in it, and the numbered pages 0.66. A button with only an icon adds 0.9, or 0.1 where the button and the tooltip are there already. The styles of all parts together add 4.3 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
 
 ## Tooltip, popover and message
 
@@ -202,7 +218,7 @@ tell(texts.pageRemoved, { label: texts.undo, onClick: putBack });
 The function draws the button, with `props` on it. Spread them, and leave their names to the part: `onFocus` of the app would take the place of the one in there.
 
 - **`Popover`** opens at a click on its button. It closes at Escape, at another click on the button and at a click beside it, and it gives the focus back. The focus stays on the button when it opens, and Tab goes in. What is in it is rendered while it is closed too, so load what is heavy in `onToggle`. To close it from inside, give it an `id`, and a button in it that `id` as `popoverTarget`. Everything but `button` is for the box itself.
-- **`Tooltip`** says a few words about a button. It shows half a second after a mouse gets there, and at once for the keyboard. It goes at Escape and at a click, and stays while the mouse is on its text. A screen reader reads it after the name of the button. When the button has only an icon and the text is its name, say `isName`, and leave out `aria-label`.
+- **`Tooltip`** says a few words about a button. It shows half a second after a mouse gets there, and at once for the keyboard. It goes at Escape and at a click, and stays while the mouse is on its text. A screen reader reads it after the name of the button. When the button has only an icon and the text is its name, say `isName`, and leave out `aria-label`. `IconButton` does that. One tooltip shows at a time on the whole page, so a new one hides the other.
 - **A tooltip does not show on a phone,** because a finger does not hover. VoiceOver and TalkBack still read it. So never put something in it that someone has to know: that stands on the page, or in a `Popover`, which opens at a tap. A button that is `disabled` shows it only under a mouse, because the keyboard cannot get there. One that is `busy` shows it to both.
 - **`tell()`** shows a message, from anywhere in the page. It goes after 8 seconds, or later when it has more than 80 letters. It waits while the mouse or the focus is on it, and while the tab is not in front. One with a button stays until someone closes it or uses that button. There are at most three, and then the oldest without a button goes first. A screen reader reads each once, and of two in the same moment only the last.
 - **`Messages`** is where they appear. Everything outside an open `Dialog` is dead, so put one in each dialog too, as its last child. Then the dialog shows them while it is open, and the page does after that. Without it they stand behind the dialog, where nobody can use them.
@@ -639,10 +655,17 @@ The script stands in the head, without `defer`. A page that is only dark has `da
   <div class="ui-disclosure-body">What is in the row.</div>
 </details>
 
-<fieldset class="ui-mode-switch" aria-label="Light or dark">
-  <label><input type="radio" name="mode" value="system" /><span>System</span></label>
-  <label><input type="radio" name="mode" value="light" /><span>Light</span></label>
-  <label><input type="radio" name="mode" value="dark" /><span>Dark</span></label>
+<fieldset class="ui-mode-switch ui-choice-icons" aria-label="Light or dark">
+  <label title="System">
+    <input type="radio" name="mode" value="system" checked />
+    <span><svg class="ui-icon" …>…</svg><span>System</span></span>
+  </label>
+  <!-- And the same for `light` and `dark`, without `checked`. -->
+</fieldset>
+
+<fieldset class="ui-choice" aria-label="Period">
+  <label><input type="radio" name="period" value="day" checked /><span>Day</span></label>
+  <label><input type="radio" name="period" value="week" /><span>Week</span></label>
 </fieldset>
 ```
 
@@ -657,8 +680,15 @@ The script stands in the head, without `defer`. A page that is only dark has `da
 - **Table:** `ui-table` on the `<table>`, in a `ui-table-frame`. A frame that scrolls needs `tabindex="0"`, `role="group"` and a name, and with the `tabindex` its first column stays in view. A link that sorts is a `ui-sort` in a `<th>`, which has `aria-sort` when the table is sorted by it.
 - **Bars:** `ui-bar` with its part of the whole in `--share`, from 0 to 1. For a row, each `<li>` in a `<ul class="ui-bars" role="list">` has a `ui-bars-label`, and a `ui-bars-room` with a `ui-bars-text` and a `ui-bars-bar`. Its `--share` is that of the highest one. `ui-bars-warning` and `ui-bars-danger` are the colours, and the shape is an `<svg>` before the text. `page/index.html` has an example.
 - **For a screen reader only:** `ui-only-read`.
-- **A choice:** `ui-choice` in the place of `ui-mode-switch`, with the same HTML as the switch. The two classes look the same.
-- **The switch:** the page writes the cookie itself, with the same domain as in `mode.js`. With another one it would be a second cookie.
+- **A choice:** `ui-choice`, with a word in each. `ui-mode-switch` alone is an older name for it, and looks the same.
+- **The focus ring of a choice and of the switch:** the page sets `data-keys` on the `<fieldset>` at a key and takes it away at a click. Without it, the ring is gone in Safari after an arrow key.
+
+  ```js
+  group.addEventListener('keydown', () => group.setAttribute('data-keys', ''));
+  group.addEventListener('pointerdown', () => group.removeAttribute('data-keys'));
+  ```
+
+- **The switch:** `ui-choice-icons` beside `ui-mode-switch`, with `monitorIcon`, `sunIcon` and `moonIcon` and the three words as they are here. `System` has `checked` in the HTML, or the switch grows once the script chooses. `page/index.html` has all of it. The page writes the cookie itself, with the same domain as in `mode.js`. With another one it would be a second cookie.
 - **On a phone,** every part is 44 px high, whatever the look says. A field has text of at least 16 px there, because an iPhone zooms in on smaller text.
 - **Who asked for less movement gets none.** A look cannot change that.
 

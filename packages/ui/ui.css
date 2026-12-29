@@ -578,7 +578,9 @@
     input:checked + span {
       color: var(--foreground);
     }
-    input:focus-visible {
+    /* `data-keys` is there after a key: Safari says no `:focus-visible` after an arrow key. */
+    input:focus-visible,
+    &[data-keys] input:focus {
       outline: 2px solid var(--ring);
       outline-offset: 2px;
     }
@@ -589,6 +591,58 @@
       input:hover + span {
         color: var(--foreground);
       }
+    }
+  }
+
+  /* With an icon and a word in each. Only the chosen one shows its word. */
+  .ui-choice-icons {
+    label {
+      justify-content: center;
+      min-width: var(--ui-height);
+      padding: 0;
+    }
+    label:has(:checked) {
+      padding: 0 calc(var(--control) * 0.32);
+    }
+    /* biome-ignore lint/style/noDescendingSpecificity: the rules above set only a colour. */
+    label > span {
+      display: flex;
+      align-items: center;
+      gap: 0.4em;
+    }
+    .ui-icon {
+      width: 1.3em;
+      height: 1.3em;
+    }
+    /* Still the name of its radio button. */
+    input:not(:checked) + span > span {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+  }
+  /* The switch is as wide with each choice, so that nothing beside it moves. The longest
+     word of `mode-switch.tsx` stands below the chosen one, without height. */
+  .ui-mode-switch.ui-choice-icons input:checked + span {
+    display: grid;
+    grid-template-columns: 1fr auto auto 1fr;
+    gap: 0;
+
+    .ui-icon {
+      grid-column: 2;
+      margin-right: 0.4em;
+    }
+    &::after {
+      content: "System";
+      grid-column: 1 / -1;
+      height: 0;
+      /* The icon and the room after it. */
+      padding-left: 1.7em;
+      overflow: hidden;
+      visibility: hidden;
     }
   }
 

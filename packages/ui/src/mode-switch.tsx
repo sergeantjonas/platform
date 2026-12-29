@@ -1,12 +1,29 @@
 import { type ComponentProps, useSyncExternalStore } from 'react';
 import { Choice } from './choice.tsx';
+import { Icon } from './icon.tsx';
+import { type IconPath, monitorIcon, moonIcon, sunIcon } from './icons.ts';
 
+type Mode = 'system' | 'light' | 'dark';
+
+const option = (value: Mode, word: string, icon: IconPath) => ({
+  value,
+  title: word,
+  text: (
+    <>
+      <Icon of={icon} />
+      <span>{word}</span>
+    </>
+  ),
+});
+/**
+ * Only the chosen one shows its word, and the others keep it as their name. `ui.css` keeps
+ * room for the longest, so "System" stands there too.
+ */
 const CHOICES = [
-  { value: 'system', text: 'System' },
-  { value: 'light', text: 'Light' },
-  { value: 'dark', text: 'Dark' },
-] as const;
-type Mode = (typeof CHOICES)[number]['value'];
+  option('system', 'System', monitorIcon),
+  option('light', 'Light', sunIcon),
+  option('dark', 'Dark', moonIcon),
+];
 
 /** Tells every switch on the page, so they always say the same. */
 const CHOSEN = 'vyoh-mode';
@@ -33,7 +50,10 @@ function choose(mode: Mode): void {
   window.dispatchEvent(new Event(CHOSEN));
 }
 
-export type ModeSwitchProps = Omit<ComponentProps<'fieldset'>, 'children' | 'onChange'>;
+export type ModeSwitchProps = Omit<
+  ComponentProps<'fieldset'>,
+  'children' | 'onChange' | 'onKeyDown' | 'onPointerDown'
+>;
 
 /** Lets someone choose light or dark, or follow the system, for every site under `vyoh.gg`. */
 export function ModeSwitch({ className = '', ...props }: ModeSwitchProps) {
@@ -46,7 +66,7 @@ export function ModeSwitch({ className = '', ...props }: ModeSwitchProps) {
       value={chosen}
       onChange={choose}
       {...props}
-      className={`ui-mode-switch ${className}`.trim()}
+      className={`ui-mode-switch ui-choice-icons ${className}`.trim()}
     />
   );
 }
