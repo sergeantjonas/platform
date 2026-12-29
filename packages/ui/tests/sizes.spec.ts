@@ -37,7 +37,7 @@ const LIMITS: Record<string, number> = {
   'ui.css': 4900,
   'tokens.css': 600,
   // The two above and the names for Tailwind, all of them. A page gets those that it uses.
-  'tailwind.css': 5800,
+  'tailwind.css': 4800,
   'mode.js': 310,
 };
 /** The first two are not in a page, and a look is the project's own. */

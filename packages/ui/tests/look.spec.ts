@@ -194,6 +194,20 @@ test('measures the page at the worst spot of its ground', async ({ page }) => {
   expect(problems.join()).not.toContain('--popover');
 });
 
+test('measures two see-through lines at the worst spot of the ground', async ({ page }) => {
+  // Over black one is much lighter than the other, and over the white line both are white.
+  const ground = 'linear-gradient(90deg, transparent 100px, #fff 100px 102px, transparent 102px)';
+  const lines = '--chart-1: rgb(255 255 255 / 0.9); --chart-2: rgb(255 255 255 / 0.4);';
+  const apart = (problems: string[]) => problems.filter((problem) => problem.includes(' apart'));
+  await changeDark(page, `--card: #000; --popover: #000; ${lines}`);
+  expect(apart(await checkLook(page))).toEqual([]);
+
+  await changeDark(page, `--ground: ${ground}; --card: #000; --popover: #000; ${lines}`);
+  expect(apart(await checkLook(page))).toContain(
+    'In dark, `--chart-1` and `--chart-2` are 0 apart. Two lines in a graph need 15.',
+  );
+});
+
 test('takes a look with one mode only with a reason, on a page that is held in it', async ({
   page,
 }) => {

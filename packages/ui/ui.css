@@ -1040,7 +1040,7 @@
       --muted-foreground: CanvasText;
       --destructive: CanvasText;
       --warning: CanvasText;
-      --border: GrayText;
+      --border: CanvasText;
       --card: Canvas;
     }
   }
@@ -1071,8 +1071,8 @@
     opacity: 0.28;
   }
   .ui-lines .ui-lines-gap {
-    fill: var(--border);
-    opacity: 0.45;
+    fill: var(--muted-foreground);
+    opacity: 0.2;
   }
   .ui-lines .ui-lines-limit {
     stroke: var(--muted-foreground);
