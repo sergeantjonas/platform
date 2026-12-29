@@ -7,10 +7,15 @@ import { CheckFailed, run } from '../../packages/platform/src/lib/run.ts';
 import { partOfJob } from '../../pipeline/part.ts';
 
 /** About half of the time. A new file comes in the other part by itself. */
-const DEPLOYS = ['tests/database.test.ts', 'tests/deploy.test.ts', 'tests/interrupted.test.ts'];
+const DEPLOYS = [
+  'tests/database.test.ts',
+  'tests/deploy.test.ts',
+  'tests/interrupted.test.ts',
+  'tests/restore.test.ts',
+];
 
 const part = partOfJob(['deploys', 'others']);
-// Of these files one has its tests one after the other, so at most eleven run at the same
+// Two of these files have their tests one after the other, so at most twelve run at the same
 // time. That is less than all files together had, so Docker has room for the networks.
 const args =
   part === 'deploys'
