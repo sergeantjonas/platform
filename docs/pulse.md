@@ -171,6 +171,8 @@ Failed and late open a problem, and the next good fact closes it.
 
 **A disk that fills up** is known before it is full, from the free room in the reports. Pulse looks at how much came in per day over the last 3 days, or the last 7 when that is more, without the busiest day. The room is what is left until the disk is full, and on argus until 20 GB is free, because from there on it refuses copies of backups. Pulse warns when the room is gone within 14 days at that pace, or when it is less than 10% of the size of the disk. The rest of the rule, and what solves it, is in the README of pulse, under "Disks". It can say something about a pace from the fourth day on.
 
+**A collector that runs and sends nothing** is a problem too. Every 5 minutes pulse asks Prometheus when the newest number of each server was measured. After 15 minutes without one, while that server does report, pulse opens a problem. While Prometheus does not answer, it opens none, and a collector whose container stopped is told by the deployer. Two things are still noticed by nobody: logs that stay away while the numbers come, and a Prometheus that runs and does not answer. The second is only in pulse's log.
+
 **A project that leaves the list** takes its deploys and its site with it. Its database stays and is still backed up, so that signal stays too. A sender that stops for good leaves pulse's list.
 
 **The check container of a new version** is a second pulse for a moment. It does no rounds, checks no sites, and sends and pings nothing.
@@ -194,7 +196,7 @@ First: `docker logs --tail 50 platform_deployer-backups-1` on vyoh
 - **A problem that comes back within an hour** first uses its old message again, without a mention. When it is still open 10 minutes later, a new message with a mention takes its place.
 - **A problem that is over before its message could leave** is not sent. The console still shows it.
 - **Every morning at 9** one reminder names all that is still open, except what gets its first message at that same hour.
-- **The update bot, a waiting restart, a certificate that runs out and a disk that fills up** are only sent between 9 and 21 h. Outside those hours the message waits until 9.
+- **The update bot, a waiting restart, a certificate that runs out, a disk that fills up and a collector that sends nothing** are only sent between 9 and 21 h. Outside those hours the message waits until 9.
 - **What Engram sends** stays as it is: `/messages` with its own fields moves along from `notify.vyoh.gg`, and goes to its own channel without a mention.
 
 Grafana sends no warnings, so there is no second message about the same thing.
@@ -278,7 +280,8 @@ They run from a Compose file in `infra`, like Keycloak. The images are named and
 - **The numbers per container** are in the deployer's reports. Prometheus fetches them from pulse every minute, with a key. While a server is silent, pulse gives none for it, so an old number does not look like a new one. How long each site took to answer its last check comes along, as `vyoh_site_answer_seconds`. A site that is down has none.
 - **The collector reads the logs as files,** from the folder of Docker, and asks Docker itself only for the names. A filter lets nothing else through. The settings of every container are in that folder too, passwords included, so the collector is as sensitive as the deployer. It also uses the network of the server, or it would count only its own traffic.
 - **The numbers of the server** are load, processor, memory, disk and network, once a minute. The room on the disk comes from the deployer's report, because the collector would have to see the whole disk for it.
-- **The console asks pulse,** and pulse asks Prometheus at `/read/numbers`. That route in pulse comes with the graphs in the console.
+- **The console asks pulse,** and pulse asks Prometheus at `/read/numbers`, two questions at a time. So the console knows nothing of Prometheus, and the contract is with our own program. The routes are there since 2026-12-29, and the graphs in the console are not there yet.
+- **The routes for the graphs:** `GET /api/numbers/servers`, `/api/numbers/projects` and `/api/numbers/sites` give a day in steps of 10 minutes, a week in hours or a month in steps of 2 hours. `/api/numbers/now` has the newest of what changes quickly, and `/api/numbers/container` the memory of one container over the last 24 hours. Without Prometheus they answer 503, and the rest of pulse goes on. `GET /api/runs` has the deploys and jobs of 30 days, from pulse's own database. The README of pulse says how to read the lists.
 - **Visitors' addresses stay where they are.** Nginx's list of visits is not collected, and neither is the log of Engram's web container, which holds the same. That container goes when Engram moves onto the platform, and the exception with it. In every other line the collector masks what is personal or secret before it leaves the server: addresses, names that somebody typed to sign in, mail addresses, keys, and what is behind the question mark of a request. The README of `monitoring/` has the list.
 - The system log is collected too, without the lines of `sudo` and Ansible, because those have whole commands in them.
 - Nothing here is backed up.
@@ -290,6 +293,7 @@ They run from a Compose file in `infra`, like Keycloak. The images are named and
 | A key of a sender leaks | It can only report as that sender, and cannot say what the owner should do. A new key is a pull request and a new setting |
 | A sender says that all is well while it is not | Nothing in pulse. So each reports what it checked last, such as the test restore, and not that it started |
 | The key of a collector leaks | Whoever has it can write false numbers for any server, and false lines for its own. It cannot read or remove anything |
+| The key with which pulse reads the numbers leaks | Whoever has it can read the numbers of both servers, and not the logs. It cannot write anything |
 | A mistake in the list | It stops changes on both servers. What runs goes on |
 | Someone else can write in `infra` | They can read no secret. They can take a project off the list, or give one a value of their own or an older one. With another key in `secrets/keys.json` they would read the next value that someone seals, so `platform secret` shows the keys before it asks |
 | A project is taken over | Whoever did it has the secrets of that project, and of no other |
@@ -395,7 +399,8 @@ Each step fits one session and can be merged on its own. What goes to a server, 
     - **What may not be in the logs** was searched for in the first 140,000 lines, by count only. The hits were the address of argus's own network card, and strangers who tried `..\..` behind a question mark.
     - **On the servers** nothing else got a new container, but pulse, which now knows the key of Prometheus. Pulse told that the three stores did not run and that they were back.
     - **A month in the graphs** was tried with made-up numbers on the laptop: under 0.1 seconds for each question.
-    - **Not built:** the route in pulse with which the console asks, and a warning when a collector runs but sends nothing.
+    - **Built after it,** on the same evening: the routes in pulse with which the console asks, and the warning for a collector that runs and sends nothing.
+    - **How fast they are:** on made-up numbers of a month, with 36 containers, each route, which asks several questions, took 0.1 to 0.4 seconds on the laptop. On argus it was at most 0.3 with the numbers of the first hours. A full month was not measured there.
 15. **The old senders move.** By then Engram and vyoh.gg run on the platform (steps 9 to 21 of the move), so their backups are in the nightly round and vyoh.gg sends nothing. What is left is `/messages` in pulse, Engram's address, and its nightly jobs. Engram keeps the last result of each job in its database, and sends it again until pulse has it. The check of the walker, the program on the media server that reads Engram's library, stays until Engram reads that library itself. Done when a message and a failed job of Engram reached pulse. Then `notify.vyoh.gg` is switched off.
 16. **The proof,** one evening with the owner. Pulse is stopped, argus is switched off, nginx on `vyoh` is stopped for four minutes, and the deployer on `vyoh` is stopped. Both servers lose their way to Discord. A throwaway project fails a deploy, and a night is done right away with a database that does not run. Done when each gives one message or mail that says what is wrong, and every message closes by itself.
 
