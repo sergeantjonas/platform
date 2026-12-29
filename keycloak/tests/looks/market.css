@@ -23,6 +23,7 @@
   --radius: 1rem;
 
   --brand: var(--ring);
+  --checkbox-edge: var(--input);
   --ground: radial-gradient(
     circle at 85% 0%,
     light-dark(oklch(0.96 0.12 110 / 0.8), oklch(0.3 0.12 320 / 0.7)),
