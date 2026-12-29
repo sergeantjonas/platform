@@ -246,9 +246,27 @@ Grafana sends no warnings, so there is no second message about the same thing.
 
 ## The console's first page
 
-It is live at `console.vyoh.gg`, since 2026-12-28 with what needs the owner, the servers and the projects, and since 2026-12-29 with all of this section. Its code is in [`console`](https://github.com/sergeantjonas/console). Only the links to the logs are not there yet.
+It is live at `console.vyoh.gg`, since 2026-12-28 with what needs the owner, the servers and the projects, and since 2026-12-29 with graphs. Its code is in [`console`](https://github.com/sergeantjonas/console). It gets two views, and the second is not there yet.
 
-From top to bottom: what needs the owner, the servers, the projects, the sites, and the jobs. A project opens to its last ten deploys and, with a database, its last seven nights of backups. A site opens to its last outages. A job opens to its last results, and the backups and copies to seven nights with each database. Every project and server gets a link to its logs in Grafana.
+| View | It answers | Status |
+|---|---|---|
+| **Overview** | How is everything now? | live |
+| **Timeline** | What happened when, and what else happened then? One line of time for everything, and a map of what still fits on each server | not built yet |
+
+**Overview,** from top to bottom:
+
+- **What needs the owner,** in words. A container with a problem brings the graph of its memory, and a disk that fills up its own graph.
+- **The servers,** each with its processor, memory, network and disk. The disk shows 30 days back, and 30 ahead at the pace that pulse found.
+- **The projects,** with their memory and their deploys. A row opens to its processor, its last ten deploys and, with a database, its last seven nights of backups.
+- **The sites,** with how fast they answer and when they were down. A row opens to its 90 days.
+- **The backups** of the last 14 nights, for each server.
+- **The jobs.** A row opens to its last results, and the backups and copies to seven nights with each database.
+
+Every project and server has a link to its page in Grafana.
+
+- **All graphs share a day, a week or a month, and one moment.** A slider or a click chooses it, and the figures beside the graphs follow. Only the disk has days of its own.
+- **The height of a graph is the real limit,** so a quiet server looks quiet. A grey field is a time that nobody measured.
+- **When the numbers over time do not answer,** the page says so once. Memory, disk, deploys, outages and nights stay, because they do not come from Prometheus.
 
 - **A problem names what else it explains,** such as "Also down: trial.vyoh.gg".
 - **Every site of ours that pulse checks** is there by its own address, with its outages of 90 days. That includes the nine media sites, of which the status page names only Plex.
@@ -258,9 +276,9 @@ From top to bottom: what needs the owner, the servers, the projects, the sites, 
 - **When pulse does not answer,** everything on the page is unknown, with the age of the last answer.
 - **A backup is only fine** when it was made, tested and stored in every place. Until vyoh.gg and Engram have moved onto the platform, their backups are not in the console.
 - **The top is only green** when nothing is open and pulse calls nothing late, failed or unknown. Pulse can wait some minutes before it makes a problem of what is late or failed, and does not call a new sender late for 26 hours.
-- **The server of the console asks,** once a minute and more often while a page is open. It keeps the last answer in memory, so the page can show how things were right before pulse went away. After a restart there is none.
+- **The server of the console asks,** once a minute and more often while a page is open. It keeps the last answer in memory, so the page can show how things were right before pulse went away. For the graphs of a day it asks every 10 minutes without a visitor. After a restart there is none.
 
-The console has no database: everything comes from pulse. `GET /api/state` and `GET /api/sites` are asked together, and `GET /api/facts`, the last facts of one signal, when someone opens a project or a job. These routes are the first contract between two projects. The console keeps a copy of pulse's `contract.json`, with the commit that it came from, and gets its types from it. `pnpm platform contract take` writes both, as [`starter.md`](starter.md) describes under "Contracts".
+The console has no database: everything comes from pulse. `GET /api/state` and `GET /api/sites` are asked together, and `GET /api/facts`, the last facts of one signal, when someone opens a project or a job. The graphs come from the routes under "Logs and numbers". These routes are the first contract between two projects. The console keeps a copy of pulse's `contract.json`, with the commit that it came from, and gets its types from it. `pnpm platform contract take` writes both, as [`starter.md`](starter.md) describes under "Contracts".
 
 ## Logs and numbers
 
@@ -280,7 +298,7 @@ They run from a Compose file in `infra`, like Keycloak. The images are named and
 - **The numbers per container** are in the deployer's reports. Prometheus fetches them from pulse every minute, with a key. While a server is silent, pulse gives none for it, so an old number does not look like a new one. How long each site took to answer its last check comes along, as `vyoh_site_answer_seconds`. A site that is down has none.
 - **The collector reads the logs as files,** from the folder of Docker, and asks Docker itself only for the names. A filter lets nothing else through. The settings of every container are in that folder too, passwords included, so the collector is as sensitive as the deployer. It also uses the network of the server, or it would count only its own traffic.
 - **The numbers of the server** are load, processor, memory, disk and network, once a minute. The room on the disk comes from the deployer's report, because the collector would have to see the whole disk for it.
-- **The console asks pulse,** and pulse asks Prometheus at `/read/numbers`, two questions at a time. So the console knows nothing of Prometheus, and the contract is with our own program. The routes are there since 2026-12-29, and the graphs in the console are not there yet.
+- **The console asks pulse,** and pulse asks Prometheus at `/read/numbers`, two questions at a time. So the console knows nothing of Prometheus, and the contract is with our own program. The routes and the graphs in the console are there since 2026-12-29.
 - **The routes for the graphs:** `GET /api/numbers/servers`, `/api/numbers/projects` and `/api/numbers/sites` give a day in steps of 10 minutes, a week in hours or a month in steps of 2 hours. `/api/numbers/now` has the newest of what changes quickly, and `/api/numbers/container` the memory of one container over the last 24 hours. Without Prometheus they answer 503, and the rest of pulse goes on. `GET /api/runs` has the deploys and jobs of 30 days, from pulse's own database. The README of pulse says how to read the lists.
 - **Visitors' addresses stay where they are.** Nginx's list of visits is not collected, and neither is the log of Engram's web container, which holds the same. That container goes when Engram moves onto the platform, and the exception with it. In every other line the collector masks what is personal or secret before it leaves the server: addresses, names that somebody typed to sign in, mail addresses, keys, and what is behind the question mark of a request. The README of `monitoring/` has the list.
 - The system log is collected too, without the lines of `sudo` and Ansible, because those have whole commands in them.
