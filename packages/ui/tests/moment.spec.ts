@@ -85,15 +85,30 @@ test.describe('with a mouse', () => {
     await clickOn(page, 'Disk', 0.4);
     await expect(shown(page)).toHaveText('now');
   });
+});
 
-  test('a click that the page used for something else keeps nothing', async ({ page }) => {
-    await open(page);
-    await page.keyboard.down('Alt');
-    await clickOn(page, 'Memory', 0.3);
-    await page.keyboard.up('Alt');
-    await pointBeside(page);
-    await expect(shown(page)).toHaveText('now');
-  });
+test('a click or a tap that the page used for something else keeps nothing', async ({
+  page,
+  isMobile,
+}) => {
+  await open(page);
+  await page.getByRole('checkbox', { name: 'Clicks are for the page' }).check();
+  const { x, y } = await placeOn(page, 'Memory', 0.3);
+  if (isMobile) await page.touchscreen.tap(x, y);
+  else await page.mouse.click(x, y);
+  await pointBeside(page);
+  await expect(shown(page)).toHaveText('now');
+});
+
+test('goes on with a start that grows by a part of a step', async ({ page }) => {
+  await open(page);
+  await slider(page).press('Home');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowRight');
+  const on = page.getByRole('button', { name: 'Half a step on' });
+  for (const step of ['5', '4', '4', '3']) {
+    await on.click();
+    await expect(shown(page)).toHaveText(step);
+  }
 });
 
 test('draws no graph again when the moment moves', async ({ page }) => {

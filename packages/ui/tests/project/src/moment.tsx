@@ -40,6 +40,7 @@ export function MomentPage() {
   const [period, setPeriod] = useState<'day' | 'week'>('day');
   const [view, setView] = useState<'overview' | 'timeline'>('overview');
   const [start, setStart] = useState(1000);
+  const [isBusy, setBusy] = useState(false);
   const count = period === 'day' ? 100 : 50;
   const lines = useMemo(() => [counted(some(count))] as const, [count]);
   return (
@@ -51,13 +52,20 @@ export function MomentPage() {
         <button type="button" onClick={() => setStart(start + 2)}>
           Two steps on
         </button>
+        <button type="button" onClick={() => setStart(start + 0.5)}>
+          Half a step on
+        </button>
+        <label>
+          <input type="checkbox" onChange={(event) => setBusy(event.currentTarget.checked)} />
+          Clicks are for the page
+        </label>
       </div>
       <Moments
         count={count}
         after={1}
         start={start}
         onClick={(event) => {
-          if (event.altKey) event.preventDefault();
+          if (isBusy) event.preventDefault();
         }}
       >
         <Shown /> <Back />

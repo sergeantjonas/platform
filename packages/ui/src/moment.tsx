@@ -38,7 +38,9 @@ class Shared {
   /** The graphs went on by so many steps, so the same time has another number. */
   goOn(steps: number): void {
     const later = (step: Step) => (step === null || step < steps ? null : step - steps);
-    this.#set(this.#inside(later(this.shown)), this.#inside(later(this.kept)));
+    const kept = this.#inside(later(this.kept));
+    // Where someone points, the place stays the same and not the time.
+    this.#set(this.shown === this.kept ? kept : this.shown, kept);
   }
 
   /** Behind the last value it is now. */
@@ -74,6 +76,9 @@ export type MomentsProps = ComponentProps<'div'> & {
   start?: number | undefined;
 };
 
+/** In pixels. */
+const MOST_OF_A_TAP = 10;
+
 /** A click on a graph in one of these already does something else, such as opening a row. */
 const PRESSED = 'summary, a, button, label';
 
@@ -88,6 +93,7 @@ export function Moments({
   start = 0,
   children,
   className = '',
+  onPointerDown,
   onPointerMove,
   onPointerUp,
   onPointerLeave,
@@ -110,13 +116,16 @@ export function Moments({
     return shared.listen(put);
   }, [shared, count, after]);
 
-  const before = useRef({ shared, start });
+  // Whole steps only, so that a start that grows by a part of one is not lost.
+  const first = Math.floor(start);
+  const before = useRef({ shared, first });
   useLayoutEffect(() => {
     // Another one has nothing chosen yet.
-    if (before.current.shared === shared) shared.goOn(Math.round(start - before.current.start));
-    before.current = { shared, start };
-  }, [shared, start]);
+    if (before.current.shared === shared) shared.goOn(first - before.current.first);
+    before.current = { shared, first };
+  }, [shared, first]);
 
+  const downAt = useRef(0);
   /** `undefined` beside a graph. */
   const stepAt = ({ target, clientX }: MouseEvent) => {
     const graph = (target as Element).closest('.ui-lines:not(.ui-lines-apart)');
@@ -137,6 +146,10 @@ export function Moments({
         {...props}
         ref={root}
         className={`ui-moments ${className}`.trim()}
+        onPointerDown={(event) => {
+          onPointerDown?.(event);
+          downAt.current = event.clientX;
+        }}
         onPointerMove={(event) => {
           onPointerMove?.(event);
           const step = stepAt(event);
@@ -145,8 +158,9 @@ export function Moments({
         }}
         onPointerUp={(event) => {
           onPointerUp?.(event);
-          // A finger that moved gives no click.
-          if (event.pointerType !== 'mouse') keep(event);
+          // A finger that moved gives no click, and one that taps does.
+          const moved = Math.abs(event.clientX - downAt.current);
+          if (event.pointerType !== 'mouse' && moved > MOST_OF_A_TAP) keep(event);
         }}
         onPointerLeave={(event) => {
           onPointerLeave?.(event);

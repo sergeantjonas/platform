@@ -306,9 +306,9 @@ function BackToNow() {
 </Moments>;
 ```
 
-- **`Moments`** goes around all graphs that share a moment, and around all views when someone can switch between them: the moment then stays. `count` is how many values each graph has, and `after` is the same as theirs. With another `count`, as for another period, it is now again.
+- **`Moments`** goes around all graphs that share a moment, and around all views when someone can switch between them: the moment then stays. `count` is how many values each graph has, and `after` is the same as theirs. With another `count`, as for another period, it is now again. Two periods with as many values need another `key` too.
 - **Pointing at a graph** is a look in passing, and a click or a finger keeps the moment. A finger that goes up or down scrolls the page. On a graph in a `summary`, a link, a button or a `label`, a click only does what it does there. The page can keep one for itself with `preventDefault()` in its own `onClick`.
-- **`start`** is the number of the first step, counted from anywhere, such as its time divided by the length of a step. With it, a moment that is kept stays the same time when new values come in, and goes back to now when it is no longer on the graphs.
+- **`start`** is the number of the first step, counted from anywhere, such as its time divided by the length of a step. A part of a step does not count. With it, a moment that is kept stays the same time when new values come in, and goes back to now when it is no longer on the graphs.
 - **`MomentSlider`** is the same for the keyboard and a screen reader, so there is always one. `say` gives the moment in words, and `null` is now, its last place. It stands above the graphs and has to be as wide as they are. It reaches 5 px beside them on both sides, so that its thumb stands above the line.
 - **`useMoment()`** gives the step that the graphs show, or `null` for now. Only the component that calls it is drawn again, and no graph, so call it in one as small as a figure. `useKeptMoment()` gives what is kept, and what changes it.
 - **`apart`** on a graph with days of its own keeps the shared moment off it.

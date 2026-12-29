@@ -137,7 +137,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 
 **Lines over time** are a drawing of our own too, for the graphs of the console. They add 1.03 kB. The drawing is counted in steps of time and stretched by CSS, so nothing is measured in the browser and a server can draw it. Where nothing was measured there is a grey gap, and not a line that guesses. A screen reader gets one sentence for each graph.
 
-**All graphs on a page can share one moment,** for 0.91 kB. Pointing at one moves a line on each of them, and a click, a finger or a slider keeps it. The line is one CSS variable, so no graph is drawn again. With 41 graphs of 360 points, drawing them all takes about 20 ms and moving the moment 1 to 6, also in Chrome on a laptop that was made 6 times slower (2026-12-29). A real phone was not measured.
+**All graphs on a page can share one moment,** for 0.91 kB. Pointing at one moves a line on each of them, and a click, a finger or a slider keeps it. The line is one CSS variable, so no graph is drawn again. With 41 graphs of 360 points, drawing them all takes about 20 ms and moving the moment 1 to 4. In Chrome on a laptop that was made 6 times slower it is 35 and 6 (2026-12-29). A real phone was not measured.
 
 **The end of a long list** asks for the next page when someone gets near it, and has a button for it too. It adds 0.95 kB. The part takes what TanStack Query gives and does not import it. An app turns loading by itself off when something stands below the list, because a footer would otherwise move away each time.
 
