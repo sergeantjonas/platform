@@ -45,6 +45,10 @@
       "types": "./dist/form.d.ts",
       "default": "./dist/form.js"
     },
+    "./icon": {
+      "types": "./dist/icon.d.ts",
+      "default": "./dist/icon.js"
+    },
     "./icons": {
       "types": "./dist/icons.d.ts",
       "default": "./dist/icons.js"

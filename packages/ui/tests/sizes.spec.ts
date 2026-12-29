@@ -24,6 +24,7 @@ const LIMITS: Record<string, number> = {
   disclosure: 200,
   field: 505,
   form: 1950,
+  icon: 215,
   lines: 1405,
   'list-end': 1310,
   message: 1350,

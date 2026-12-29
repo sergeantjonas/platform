@@ -72,6 +72,25 @@
     color: var(--destructive);
   }
 
+  /* A drawing of 24 by 24, in lines. */
+  .ui-icon {
+    /* Tailwind makes every `<svg>` a block. */
+    display: inline-block;
+    flex-shrink: 0;
+    width: 1.15em;
+    height: 1.15em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: var(--icon-line);
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vertical-align: -0.2em;
+  }
+  .ui-button-icon > .ui-icon {
+    width: 1.3em;
+    height: 1.3em;
+  }
+
   .ui-field {
     display: grid;
     gap: 0.375rem;
@@ -471,8 +490,10 @@
       width: 0.4375rem;
       height: 0.4375rem;
       margin: 0 0.25rem 0 auto;
+      /* As thick as an icon beside the same text. */
+      --ui-line: max(1.5px, var(--icon-line) * 1em / 21);
       border: solid var(--muted-foreground);
-      border-width: 0 1.5px 1.5px 0;
+      border-width: 0 var(--ui-line) var(--ui-line) 0;
       transform: translateY(-25%) rotate(45deg);
       transition: transform var(--duration) var(--ease);
     }
@@ -837,8 +858,9 @@
     content: "";
     width: 0.375rem;
     height: 0.375rem;
+    --ui-line: max(1.5px, var(--icon-line) * 1em / 21);
     border: solid currentColor;
-    border-width: 0 0 1.5px 1.5px;
+    border-width: 0 0 var(--ui-line) var(--ui-line);
     transform: rotate(45deg);
   }
   .ui-page-next::after {

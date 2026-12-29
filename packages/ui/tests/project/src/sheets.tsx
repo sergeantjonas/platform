@@ -7,6 +7,8 @@ import { Checkbox } from '@vyoh/ui/checkbox';
 import { Choice } from '@vyoh/ui/choice';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
+import { Icon } from '@vyoh/ui/icon';
+import { arrowUpRightIcon, databaseIcon, folderIcon, plusIcon, xIcon } from '@vyoh/ui/icons';
 import { Lines, type Values } from '@vyoh/ui/lines';
 import { ListEnd } from '@vyoh/ui/list-end';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
@@ -465,6 +467,42 @@ export function Sheets() {
         <In state="focus-visible" of="input:checked">
           {period}
         </In>
+      </Sheet>
+
+      <Sheet part="icon">
+        <div className="flex flex-wrap gap-3">
+          {VARIANTS.map((variant) => (
+            <Button key={variant} variant={variant}>
+              <Icon of={plusIcon} />
+              Add
+            </Button>
+          ))}
+          <Button busy>
+            <Icon of={plusIcon} />
+            Adding
+          </Button>
+        </div>
+        <ButtonInEachState variant="outline" icon aria-label="Close">
+          <Icon of={xIcon} />
+        </ButtonInEachState>
+        <p>
+          The backup is on{' '}
+          <a className="underline" href="#site">
+            another site <Icon of={arrowUpRightIcon} />
+          </a>
+          , with every copy of the last 90 days.
+        </p>
+        <ul className="grid gap-1 text-sm">
+          <li>
+            <Icon of={folderIcon} className="text-muted-foreground" /> Summer in Rome
+          </li>
+          <li>
+            <Icon of={databaseIcon} className="text-muted-foreground" /> Database
+          </li>
+        </ul>
+        <h2 className="text-2xl">
+          <Icon of={databaseIcon} /> In a heading
+        </h2>
       </Sheet>
     </main>
   );
