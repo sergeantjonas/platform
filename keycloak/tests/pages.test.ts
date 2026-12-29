@@ -196,7 +196,7 @@ const passwordTest = (which: string) => {
     await fillIn(page, { username: name, password: 'chosen' });
     const how = await Promise.race([backAt(page, 'hello').then(() => 'in', () => 'out'), page.locator('.ui-error, .alert').first().waitFor().then(() => 'refused', () => 'closed')]);
     if (how !== 'in') {
-      const log = (await server.log()).split('\n').filter((line) => line.includes('_ERROR') && !line.includes('full-scope')).slice(-6).join('\n');
+      const log = (await server.log()).split('\n').filter((line) => line.includes('_ERROR') && !line.includes('full-scope')).slice(-25).join('\n');
       console.log('CAUGHT', name, how, sent, told, (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 200), log);
       throw new Error('refused');
     }
