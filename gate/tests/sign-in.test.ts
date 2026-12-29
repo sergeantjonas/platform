@@ -1,8 +1,13 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { afterAll, beforeAll, expect, test } from 'vitest';
+import type { Entry } from '../../deployer/src/list.ts';
+import { registrar } from '../../deployer/src/sign-in/gates.ts';
 import { readImage } from '../../images/lib/image.ts';
 import { fillIn, launch, SIZES } from '../../keycloak/tests/browser.ts';
 import { Front, passOn } from '../../keycloak/tests/front.ts';
@@ -38,6 +43,22 @@ let page: Page;
 const HERE = 'https://mine.vyoh.gg/a/page?with=more';
 const THERE = 'https://argus-mine.vyoh.gg/';
 
+const project = (address: string, server: string): Entry => ({
+  ...{ name: address, address, server, repo: 'someone/one', port: 2100, audience: 'me' },
+});
+const MINE = project(new URL(HERE).host, 'vyoh');
+const OTHER = project(new URL(THERE).host, 'vyoh-argus');
+const folder = mkdtempSync(join(tmpdir(), 'gate-test-'));
+
+/** One round of the deployer, with this list. Returns what it says. */
+async function register(...list: Entry[]): Promise<string[]> {
+  const said: string[] = [];
+  const address = `http://127.0.0.1:${keycloak.port}`;
+  const round = registrar({ address, keys: join(folder, 'keys'), also: {}, list: () => list });
+  await round((message) => said.push(message));
+  return said;
+}
+
 beforeAll(async () => {
   await keycloak.makeDatabase();
   await keycloak.start(readImage('keycloak').tag);
@@ -55,23 +76,14 @@ beforeAll(async () => {
     // Every two seconds in the place of every hour.
     argus: new Gate('gate-argus', { ...variables, OAUTH2_PROXY_COOKIE_REFRESH: '2s' }),
   };
-  const deployer = new Admin(keycloak, 'deployer');
-  for (const [gate, address] of [
-    [gates.vyoh, new URL(HERE).host],
-    [gates.argus, new URL(THERE).host],
-  ] as const) {
-    await gate.start();
-    await deployer.change('POST', '/clients', {
-      clientId: gate.name,
-      secret: gate.secret,
-      redirectUris: [`https://${address}/oauth2/callback`],
-      fullScopeAllowed: false,
-      attributes: { 'pkce.code.challenge.method': 'S256' },
-    });
-  }
+  const secrets = [gates.vyoh, gates.argus].map((gate) => [gate.name, gate.secret]);
+  const keys = { deployer: keycloak.secrets.deployer, ...Object.fromEntries(secrets) };
+  writeFileSync(join(folder, 'keys'), JSON.stringify(keys));
+  await Promise.all([gates.vyoh.start(), gates.argus.start(), register(MINE, OTHER)]);
   browser = await launch('chrome', await front.open());
 });
 afterAll(async () => {
+  rmSync(folder, { recursive: true });
   await browser?.close();
   front.close();
   between.close();
@@ -163,6 +175,72 @@ test('a role that was taken away ends it too', async () => {
   await wait(UNTIL_CHECK_MS);
   await page.goto(THERE);
   await page.getByRole('heading', { name: 'Only for the owner' }).waitFor();
+});
+
+test('a round of the deployer changes nothing, or puts all of it right', async () => {
+  expect(await register(MINE, OTHER)).toEqual([]);
+  // Keycloak gives a list in any order.
+  const now = async (gate: string) =>
+    Object.fromEntries(
+      Object.entries(await settings.client(gate)).map(([name, value]) => [
+        name,
+        Array.isArray(value) ? value.toSorted() : value,
+      ]),
+    );
+  const before = await now('gate-vyoh');
+  const { id: _, ...argus } = await now('gate-argus');
+
+  // Two more at once, one on the other server, and back.
+  const moved = { ...MINE, server: 'vyoh-argus' };
+  const more = [project('one.vyoh.gg', 'vyoh'), project('two.vyoh.gg', 'vyoh')];
+  await register(moved, OTHER, ...more);
+  // Also when Keycloak gives them in another order.
+  expect(await register(moved, OTHER, ...more)).toEqual([]);
+  const back = async (gate: string) => (await settings.client(gate)).redirectUris.toSorted();
+  const at = (...hosts: string[]) => hosts.map((host) => `https://${host}/oauth2/callback`);
+  expect(await back('gate-vyoh')).toEqual(at('one.vyoh.gg', 'two.vyoh.gg'));
+  expect(await back('gate-argus')).toEqual(at(OTHER.address, MINE.address));
+
+  // A server without a project for the owner, also when the gate is new there.
+  await register(OTHER);
+  expect(await back('gate-vyoh')).toEqual([]);
+  await settings.change('DELETE', `/clients/${before.id}`);
+  expect(await register(OTHER)).toEqual(['registered gate-vyoh for no address']);
+  before.id = (await now('gate-vyoh')).id;
+  expect(await register(OTHER)).toEqual([]);
+
+  // A rule about tokens, which the deployer may not write, does not hold it up.
+  await settings.change('POST', `/clients/${before.id}/protocol-mappers/models`, {
+    name: 'by hand',
+    protocol: 'openid-connect',
+    protocolMapper: 'oidc-hardcoded-claim-mapper',
+    config: { 'claim.name': 'by-hand', 'claim.value': 'yes', 'access.token.claim': 'true' },
+  });
+  await register(MINE, OTHER);
+  const { protocolMappers } = await settings.client('gate-vyoh');
+  expect(protocolMappers).toMatchObject([{ name: 'by hand' }]);
+  const rule = `/clients/${before.id}/protocol-mappers/models/${protocolMappers[0].id}`;
+  await settings.change('DELETE', rule);
+
+  // By hand, and as after a restore of an older dump.
+  await settings.change('PUT', `/clients/${before.id}`, {
+    ...before,
+    secret: 'an-old-secret-of-this-gate',
+    fullScopeAllowed: true,
+    directAccessGrantsEnabled: true,
+    attributes: { 'pkce.code.challenge.method': '' },
+  });
+  await settings.change('DELETE', `/clients/${(await settings.client('gate-argus')).id}`);
+  expect((await register(MINE, OTHER)).join()).toMatch(/put right the .*registered gate-argus/);
+  expect(await now('gate-vyoh')).toEqual(before);
+  expect(await now('gate-argus')).toMatchObject(argus);
+  expect(await register(MINE, OTHER)).toEqual([]);
+
+  await newVisitor();
+  await signIn('jonas', HERE);
+  await isOpen();
+  await page.goto(THERE);
+  await isOpen();
 });
 
 test('when Keycloak hangs, a check does too, and nobody else waits for it', async () => {
