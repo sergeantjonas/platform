@@ -12,13 +12,17 @@ declare module 'vitest' {
   }
 }
 
-/** Starts all of it once, with the images of this commit and the one that `infra` runs as it is. */
+/**
+ * Starts all of it once, with the images of this commit and the one that `infra` runs as it is.
+ * Of two of them a few settings are changed: see `measureOften` and `standInForPulse`.
+ */
 export default async function setup(vitest: TestProject) {
   const folder = mkdtempSync(join(tmpdir(), 'monitoring-test-'));
   const project = `monitoring-test-${process.pid}`;
   writeFileSync(join(folder, 'key'), 'trial');
   makeSystemLog(folder);
   standInForPulse(folder);
+  measureOften(folder);
   const named = readFileSync(join(import.meta.dirname, '../images/Dockerfile'), 'utf8');
   const asIs = (name: string) => {
     const [, image] = new RegExp(`^FROM (\\S+) AS ${name}$`, 'm').exec(named) ?? [];
@@ -58,18 +62,35 @@ export default async function setup(vitest: TestProject) {
   return down;
 }
 
+/** The settings in an image, with some of them changed. It stops when one is not there. */
+function changed(image: string, file: string, changes: [real: string, here: string][]): string {
+  let settings = docker('run', '--rm', '--entrypoint', 'cat', readImage(image).tag, file);
+  for (const [real, here] of changes) {
+    if (!settings.includes(real)) throw new Error(`${file} has no "${real}"`);
+    settings = settings.replaceAll(real, here);
+  }
+  return settings;
+}
+
+/**
+ * The collector measures the server once a minute, and a test restarts it. The next number
+ * can then come later than another test waits.
+ */
+function measureOften(folder: string) {
+  const settings = changed('collector', '/etc/alloy/config.alloy', [
+    ['scrape_interval = "1m"', 'scrape_interval = "5s"\n\tscrape_timeout = "4s"'],
+  ]);
+  writeFileSync(join(folder, 'config.alloy'), settings);
+}
+
 /** Prometheus with its own settings, but it asks nginx.conf here in the place of pulse. */
 function standInForPulse(folder: string) {
-  const file = join(import.meta.dirname, '../numbers/prometheus.yaml');
-  let settings = readFileSync(file, 'utf8');
-  for (const [real, here] of [
+  const settings = changed('numbers', '/etc/prometheus/prometheus.yml', [
     ['scheme: https', 'scheme: http'],
     ['pulse.vyoh.gg', 'way-in:80'],
     ['credentials_file: /run/secrets/metrics-key', 'credentials: trial'],
-  ] as const) {
-    if (!settings.includes(real)) throw new Error(`prometheus.yaml has no "${real}"`);
-    settings = settings.replace(real, here);
-  }
+    ['scrape_interval: 1m', 'scrape_interval: 5s'],
+  ]);
   writeFileSync(join(folder, 'prometheus.yaml'), settings);
   // The names of src/server/metrics.ts in the pulse repo.
   const server = ['disk_free_bytes', 'disk_bytes', 'memory_available_bytes', 'memory_bytes'];

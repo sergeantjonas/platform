@@ -144,9 +144,12 @@ test('each number that the console draws is there', async () => {
     expect(found, one).not.toEqual([]);
   }
   expect(await numbers('node_network_receive_bytes_total{device=~"lo|veth.*|br-.*"}')).toEqual([]);
-  expect(await numbers('count by (server) (node_load1{server="trial",instance="trial"})')).toEqual([
-    1,
-  ]);
+  // Another test restarts the collector, and right after that there is none for a moment.
+  const labelled = await until(
+    () => numbers('count by (server) (node_load1{server="trial",instance="trial"})'),
+    (values) => values.length > 0,
+  );
+  expect(labelled).toEqual([1]);
 });
 
 test('nothing is missing or double after all kinds of stops', async () => {
