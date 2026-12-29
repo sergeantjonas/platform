@@ -1,6 +1,6 @@
 # Design system
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 6 of the build steps at the end are done: the tokens, two looks, the parts as CSS, the first three in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The package is on npm since 2026-12-28, and in the releases of the others from 0.7.1 on. The sign-in page uses its CSS. A new project starts with it since 0.8.0, and `hello` is the first one that runs on it.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 6 of the build steps at the end are done: the tokens, two looks, the parts as CSS, the first three in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The package is on npm since 2026-12-28, and in the releases of the others from 0.7.1 on. The sign-in page uses its CSS. A new project starts with it since 0.8.0, and `hello` is the first one that runs on it. All its parts but the menu are there since 0.10.0.
 
 Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
 
