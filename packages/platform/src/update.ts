@@ -1,9 +1,10 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { applyEdits, modify } from 'jsonc-parser';
+import { readOwners } from './lib/copies.ts';
 import type { Misfit } from './lib/drizzle.ts';
 import { readProject } from './lib/project.ts';
-import { CONTRACT_FILE } from './lib/routes.ts';
+import { CONTRACT_FILE, hasContract } from './lib/routes.ts';
 import { CheckFailed, run, WrongUse } from './lib/run.ts';
 import {
   findOtherDrizzle,
@@ -49,10 +50,14 @@ export function update(args: string[]): void {
   }
 
   // As a command of its own, because the app has to load what is installed now.
-  runPnpm(
-    ['platform', 'contract'],
-    `only ${CONTRACT_FILE} is not written yet, for the reason above. Once that is corrected, run \`pnpm platform contract\`.`,
-  );
+  if (hasContract() || readOwners().length > 0) {
+    runPnpm(
+      ['platform', 'contract'],
+      `only ${CONTRACT_FILE} is not written yet, for the reason above. Once that is corrected, run \`pnpm platform contract\`.`,
+    );
+  } else {
+    console.log(`· ${CONTRACT_FILE}: this project has no contract`);
+  }
   console.log(`\n✓ This project fits ${version}. Run \`pnpm verify\`, and commit what changed.`);
 }
 

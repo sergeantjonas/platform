@@ -1,8 +1,8 @@
 import { type ParseError, parse, printParseErrorCode } from 'jsonc-parser';
 import * as z from 'zod';
 import { PROJECT_FILE } from './clone.ts';
-import { DATABASE } from './database.ts';
-import { MOST, USUAL } from './needs.ts';
+import { DATABASE, SERVICE } from './database.ts';
+import { APP, CONTAINER_NAME, MOST, USUAL } from './needs.ts';
 import { CheckFailed } from './run.ts';
 import { SECRET_NAME } from './secrets.ts';
 
@@ -21,6 +21,47 @@ const MEMORY = `a whole number of MB from 64 to ${MOST.memory}`;
 const CORES = `a number of cores from 0.25 to ${MOST.cpus}`;
 const SECRETS =
   'names in capitals, each with an example, such as { "API_KEY": "example" }. The names that the platform uses itself, such as PORT, are taken';
+
+const memory = number(MEMORY, 64, MOST.memory)
+  .int(MEMORY)
+  .optional()
+  .describe(`The memory its container gets, in MB. Left out: ${USUAL.memory}.`);
+const cpus = number(CORES, 0.25, MOST.cpus)
+  .optional()
+  .describe(`How many cores its container can use. Left out: ${USUAL.cpus}.`);
+
+/** The one that the address leads to. */
+const WEB = 'web';
+/** The step of a deploy that is a container too, beside those of the project. */
+const MIGRATION = 'migration';
+const TAKEN = [APP, SERVICE, MIGRATION];
+const CONTAINERS = `an object with a field for each container, such as { "${WEB}": { "start": "node web.js" }, "api": { "start": "node api.js" } }. A name is made of a-z, 0-9 and single dashes`;
+// Compose splits it into words, and starts no shell. It would leave out what comes after
+// some of these signs without a word, and fill in what comes after a dollar.
+const START =
+  'one line with a program and its arguments, such as "node server.js", and without the signs of a shell: ; & | < > $ `';
+const OWN_DATABASE = 'true, or left out for a container that does not reach the database';
+const OWN_SECRETS = 'a list of names that are under "secrets" at the top';
+
+const containerSchema = z.strictObject(
+  {
+    start: z
+      .string(START)
+      .regex(/^(?=.*\S)[^\n\r;&|<>$`]+$/, START)
+      .describe('Its command: a program with its arguments, without a shell.'),
+    memory,
+    cpus,
+    database: z
+      .boolean(OWN_DATABASE)
+      .optional()
+      .describe('Whether it reaches the database of the project. Left out: it does not.'),
+    secrets: z
+      .array(z.string(OWN_SECRETS).regex(SECRET_NAME, OWN_SECRETS), OWN_SECRETS)
+      .optional()
+      .describe('The names of the secrets that it gets. Left out: none.'),
+  },
+  CONTAINERS,
+);
 
 /**
  * The rules of the project file. `project.schema.json`, which the editor uses,
@@ -45,22 +86,74 @@ export const projectFileSchema = z.strictObject({
     .enum([DATABASE], `"${DATABASE}", or left out for a project without a database`)
     .optional()
     .describe('The database it gets, with the major version. Left out: none.'),
-  memory: number(MEMORY, 64, MOST.memory)
-    .int(MEMORY)
-    .optional()
-    .describe(`The memory its container gets, in MB. Left out: ${USUAL.memory}.`),
-  cpus: number(CORES, 0.25, MOST.cpus)
-    .optional()
-    .describe(`How many cores its container can use. Left out: ${USUAL.cpus}.`),
+  memory,
+  cpus,
   secrets: z
     .record(z.string().regex(SECRET_NAME, SECRETS), z.string(SECRETS).min(1, SECRETS), SECRETS)
     .optional()
     .describe(
       'The secrets it gets as environment variables, each with an example for the laptop and the tests. `pnpm platform secret <NAME>` gives the server the real one.',
     ),
+  containers: z
+    .record(z.string().regex(CONTAINER_NAME, CONTAINERS), containerSchema, CONTAINERS)
+    .optional()
+    // For the editor. `mistakesInContainers` says it here.
+    .meta({ minProperties: 2, required: [WEB] })
+    .describe(
+      `Only for a project with more than one program. One is called "${WEB}", and the address leads to it. They reach each other by name, as in http://api:3000.`,
+    ),
 });
 
 export type ProjectFile = z.infer<typeof projectFileSchema>;
+
+/**
+ * Where the containers do not fit each other, or the rest of the file. Apart from the
+ * rules above, because zod asks this only once nothing else is wrong.
+ */
+function mistakesInContainers(file: unknown): string[] {
+  if (!isObject(file)) return [];
+  const { data: containers } = projectFileSchema.shape.containers.safeParse(file.containers);
+  // Either there are none, or their own mistakes come first.
+  if (containers === undefined) return [];
+  const { database } = file;
+  const secrets = isObject(file.secrets) ? file.secrets : {};
+  const names = Object.keys(containers);
+  const all = Object.entries(containers);
+  const uses = all.filter(([, container]) => container.database).map(([name]) => name);
+  const given = all.flatMap(([, container]) => container.secrets ?? []);
+  return [
+    names.length < 2 &&
+      '"containers" is for two or more. A project with one program leaves it out.',
+    !names.includes(WEB) &&
+      `"containers" has to have one called "${WEB}": the address leads to it.`,
+    ...names
+      .filter((name) => TAKEN.includes(name))
+      .map(
+        (name) => `"${name}" in "containers" needs another name: the platform uses that itself.`,
+      ),
+    ...(['memory', 'cpus'] as const)
+      .filter((field) => file[field] !== undefined)
+      .map((field) => `"${field}" is at the top, and has to be in each container that needs it.`),
+    database !== undefined &&
+      uses.length === 0 &&
+      '"database" is asked for, and no container has "database": true.',
+    ...(database === undefined ? uses : []).map(
+      (name) => `"${name}" in "containers" has a database, and the project asks for none.`,
+    ),
+    ...Object.keys(secrets)
+      // What is no name is refused already, and can be a real value: that is not shown.
+      .filter((secret) => SECRET_NAME.test(secret) && !given.includes(secret))
+      .map((secret) => `"${secret}" is under "secrets", and no container names it.`),
+    ...all.flatMap(([name, container]) =>
+      (container.secrets ?? [])
+        .filter((secret) => !Object.hasOwn(secrets, secret))
+        .map(
+          (secret) =>
+            `"${name}" in "containers" names "${secret}", which is not under "secrets" at the top.`,
+        ),
+    ),
+  ].filter((mistake) => mistake !== false);
+}
 
 /** Reads the text of a project file, and fails with everything there is to fix. */
 export function parseProjectFile(content: string): ProjectFile {
@@ -74,8 +167,11 @@ export function parseProjectFile(content: string): ProjectFile {
     );
   }
   const result = projectFileSchema.safeParse(file, { reportInput: true });
-  if (result.success) return result.data;
-  const mistakes = result.error.issues.flatMap(describe);
+  const mistakes = [
+    ...(result.error?.issues ?? []).flatMap(describe),
+    ...mistakesInContainers(file),
+  ];
+  if (result.success && mistakes.length === 0) return result.data;
   throw new CheckFailed(`${PROJECT_FILE} has to be corrected:\n  ${mistakes.join('\n  ')}`);
 }
 
@@ -86,20 +182,34 @@ export function mistakesIn(field: keyof ProjectFile, value: unknown): string[] {
   return issues.filter((issue) => issue.path[0] === field).flatMap(describe);
 }
 
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
 function describe(issue: z.core.$ZodIssue): string | string[] {
+  const isInContainer = issue.path[0] === 'containers' && issue.path.length > 1;
+  const [field, name] = isInContainer ? issue.path.slice(2) : issue.path;
+  const where = isInContainer ? ` of "${String(issue.path[1])}" in "containers"` : '';
   if (issue.code === 'unrecognized_keys') {
-    const known = Object.keys(projectFileSchema.shape).join(', ');
-    return issue.keys.map((key) => `"${key}" is not a field. The fields are ${known}.`);
+    const { shape } = isInContainer ? containerSchema : projectFileSchema;
+    const known = Object.keys(shape).join(', ');
+    return issue.keys.map((key) => `"${key}"${where} is not a field. The fields are ${known}.`);
   }
-  const [field, name] = issue.path;
+  // The name of a container, or what is there in the place of its fields.
+  if (isInContainer && field === undefined) {
+    return `"${String(issue.path[1])}" in "containers" has a mistake. "containers" has to be ${CONTAINERS}.`;
+  }
   if (field === undefined) return 'It has to be one object, between { and }.';
   // Without what is there: that can be a real secret, and this ends up in a public
   // log. Also when someone wrote it in the place of the name.
+  if (field === 'secrets' && isInContainer) return `"secrets"${where} has to be ${OWN_SECRETS}.`;
   if (field === 'secrets') {
     const isName = typeof name === 'string' && /^[A-Z][A-Z0-9_]*$/.test(name);
     return `"secrets"${isName ? ` has a mistake at "${name}". It` : ''} has to be ${SECRETS}.`;
   }
+  if (field === 'start' && issue.input !== undefined) {
+    return `"start"${where} cannot be used. It has to be ${START}.`;
+  }
   if (issue.input === undefined)
-    return `"${String(field)}" is missing. It has to be ${issue.message}.`;
-  return `"${String(field)}" is ${JSON.stringify(issue.input)}. It has to be ${issue.message}.`;
+    return `"${String(field)}"${where} is missing. It has to be ${issue.message}.`;
+  return `"${String(field)}"${where} is ${JSON.stringify(issue.input)}. It has to be ${issue.message}.`;
 }

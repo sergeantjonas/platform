@@ -1,6 +1,6 @@
 import schema from '@vyoh/platform/project.schema.json' with { type: 'json' };
 import { expect, test } from 'vitest';
-import { parseSite } from '../src/lib/clone.ts';
+import { hasSeveral, parseSite } from '../src/lib/clone.ts';
 import { parseProjectFile } from '../src/lib/project-file.ts';
 
 const good = {
@@ -53,7 +53,7 @@ test('a wrong file fails with everything there is to fix', () => {
       '  "name" is "My project". It has to be made of a-z, 0-9 and single dashes, such as "hello".',
       '  "address" is missing. It has to be one name directly under vyoh.gg, or vyoh.gg itself, in lower case and without https:// or a path, such as "hello.vyoh.gg".',
       '  "audience" is "everyone". It has to be "users", or "me" for a personal tool.',
-      '  "adress" is not a field. The fields are $schema, name, address, audience, database, memory, cpus, secrets.',
+      '  "adress" is not a field. The fields are $schema, name, address, audience, database, memory, cpus, secrets, containers.',
     ].join('\n'),
   );
 });
@@ -108,6 +108,82 @@ test.each([
   expect(failure).not.toMatch(/real.value/);
 });
 
+const several = {
+  ...good,
+  database: 'postgres-18',
+  secrets: { API_KEY: 'example' },
+  containers: {
+    web: { start: 'node web.js', memory: 512 },
+    api: { start: 'node api.js --port 3000', cpus: 3, database: true, secrets: ['API_KEY'] },
+  },
+};
+
+test('a project can name its containers', () => {
+  expect(parseProjectFile(JSON.stringify(several))).toEqual(several);
+  expect(hasSeveral(`// two\n${JSON.stringify(several)}`)).toBe(true);
+  expect(hasSeveral(JSON.stringify(good))).toBe(false);
+});
+
+const { web, api } = several.containers;
+test.each([
+  [{ memory: 512, cpus: 2 }, '"memory" is at the top, and has to be in each container'],
+  [{ memory: 512, cpus: 2 }, '"cpus" is at the top, and has to be in each container'],
+  [{ containers: { web: api } }, '"containers" is for two or more.'],
+  [{ containers: { site: web, api } }, '"containers" has to have one called "web"'],
+  [{ containers: { web, api, app: web } }, '"app" in "containers" needs another name'],
+  [{ containers: { web, api, database: web } }, '"database" in "containers" needs another name'],
+  [{ containers: { web, api, migration: web } }, '"migration" in "containers" needs another name'],
+  [{ containers: { web, API: api } }, '"API" in "containers" has a mistake.'],
+  [{ containers: { web, api: 'node api.js' } }, '"api" in "containers" has a mistake.'],
+  [{ containers: [web, api] }, '"containers" is ['],
+  [{ database: undefined }, '"api" in "containers" has a database, and the project asks for none.'],
+  [
+    { containers: { web, api: { ...api, database: undefined } } },
+    '"database" is asked for, and no container has "database": true.',
+  ],
+  [{ secrets: { API_KEY: 'a', OTHER: 'b' } }, '"OTHER" is under "secrets", and no container names'],
+  [{ secrets: undefined }, '"api" in "containers" names "API_KEY", which is not under "secrets"'],
+  [{ containers: { web: {}, api } }, '"start" of "web" in "containers" is missing.'],
+  [
+    { containers: { web: { ...web, memory: 1 }, api } },
+    '"memory" of "web" in "containers" is 1. It has to be a whole number of MB',
+  ],
+  [
+    { containers: { web: { ...web, port: 1 }, api } },
+    '"port" of "web" in "containers" is not a field. The fields are start, memory, cpus, database, secrets.',
+  ],
+])('%j is refused beside the other fields', (change, reason) => {
+  expect(failureOf({ ...several, ...change })).toContain(`\n  ${reason}`);
+});
+
+test.each([
+  ...['', ' ', 'node a.js; node b.js', 'node a.js && node b.js', 'node a.js > log'],
+  ...['node $FILE', 'node `ls`', 'node a.js\nnode b.js'],
+])('the command %j is refused', (start) => {
+  const containers = { web: { ...web, start }, api };
+  expect(failureOf({ ...several, containers })).toContain(
+    '"start" of "web" in "containers" cannot be',
+  );
+});
+
+test('mistakes in the containers show beside those of other fields', () => {
+  const failure = failureOf({ ...several, audience: 'x', memory: 512, containers: { api } });
+  expect(failure).toContain('\n  "audience" is "x".');
+  expect(failure).toContain('\n  "memory" is at the top');
+  expect(failure).toContain('\n  "containers" is for two or more.');
+});
+
+test('a value in the place of the name of a secret is not shown', () => {
+  const containers = { web, api: { ...api, secrets: ['API_KEY=real-value'] } };
+  const failure = failureOf({ ...several, containers });
+  expect(failure).toContain('"secrets" of "api" in "containers" has to be a list of names');
+  expect(failure).not.toContain('real-value');
+  const start = { web: { start: 'KEY=real-value$ node web.js' }, api };
+  expect(failureOf({ ...several, containers: start })).not.toContain('real-value');
+  const secrets = { ...several.secrets, 'real-value': 'KEY' };
+  expect(failureOf({ ...several, secrets })).not.toContain('real-value');
+});
+
 test('a file that cannot be read says on which line', () => {
   expect(() => parseProjectFile('{\n  "name": "hello"\n  "address": "hello.vyoh.gg"\n}')).toThrow(
     'platform.jsonc is not valid JSON with comments: CommaExpected on line 3.',
@@ -127,6 +203,7 @@ test('the editor gets the same rules', () => {
       database: { enum: ['postgres-18'] },
       memory: { type: 'integer', minimum: 64, maximum: 2048 },
       secrets: { propertyNames: { pattern: expect.stringContaining('DATABASE_URL') } },
+      containers: { minProperties: 2, required: ['web'] },
     },
   });
 });

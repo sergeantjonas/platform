@@ -51,7 +51,7 @@ export async function secret(args: string[]): Promise<void> {
 export async function giveSecret(project: Project, name: string, world: World): Promise<void> {
   const { signIn, api, askValue, seal } = world;
   // Everything that can be refused without the value comes before the question.
-  const { secrets } = project.needs;
+  const { secrets } = project;
   if (!secrets.includes(name)) {
     const named = secrets.length > 0 ? `It names ${secrets.join(', ')}` : 'It names none';
     throw new CheckFailed(
@@ -106,8 +106,8 @@ export async function giveSecret(project: Project, name: string, world: World): 
 const branchOf = (project: string, name: string) => `secret/${project}/${name}`;
 
 /** What someone still has to do for the secrets of a project, before its first deploy can use them. */
-export function secretsToDo({ name, needs }: Project, listRepo: string, api: Api): string[] {
-  return needs.secrets.flatMap((secret) => {
+export function secretsToDo({ name, secrets }: Project, listRepo: string, api: Api): string[] {
+  return secrets.flatMap((secret) => {
     if (readFile(listRepo, sealedFile(name, secret), 'main', api)) return [];
     const waiting = pullFrom(branchOf(name, secret), listRepo, api);
     if (waiting) return [`Merge ${waiting.html_url}, which gives the server the secret ${secret}.`];

@@ -31,6 +31,20 @@ export function parseSite(content: string): Pick<Project, 'name' | 'address'> {
   return { name, address };
 }
 
+/**
+ * Whether the project has several containers, by the text of its file. The deployer
+ * starts only one, and would let such a version wait for ever.
+ */
+export function hasSeveral(content: string): boolean {
+  try {
+    return JSON.parse(withoutComments(content)).containers !== undefined;
+  } catch {
+    return false;
+  }
+}
+
+export const SEVERAL = `${PROJECT_FILE} names several containers, and the server cannot start those yet. \`pnpm verify\` works, and going online waits for a newer version of the platform.`;
+
 /** Takes the comments out, and then the commas that have nothing behind them. */
 function withoutComments(text: string): string {
   // A text between quotes is found first, so what looks like a comment in it stays.

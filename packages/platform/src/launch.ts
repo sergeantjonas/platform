@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { deployCommit } from './deploy.ts';
+import { SEVERAL } from './lib/clone.ts';
 import { short } from './lib/deploy-branch.ts';
 import {
   type Api,
@@ -134,6 +135,7 @@ export async function launch(args: string[]): Promise<void> {
 
 /** Without a server, the project goes where the list has it, and a new one to the usual one. */
 export async function putOnline(project: Project, world: World, asked?: string): Promise<void> {
+  if (Object.keys(project.needs.containers).length > 1) throw new CheckFailed(SEVERAL);
   const { signIn } = world;
   const repo = project.repo.replace('https://github.com/', '') || `${signIn.login}/${project.name}`;
   const listRepo = `${signIn.login}/infra`;

@@ -14,6 +14,12 @@ export const CONTRACT_FILE = 'contract.json';
 const APP = 'src/server/app.ts';
 
 /**
+ * Whether the project has a contract. One without the file of the routes and without a
+ * contract has none, such as a project with a server of its own that nobody else uses.
+ */
+export const hasContract = () => existsSync(APP) || existsSync(CONTRACT_FILE);
+
+/**
  * Starts the project's app without listening, and describes the routes that say
  * who uses them. Returns the text of the contract, and the routes in it.
  */

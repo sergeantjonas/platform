@@ -37,10 +37,21 @@ export type Needs = {
   databaseMemory?: number;
 };
 
-/** The text of the label, for a project with one container. */
-export function writeNeeds(app: ContainerNeeds): string {
-  const databaseMemory = app.database ? { databaseMemory: DATABASE_MEMORY } : {};
-  return JSON.stringify({ format: FORMAT, containers: { [APP]: app }, ...databaseMemory });
+/** What a project with these containers needs. */
+export function needsOf(containers: Needs['containers']): Needs {
+  const hasDatabase = Object.values(containers).some(({ database }) => database);
+  return { containers, ...(hasDatabase && { databaseMemory: DATABASE_MEMORY }) };
+}
+
+/** The text of the label. */
+export const writeNeeds = (needs: Needs): string => JSON.stringify({ format: FORMAT, ...needs });
+
+/** Those of the container with the database. Of several, the one with the most memory. */
+export function migrationLimits({ containers }: Needs): Limits {
+  const [most = USUAL] = Object.values(containers)
+    .filter(({ database }) => database)
+    .toSorted((one, other) => other.memory - one.memory);
+  return { memory: most.memory, cpus: most.cpus };
 }
 
 /** Reads the label, or says what is wrong with it. */

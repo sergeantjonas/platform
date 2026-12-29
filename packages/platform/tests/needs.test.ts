@@ -1,12 +1,12 @@
 import { expect, test } from 'vitest';
-import { readNeeds, writeNeeds } from '../src/lib/needs.ts';
+import { migrationLimits, needsOf, readNeeds, writeNeeds } from '../src/lib/needs.ts';
 
 const app = { memory: 512, cpus: 1.5, database: true, secrets: ['API_KEY'] };
 const label = (change: object, more: object = {}) =>
   JSON.stringify({ format: 1, containers: { app: { ...app, ...change } }, ...more });
 
 test('the deployer reads what the build wrote', () => {
-  const written = writeNeeds(app);
+  const written = writeNeeds(needsOf({ app }));
   expect(JSON.parse(written)).toEqual({
     format: 1,
     containers: { app: { memory: 512, cpus: 1.5, database: true, secrets: ['API_KEY'] } },
@@ -14,7 +14,7 @@ test('the deployer reads what the build wrote', () => {
   });
   expect(readNeeds(written, true).needs).toEqual({ containers: { app }, databaseMemory: 256 });
 
-  const { needs } = readNeeds(writeNeeds({ ...app, database: false }), false);
+  const { needs } = readNeeds(writeNeeds(needsOf({ app: { ...app, database: false } })), false);
   expect(needs).toEqual({ containers: { app: { ...app, database: false } } });
 });
 
@@ -31,6 +31,14 @@ test('several containers can be read, each with its own start', () => {
   const containers = { web, api: { ...app, start: 'node api.ts' } };
   const text = JSON.stringify({ format: 1, containers, databaseMemory: 1024 });
   expect(readNeeds(text, true).needs).toEqual({ containers, databaseMemory: 1024 });
+  const written = readNeeds(writeNeeds(needsOf(containers)), true).needs;
+  expect(written).toEqual({ containers, databaseMemory: 256 });
+});
+
+test('a migration has the limits of the largest container with the database', () => {
+  const web = { memory: 2048, cpus: 4, database: false, secrets: [] };
+  const jobs = { ...app, memory: 1024, cpus: 2 };
+  expect(migrationLimits(needsOf({ web, app, jobs }))).toEqual({ memory: 1024, cpus: 2 });
 });
 
 test.each([

@@ -1,10 +1,11 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { contractBefore } from '../lib/before.ts';
 import { breakingChanges } from '../lib/breaking.ts';
-import { CONTRACT_FILE, readRoutes } from '../lib/routes.ts';
+import { CONTRACT_FILE, hasContract, readRoutes } from '../lib/routes.ts';
 import { CheckFailed } from '../lib/run.ts';
 
 export async function contract(): Promise<void> {
+  if (!hasContract()) return needNoneBefore();
   const { file, routes } = await readRoutes();
   const committed = existsSync(CONTRACT_FILE) ? readFileSync(CONTRACT_FILE, 'utf8') : undefined;
   if (committed !== file) {
@@ -28,4 +29,17 @@ export async function contract(): Promise<void> {
     );
   }
   console.log(`It breaks nothing that was in it at commit ${commit}.`);
+}
+
+/** Others can count on one that was there, so it does not go without a word. */
+function needNoneBefore(): void {
+  const before = contractBefore();
+  if ('file' in before) {
+    throw new CheckFailed(
+      `${CONTRACT_FILE} is gone, and others can count on it. It was there at commit ${before.commit.slice(0, 7)}.`,
+    );
+  }
+  console.log(
+    `This project has no contract: there is no ${CONTRACT_FILE}, and no app to make it from.`,
+  );
 }

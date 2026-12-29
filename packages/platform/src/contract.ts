@@ -14,7 +14,7 @@ import {
 } from './lib/copies.ts';
 import { contractAt, newestCommit } from './lib/owner.ts';
 import { type Project, readProject } from './lib/project.ts';
-import { CONTRACT_FILE, readRoutes } from './lib/routes.ts';
+import { CONTRACT_FILE, hasContract, readRoutes } from './lib/routes.ts';
 import { CheckFailed, WrongUse } from './lib/run.ts';
 
 /** Writes the project's own contract, or takes over the one of another project. */
@@ -29,11 +29,15 @@ export async function contract(args: string[]): Promise<void> {
 
 /** Writes `contract.json` from the routes that say who uses them, and the types of every copy. */
 async function write(): Promise<void> {
-  const { file, routes } = await readRoutes();
-  writeFileSync(CONTRACT_FILE, file);
-  console.log(`Wrote ${CONTRACT_FILE}, with ${routes.join(', ')}.`);
+  const owners = readOwners();
+  // Without both there is nothing to write, and reading the routes says what is missing.
+  if (hasContract() || owners.length === 0) {
+    const { file, routes } = await readRoutes();
+    writeFileSync(CONTRACT_FILE, file);
+    console.log(`Wrote ${CONTRACT_FILE}, with ${routes.join(', ')}.`);
+  }
   const { name } = readProject();
-  for (const owner of readOwners()) {
+  for (const owner of owners) {
     writeFileSync(typesFile(owner), await typesOf(owner, readCopy(owner).contract, name));
     console.log(`Wrote ${typesFile(owner)}, from the copy beside it.`);
   }
