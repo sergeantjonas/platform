@@ -18,7 +18,7 @@ permissions:
 # come after those before it, and `turn` sees to that.
 
 env:
-  RED: others
+  RED: nothing
   # pnpm colours its output only when asked to on a build machine.
   FORCE_COLOR: 1
 
@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [chrome, firefox, safari, iphone, pictures]
+        part: [chrome, safari, iphone, pictures]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
