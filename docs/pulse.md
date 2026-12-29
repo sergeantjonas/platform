@@ -116,7 +116,7 @@ In these types pulse also reads what the rules below need. Any other field is we
 
 | Type | Subject | Pulse reads |
 |---|---|---|
-| `gg.vyoh.server`, the report of every minute | the server | `projects` with `name`, `address`, `audience` and `live`, `containers` with `name`, and `databases` |
+| `gg.vyoh.server`, the report of every minute | the server | `projects` with `name`, `address`, `audience` and `live`, `containers` with `name`, `databases`, and `disk` with `free` and `total` |
 | `gg.vyoh.container` | the project and the container, such as `vyoh-gg/api` | |
 | `gg.vyoh.deploy` | the project | |
 | `gg.vyoh.restore` | the project whose database was restored | `dumpedAt`, when the dump was made |
@@ -163,10 +163,13 @@ Failed and late open a problem, and the next good fact closes it.
 - When all servers are silent and outside sites answer, nothing reaches pulse. That is one problem too. A server that is down for sure, because its sites do not answer either, keeps its own.
 - When no other server and no outside site can be reached, pulse itself is cut off. Nothing else is sent until a good round after it. That is also so while reports still come in, because pulse then has no way out to Discord either.
 - When the checks of the sites stop, that is one problem, and what was known of a site stays.
+- A disk that fills up is one problem, together with what the deployer says of that disk below 25 GB.
 
 **When pulse was away or cut off,** it calls nothing late for 10 minutes, so the senders can catch up. When that took more than an hour, or its database was restored, facts can be missing for good. What is overdue then becomes unknown until its next fact, for at most 26 hours, and one message says since when pulse was away. The report of a server is an exception: the next one comes within a minute, so it is late after the 10 minutes. After a restore, what only comes when something changes, such as a deploy, is unknown for 26 hours too. A restore is done by the deployer, which reports it, so pulse also knows that of itself.
 
 **When a server comes back, or facts arrive again after nothing reached pulse,** what is overdue gets the same 10 minutes, and the sites of that server get 3. A server that was away for less than 5 minutes was never called silent, and gets them too.
+
+**A disk that fills up** is known before it is full, from the free room in the reports. Pulse looks at how much came in per day over the last 3 days, or the last 7 when that is more, without the busiest day. The room is what is left until the disk is full, and on argus until 20 GB is free, because from there on it refuses copies of backups. Pulse warns when the room is gone within 14 days at that pace, or when it is less than 10% of the size of the disk. The rest of the rule, and what solves it, is in the README of pulse, under "Disks". It can say something about a pace from the fourth day on.
 
 **A project that leaves the list** takes its deploys and its site with it. Its database stays and is still backed up, so that signal stays too. A sender that stops for good leaves pulse's list.
 
@@ -182,7 +185,7 @@ Expected before 06:30. Last good one: 26 Dec 03:30.
 First: `docker logs --tail 50 platform_deployer-backups-1` on vyoh
 ```
 
-**What is sent is one table in pulse,** with a row for each kind of message. Most kinds are a type of fact with an outcome: good, failed or late. A waiting restart is a type of its own, because its message has other hours than one about the updates. A certificate that runs out is a kind of its own. So is what pulse finds out itself: a silent server, a group of sites, nothing that reaches pulse, a database without a backup, and that it was away itself. "Solved" and the morning reminder are rows too. A row says whether there is no message, one without a mention or one with a mention, between which hours, and with which text. The text has places for what pulse knows, such as the name, the server, the last good time and the reason. No other part of pulse decides about a message or holds a text.
+**What is sent is one table in pulse,** with a row for each kind of message. Most kinds are a type of fact with an outcome: good, failed or late. A waiting restart is a type of its own, because its message has other hours than one about the updates. A certificate that runs out and a disk that fills up are kinds of their own. So is what pulse finds out itself: a silent server, a group of sites, nothing that reaches pulse, a database without a backup, and that it was away itself. "Solved" and the morning reminder are rows too. A row says whether there is no message, one without a mention or one with a mention, between which hours, and with which text. The text has places for what pulse knows, such as the name, the server, the last good time and the reason. No other part of pulse decides about a message or holds a text.
 
 - **In this plan the table is in pulse's code.** Every problem sends a message with a mention, and good facts send none. Later the owner changes the rows in the console (see "Later").
 - **A row without a message only stops the message.** The console still shows the problem, and says that no message is sent for it. The morning reminder says how many of those are open.
@@ -191,7 +194,7 @@ First: `docker logs --tail 50 platform_deployer-backups-1` on vyoh
 - **A problem that comes back within an hour** first uses its old message again, without a mention. When it is still open 10 minutes later, a new message with a mention takes its place.
 - **A problem that is over before its message could leave** is not sent. The console still shows it.
 - **Every morning at 9** one reminder names all that is still open, except what gets its first message at that same hour.
-- **The update bot, a waiting restart and a certificate that runs out** are only sent between 9 and 21 h. Outside those hours the message waits until 9.
+- **The update bot, a waiting restart, a certificate that runs out and a disk that fills up** are only sent between 9 and 21 h. Outside those hours the message waits until 9.
 - **What Engram sends** stays as it is: `/messages` with its own fields moves along from `notify.vyoh.gg`, and goes to its own channel without a mention.
 
 Grafana sends no warnings, so there is no second message about the same thing.
@@ -271,8 +274,8 @@ They run from a Compose file in `infra`, like Keycloak. The images are named and
 **VictoriaLogs and not Loki,** because argus refuses backup copies when less than 20 GB of disk is free. VictoriaLogs has a maximum size. Loki has none, and its documentation does not support storage on a plain disk for production. In the trial 300,000 lines took 4 MB in VictoriaLogs and 65 MB in Loki. The servers write about 80,000 lines a day. With a limit of 256 MB, VictoriaLogs was killed when those 300,000 came within 2 seconds. With 512 MB it used 258.
 
 - **The way in.** Both stores and Grafana listen on argus's loopback address only, where no container of a project can reach them. Nginx passes on two paths under `logs.vyoh.gg/write/`, for a collector with the key of its server, and `logs.vyoh.gg/read/numbers`, for pulse with a key of its own. Everything else there asks for the password.
-- **When argus is away,** the collector tries again without end. In the trial it lost nothing that way in 30 seconds, and 57 of 60 lines with three tries. Logs wait in the files of Docker, and the collector goes on in the newest one, so a container that wrote more than 10 MB meanwhile loses the oldest part. Numbers wait for at most 8 hours, and Prometheus is set to take them that late. The numbers per container and the room on the disk have a gap then, because they come from pulse on argus itself. A collector that is restarted while argus is away loses the lines and numbers that waited.
-- **The numbers per container** are in the deployer's reports. Prometheus fetches them from pulse every minute, with a key. While a server is silent, pulse gives none for it, so an old number does not look like a new one.
+- **When argus is away,** the collector tries again without end. In the trial it lost nothing that way in 30 seconds, and 57 of 60 lines with three tries. Logs wait in the files of Docker, and the collector goes on in the newest one, so a container that wrote more than 10 MB meanwhile loses the oldest part. Numbers wait for at most 8 hours, and Prometheus is set to take them that late. The numbers per container, the room on the disk and the answer times of the sites have a gap then, because they come from pulse on argus itself. A collector that is restarted while argus is away loses the lines and numbers that waited.
+- **The numbers per container** are in the deployer's reports. Prometheus fetches them from pulse every minute, with a key. While a server is silent, pulse gives none for it, so an old number does not look like a new one. How long each site took to answer its last check comes along, as `vyoh_site_answer_seconds`. A site that is down has none.
 - **The collector reads the logs as files,** from the folder of Docker, and asks Docker itself only for the names. A filter lets nothing else through. The settings of every container are in that folder too, passwords included, so the collector is as sensitive as the deployer. It also uses the network of the server, or it would count only its own traffic.
 - **The numbers of the server** are load, processor, memory, disk and network, once a minute. The room on the disk comes from the deployer's report, because the collector would have to see the whole disk for it.
 - **The console asks pulse,** and pulse asks Prometheus at `/read/numbers`. That route in pulse comes with the graphs in the console.
@@ -295,7 +298,7 @@ They run from a Compose file in `infra`, like Keycloak. The images are named and
 | A project on argus is taken over | It cannot reach the stores of the logs, and has no key of pulse but its own. The key of the console can also change messages once that is built |
 | Pulse's database is lost | It is restored from Backblaze. What it missed since then becomes unknown until the next fact |
 | A clock is wrong | Both servers keep theirs with NTP, and pulse compares the time in the reports of every minute with its own. Those are never sent again later, so an old time means a wrong clock |
-| Logs fill the disk | Both stores have a maximum size, and pulse warns below 25 GB, before copies are refused |
+| Logs fill the disk | Both stores have a maximum size, and pulse warns of a disk that fills up. At night that message waits until 9, so a disk that fills within hours can refuse copies first |
 
 ## Build steps
 
