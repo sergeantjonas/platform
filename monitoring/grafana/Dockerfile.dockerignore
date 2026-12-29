@@ -1,0 +1,6 @@
+# Nothing goes to Docker unless it is named here.
+*
+!grafana/provisioning
+!grafana/pages
+
+**/.DS_Store

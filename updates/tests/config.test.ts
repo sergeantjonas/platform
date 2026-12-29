@@ -7,7 +7,7 @@ import config from '../config.ts';
 // no longer finds what it is for.
 
 test('the image of the database is found, and its version is read', () => {
-  const [manager] = config.customManagers;
+  const manager = config.customManagers.find((one) => 'versioningTemplate' in one);
   const file = 'packages/platform/src/lib/database.ts';
   const inside = (pattern = '') => new RegExp(pattern.replace(/^\/|\/$/g, ''));
   expect(file).toMatch(inside(manager?.managerFilePatterns[0]));
@@ -15,7 +15,9 @@ test('the image of the database is found, and its version is read', () => {
   const text = readFileSync(join(import.meta.dirname, '../..', file), 'utf8');
   const { depName, currentValue } = text.match(manager?.matchStrings[0] ?? '')?.groups ?? {};
   expect(depName).toBe('postgres');
-  expect(currentValue).toMatch(new RegExp(manager?.versioningTemplate.replace('regex:', '') ?? ''));
+  expect(currentValue).toMatch(
+    new RegExp(manager?.versioningTemplate?.replace('regex:', '') ?? ''),
+  );
   const rule = config.packageRules.find((rule) => rule.allowedVersions !== undefined);
   expect(currentValue).toMatch(inside(rule?.allowedVersions));
 });
@@ -27,6 +29,15 @@ test('the rule for the image without release dates has the name that the gate us
     (one) => 'matchPackageNames' in one && one.matchPackageNames?.includes(name),
   );
   expect(rule?.minimumReleaseAge).toBeNull();
+});
+
+test('the version of the plugin in Grafana is found', () => {
+  const manager = config.customManagers.find((one) => 'extractVersionTemplate' in one);
+  const file = 'monitoring/grafana/Dockerfile';
+  const text = readFileSync(join(import.meta.dirname, '../..', file), 'utf8');
+  expect(file).toMatch(new RegExp(manager?.managerFilePatterns[0]?.slice(1, -1) ?? ''));
+  const { currentValue } = text.match(manager?.matchStrings[0] ?? '')?.groups ?? {};
+  expect(currentValue).toMatch(/^\d+\.\d+\.\d+$/);
 });
 
 test('Renovate may run the command that the settings name', () => {

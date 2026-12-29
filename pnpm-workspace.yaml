@@ -1,13 +1,15 @@
-# The deployer, Keycloak, the gate and the updates are no packages for others, but they share
-# the tools and their versions, which are listed once in the root's package.json. The
-# template is here so that the editor finds its libraries. Its own checks run in a
-# project that is made from it.
+# The deployer, Keycloak, the gate, `monitoring` and the updates are no packages for
+# others, but they share the tools and their versions, which are listed once in the root's
+# package.json. The template is here so that the editor finds its libraries. Its own checks
+# run in a project that is made from it.
 packages:
   - packages/*
   - packages/create/template
   - deployer
   - keycloak
   - gate
+  - monitoring
+  - monitoring/*
   - updates
 
 # No dependency may run a script while it installs. One that asks to stops the

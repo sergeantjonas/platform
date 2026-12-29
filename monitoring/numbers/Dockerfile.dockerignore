@@ -1,0 +1,3 @@
+# Nothing goes to Docker unless it is named here.
+*
+!numbers/prometheus.yaml

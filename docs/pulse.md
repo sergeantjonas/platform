@@ -261,7 +261,7 @@ The console has no database: everything comes from pulse. `GET /api/state` and `
 
 | Part | Where | Limit |
 |---|---|---|
-| Collector (Grafana Alloy), and a filter between it and Docker | both servers | 256 MB |
+| Collector (Grafana Alloy), and a filter between it and Docker | both servers | 256 MB, and 64 MB |
 | VictoriaLogs, for the logs | argus | 512 MB, 30 days, 5 GB of disk |
 | Prometheus, for the numbers | argus | 256 MB, 180 days, 5 GB of disk |
 | Grafana, with its settings, plugin and pages in its image | argus | 512 MB |
@@ -270,12 +270,14 @@ They run from a Compose file in `infra`, like Keycloak. The images are named and
 
 **VictoriaLogs and not Loki,** because argus refuses backup copies when less than 20 GB of disk is free. VictoriaLogs has a maximum size. Loki has none, and its documentation does not support storage on a plain disk for production. In the trial 300,000 lines took 4 MB in VictoriaLogs and 65 MB in Loki. The servers write about 80,000 lines a day. With a limit of 256 MB, VictoriaLogs was killed when those 300,000 came within 2 seconds. With 512 MB it used 258.
 
-- **The way in.** Both stores and Grafana listen on argus's loopback address only, where no container of a project can reach them. Nginx passes on two paths under `logs.vyoh.gg/write/`, for a collector with the key of its server, and everything else there asks for the password. This was not part of the trial.
-- **When argus is away,** the collector tries again without end. In the trial it lost nothing that way in 30 seconds, and 57 of 60 lines with three tries. Logs wait in Docker, which keeps 30 MB per container. Numbers wait for at most 8 hours.
+- **The way in.** Both stores and Grafana listen on argus's loopback address only, where no container of a project can reach them. Nginx passes on two paths under `logs.vyoh.gg/write/`, for a collector with the key of its server, and `logs.vyoh.gg/read/numbers`, for pulse with a key of its own. Everything else there asks for the password.
+- **When argus is away,** the collector tries again without end. In the trial it lost nothing that way in 30 seconds, and 57 of 60 lines with three tries. Logs wait in the files of Docker, and the collector goes on in the newest one, so a container that wrote more than 10 MB meanwhile loses the oldest part. Numbers wait for at most 8 hours, and Prometheus is set to take them that late. The numbers per container and the room on the disk have a gap then, because they come from pulse on argus itself. A collector that is restarted while argus is away loses the lines and numbers that waited.
 - **The numbers per container** are in the deployer's reports. Prometheus fetches them from pulse every minute, with a key. While a server is silent, pulse gives none for it, so an old number does not look like a new one.
-- **The filter lets the collector only read from Docker.** Stopping a container through it was refused. It can still read the settings of every container, passwords included, so the collector is as sensitive as the deployer.
-- **Visitors' addresses stay where they are.** Nginx's list of visits is not collected, and neither is the log of Engram's web container, which holds the same. That container goes when Engram moves onto the platform, and the exception with it.
-- The system log is collected too. That was not part of the trial.
+- **The collector reads the logs as files,** from the folder of Docker, and asks Docker itself only for the names. A filter lets nothing else through. The settings of every container are in that folder too, passwords included, so the collector is as sensitive as the deployer. It also uses the network of the server, or it would count only its own traffic.
+- **The numbers of the server** are load, processor, memory, disk and network, once a minute. The room on the disk comes from the deployer's report, because the collector would have to see the whole disk for it.
+- **The console asks pulse,** and pulse asks Prometheus at `/read/numbers`. That route in pulse comes with the graphs in the console.
+- **Visitors' addresses stay where they are.** Nginx's list of visits is not collected, and neither is the log of Engram's web container, which holds the same. That container goes when Engram moves onto the platform, and the exception with it. In every other line the collector masks what is personal or secret before it leaves the server: addresses, names that somebody typed to sign in, mail addresses, keys, and what is behind the question mark of a request. The README of `monitoring/` has the list.
+- The system log is collected too, without the lines of `sudo` and Ansible, because those have whole commands in them.
 - Nothing here is backed up.
 
 ## What can go wrong
@@ -284,6 +286,7 @@ They run from a Compose file in `infra`, like Keycloak. The images are named and
 |---|---|
 | A key of a sender leaks | It can only report as that sender, and cannot say what the owner should do. A new key is a pull request and a new setting |
 | A sender says that all is well while it is not | Nothing in pulse. So each reports what it checked last, such as the test restore, and not that it started |
+| The key of a collector leaks | Whoever has it can write false numbers for any server, and false lines for its own. It cannot read or remove anything |
 | A mistake in the list | It stops changes on both servers. What runs goes on |
 | Someone else can write in `infra` | They can read no secret. They can take a project off the list, or give one a value of their own or an older one. With another key in `secrets/keys.json` they would read the next value that someone seals, so `platform secret` shows the keys before it asks |
 | A project is taken over | Whoever did it has the secrets of that project, and of no other |

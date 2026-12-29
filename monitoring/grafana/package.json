@@ -1,0 +1,13 @@
+{
+  "name": "grafana",
+  "version": "0.0.0",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "build": "node ../../images/build.ts",
+    "save": "node ../../images/save.ts",
+    "load": "node ../../images/load.ts",
+    "push": "node ../../images/push.ts"
+  }
+}

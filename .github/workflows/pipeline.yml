@@ -27,7 +27,8 @@ env:
 
 jobs:
   # What `pnpm verify` checks one after the other on a laptop, in jobs that run
-  # at the same time: these, `image`, `keycloak` and `gate`. Each starts from a fresh clone.
+  # at the same time: these, `image`, `keycloak`, `gate` and `monitoring`. Each starts
+  # from a fresh clone.
   # A step that is added to the root's `verify`, or to the deployer's, needs a place
   # here as well.
   parts:
@@ -193,6 +194,44 @@ jobs:
           overwrite: true # when the job is repeated
           retention-days: 7 # an upload that failed can be repeated for so long
 
+  # The collector, its filter, Prometheus and Grafana, tried together. `upload` gets these same images.
+  monitoring:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      collector: ${{ steps.collector.outputs.id }}
+      filter: ${{ steps.filter.outputs.id }}
+      numbers: ${{ steps.numbers.outputs.id }}
+      grafana: ${{ steps.grafana.outputs.id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - run: pnpm install
+      - run: pnpm --filter monitoring run verify
+      - run: mkdir "$RUNNER_TEMP/images"
+      - id: collector
+        if: github.event_name == 'push'
+        run: pnpm --filter collector run save "$RUNNER_TEMP/images/collector-image.tar"
+      - id: filter
+        if: github.event_name == 'push'
+        run: pnpm --filter filter run save "$RUNNER_TEMP/images/filter-image.tar"
+      - id: numbers
+        if: github.event_name == 'push'
+        run: pnpm --filter numbers run save "$RUNNER_TEMP/images/numbers-image.tar"
+      - id: grafana
+        if: github.event_name == 'push'
+        run: pnpm --filter grafana run save "$RUNNER_TEMP/images/grafana-image.tar"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: monitoring-images
+          path: ${{ runner.temp }}/images
+          if-no-files-found: error
+          overwrite: true # when the job is repeated
+          retention-days: 7 # an upload that failed can be repeated for so long
+
   # The steps of `release` below, without uploading anything. A fault in them would
   # otherwise show only after the merge, with some packages waiting on npm already.
   offer:
@@ -219,7 +258,7 @@ jobs:
   # GitHub skips a job when one that it needs has failed, and lets a merge
   # through when the job it asks for was skipped.
   verify:
-    needs: [parts, image, keycloak, gate, offer]
+    needs: [parts, image, keycloak, gate, monitoring, offer]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -230,10 +269,10 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
 
   # The only job that may write to the registry. It builds nothing: it uploads
-  # the images that `image`, `keycloak` and `gate` tested, and stops when it got another one.
+  # the images that the jobs above tested, and stops when it got another one.
   upload:
     name: upload ${{ matrix.image }}
-    needs: [verify, image, keycloak, gate]
+    needs: [verify, image, keycloak, gate, monitoring]
     if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -243,11 +282,26 @@ jobs:
       matrix:
         include:
           - image: deployer
+            from: deployer-image
             tested: ${{ needs.image.outputs.id }}
           - image: keycloak
+            from: keycloak-image
             tested: ${{ needs.keycloak.outputs.id }}
           - image: gate
+            from: gate-image
             tested: ${{ needs.gate.outputs.id }}
+          - image: collector
+            from: monitoring-images
+            tested: ${{ needs.monitoring.outputs.collector }}
+          - image: filter
+            from: monitoring-images
+            tested: ${{ needs.monitoring.outputs.filter }}
+          - image: numbers
+            from: monitoring-images
+            tested: ${{ needs.monitoring.outputs.numbers }}
+          - image: grafana
+            from: monitoring-images
+            tested: ${{ needs.monitoring.outputs.grafana }}
     permissions:
       contents: read
       packages: write
@@ -259,7 +313,7 @@ jobs:
       # Not in the checkout, where a new file would make the commit `-dirty`.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ matrix.image }}-image
+          name: ${{ matrix.from }}
           path: ${{ runner.temp }}
       - run: pnpm --filter "$IMAGE" run load "$RUNNER_TEMP/$IMAGE-image.tar" "$TESTED"
         env:

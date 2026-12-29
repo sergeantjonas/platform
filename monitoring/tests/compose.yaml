@@ -1,0 +1,77 @@
+# The whole of it on one machine, with the limits on memory that the servers have.
+x-strict: &strict
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges]
+
+services:
+  logs:
+    <<: *strict
+    image: ${LOGS:?}
+    command:
+      - -storageDataPath=/data
+      - -retentionPeriod=30d
+      - -retention.maxDiskSpaceUsageBytes=5GiB
+    volumes: ["logs:/data"]
+    ports: ["127.0.0.1::9428"]
+    mem_limit: 512m
+    memswap_limit: 512m
+  numbers:
+    <<: *strict
+    image: ${NUMBERS:?}
+    volumes:
+      - numbers:/prometheus
+      - ${FOLDER:?}/prometheus.yaml:/etc/prometheus/prometheus.yml:ro
+    ports: ["127.0.0.1::9090"]
+    mem_limit: 256m
+    memswap_limit: 256m
+  grafana:
+    <<: *strict
+    image: ${GRAFANA:?}
+    tmpfs: [/tmp, "/var/lib/grafana:uid=472,gid=0,size=64m"]
+    ports: ["127.0.0.1::3000"]
+    mem_limit: 512m
+    memswap_limit: 512m
+  way-in:
+    image: nginx:1.31.6-alpine
+    depends_on: [logs, numbers]
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ${FOLDER:?}/pulse:/pulse:ro
+    ports: ["127.0.0.1:${WAY_IN_PORT:?}:80"]
+  filter:
+    <<: *strict
+    image: ${FILTER:?}
+    network_mode: none
+    volumes:
+      - filter:/run/filter
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    mem_limit: 64m
+    memswap_limit: 64m
+  collector:
+    <<: *strict
+    image: ${COLLECTOR:?}
+    # As in its Dockerfile, but with a free port: it is one of this machine.
+    command:
+      - run
+      - /etc/alloy/config.alloy
+      - --storage.path=/data
+      - --disable-reporting
+      - --server.http.listen-addr=127.0.0.1:${COLLECTOR_PORT:?}
+    environment:
+      SERVER: trial
+      WAY_IN: http://127.0.0.1:${WAY_IN_PORT:?}/write
+    network_mode: host
+    depends_on: [filter]
+    volumes:
+      - collector:/data
+      - filter:/run/filter
+      - /var/lib/docker/containers:/containers:ro
+      - ${FOLDER:?}/journal:/var/log/journal:ro
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - ${FOLDER:?}/key:/run/secrets/collector-key:ro
+    mem_limit: 256m
+    memswap_limit: 256m
+
+volumes: { logs: {}, numbers: {}, collector: {}, filter: {} }
