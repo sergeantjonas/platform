@@ -19,6 +19,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `pages`                          | the links to the numbered pages of a list, in React                                   |
 | `button`, `dialog`, `disclosure` | the other parts in React                                                              |
 | `choice`, `mode-switch`          | one out of a few that stay in view, and the one for light and dark, in React          |
+| `icon`                           | draws one of the icons, in React                                                      |
 | `icons`                          | the icons of Lucide, each as one string, for a page with or without React             |
 | `vite`                           | the plugin for Vite                                                                   |
 | `mode.js`                        | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
@@ -60,27 +61,41 @@ export default defineConfig({
 
 `@vyoh/ui/icons` has every icon of [Lucide](https://lucide.dev/icons). Each one is a string, the path of its drawing, so it works in React, in the HTML of a server and in a script. The build of an app keeps only the ones that it imports: ten add about 0.4 kB.
 
+```tsx
+import { Icon } from '@vyoh/ui/icon';
+import { plusIcon } from '@vyoh/ui/icons';
+
+<Button>
+  <Icon of={plusIcon} />
+  Add
+</Button>;
+```
+
+Without React, with the class of `ui.css`:
+
 ```ts
 import { arrowUpRightIcon, type IconPath } from '@vyoh/ui/icons';
 
 const draw = (path: IconPath) =>
-  `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-    stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="${path}"/></svg>`;
+  `<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
 ```
 
 - **The name** is that of Lucide with `Icon` behind it: `arrow-up-right` is `arrowUpRightIcon`.
-- **It is a drawing of lines,** 24 by 24. With a fill it is a black shape.
+- **A screen reader never hears of an icon.** The word beside it says what it is, or the `aria-label` of a button with only an icon.
+- **It is as large as the text beside it,** and has its colour. In a button with only an icon it is a little larger. Beside the name of a thing, such as a folder, give it the colour of quiet text.
+- **How thick its lines are** is `--icon-line`, in units of the drawing, which is 24 high. It is 2, and a look with thin or thick letters gives another value. The arrows of a row that opens and of the numbered pages follow it from 1.5 px on. A browser rounds those down to whole pixels of the screen, so a small step may not show.
 
 ## The parts in React
 
 ```tsx
 import { Button } from '@vyoh/ui/button';
 import { Disclosure } from '@vyoh/ui/disclosure';
+import { Icon } from '@vyoh/ui/icon';
+import { xIcon } from '@vyoh/ui/icons';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
 
 <Button busy={isSaving} onClick={save}>Save</Button>
-<Button variant="outline" icon aria-label="Close"><CloseIcon /></Button>
+<Button variant="outline" icon aria-label="Close"><Icon of={xIcon} /></Button>
 
 <Disclosure summary="hello, 2 minutes ago">What is in the row.</Disclosure>
 
@@ -632,6 +647,7 @@ The script stands in the head, without `defer`. A page that is only dark has `da
 ```
 
 - **Button:** `ui-button` with `ui-button-primary`, `ui-button-outline`, `ui-button-quiet` or `ui-button-danger`, also on a link. One with only an icon gets `ui-button-icon` too, and an `aria-label`. While it is busy it has `aria-disabled="true"` and not `disabled`, so it keeps the focus. The page then has to ignore the click itself.
+- **Icon:** `ui-icon` on an `<svg>`, as under "Icons".
 - **Field:** `ui-input` is for an `input` with text and for a `textarea`. `aria-invalid="true"` gives it the edge of an error. `ui-hint` is for help below it, and `ui-error` for what is wrong. The page names both in `aria-describedby`.
 - **A file:** `ui-input` on an `<input type="file">`.
 - **Select:** `ui-select` beside `ui-input`.

@@ -27,6 +27,7 @@ const PARTS = [
   'lines',
   'moment',
   'choice',
+  'icon',
 ];
 /** Parts of the test page, where the browser's own styles are still there. */
 const WITHOUT_REACT = {

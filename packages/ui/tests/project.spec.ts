@@ -66,6 +66,48 @@ test.describe('the button', () => {
   });
 });
 
+test.describe('an icon', () => {
+  test('is not read, and stays on the line of its words', async ({ page }) => {
+    await openProject(page, 'platform', { path: '/?sheets' });
+    const link = page.getByRole('link', { name: 'another site', exact: true }).first();
+    await expect(link.locator('.ui-icon')).toHaveAttribute('aria-hidden', 'true');
+    const icon = await link.locator('.ui-icon').boundingBox();
+    const words = await link.evaluate((link) => {
+      const range = document.createRange();
+      range.selectNodeContents(link.firstChild ?? link);
+      return range.getBoundingClientRect().toJSON();
+    });
+    // Safari's engine rounds the two in another way.
+    expect(icon?.x).toBeGreaterThanOrEqual(words.right - 0.1);
+    expect(icon?.y).toBeGreaterThanOrEqual(words.top);
+    expect((icon?.y ?? 0) + (icon?.height ?? 0)).toBeLessThanOrEqual(words.bottom);
+  });
+
+  test('has the arrows of the other parts as thick as itself', async ({ page }) => {
+    await openProject(page, 'platform', { path: '/?sheets' });
+    const thickness = (line: string) =>
+      page.evaluate((line) => {
+        document.documentElement.style.setProperty('--icon-line', line);
+        const arrows = [
+          ['.ui-disclosure > summary', '::after', 'borderRightWidth'],
+          ['.ui-page-previous', '::before', 'borderLeftWidth'],
+          ['.ui-page-next', '::after', 'borderLeftWidth'],
+        ] as const;
+        return arrows.map(([of, arrow, side]) => {
+          const part = document.querySelector(of);
+          return part ? Number.parseFloat(getComputedStyle(part, arrow)[side]) : 0;
+        });
+      }, line);
+
+    const [atRest = 0, ...others] = await thickness('2');
+    expect(atRest).toBeGreaterThanOrEqual(1);
+    expect(others).toEqual([atRest, atRest]);
+    // Never thinner, because an arrow alone has to be seen.
+    expect(await thickness('1')).toEqual([atRest, atRest, atRest]);
+    for (const thick of await thickness('4')) expect(thick).toBeGreaterThan(atRest);
+  });
+});
+
 test.describe('a field', () => {
   test('is read with its name, its help and its error', async ({ page }) => {
     await openProject(page, 'platform');

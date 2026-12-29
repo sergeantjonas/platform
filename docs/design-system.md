@@ -100,6 +100,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `tailwind.css` | `tokens.css` and `ui.css`, and the names for Tailwind |
 | `looks/neutral.css` | the look that a project starts with |
 | `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licenses, and its brief beside it |
+| `icon` | draws one of the icons, in React |
 | `icons` | every icon of Lucide as one string, for pages with and without React. A build keeps only the ones that a page imports |
 | `vite` | the plugin: it puts `mode.js` in the page, holds the page in the mode of a look with only one, has the setting for Vite, and writes `/licenses.txt` with the licenses of all that is in the page |
 | `button`, `field`, `select`, `checkbox`, `dialog`, `disclosure`, `mode-switch` | the parts in React. `field` has a line of text and a larger one, and `disclosure` is for rows that open |
@@ -120,6 +121,8 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 **The open list of a select** has our look in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system, below a field that looks the same everywhere. A select of Base UI has its look in every browser, for 43 kB.
 
 **A part has no words of its own.** The app gives them, also for an error, so that a page can be in any language. Only the switch for light and dark has words of its own, in English.
+
+**Icons are those of Lucide,** as strings, because one string works in React, in the HTML of a server and in a script. Ten of them add 0.4 kB, where `lucide-react` adds 1.9 (measured on 2026-12-29). An icon is as large as the text beside it, has its colour, and is about as thick as its letters. That thickness is a token, `--icon-line`, because a look can have thin or bold letters. An icon is always hidden from a screen reader, so the word beside it or the name of the button has to say what it is.
 
 **A form is a small helper of our own,** on the browser's own form and the schema of the contract. It adds 1.3 kB, where TanStack Form is 18.2 and React Hook Form 17.6 (measured on 2026-12-28). The browser keeps what is typed, so typing draws nothing. It has no lists of rows that come and go, and no fields that depend on each other. A project that needs those takes TanStack Form. With something that is not sent, the browser asks when the tab closes. For leaving the page and for Escape in a dialog, the app asks, with code from the README.
 

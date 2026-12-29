@@ -53,6 +53,9 @@
     --label-case: none;
     --label-tracking: 0;
 
+    /* The line of an icon, in units of its drawing, which is 24 high. */
+    --icon-line: 2;
+
     --control: 2.25rem;
     --radius-control: var(--radius);
     --text-control: 0.875rem;

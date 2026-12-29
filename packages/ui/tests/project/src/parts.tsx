@@ -7,6 +7,8 @@ import { Choice } from '@vyoh/ui/choice';
 import { Dialog } from '@vyoh/ui/dialog';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
+import { Icon } from '@vyoh/ui/icon';
+import { plusIcon } from '@vyoh/ui/icons';
 import { Lines } from '@vyoh/ui/lines';
 import { ListEnd } from '@vyoh/ui/list-end';
 import { Messages, tell } from '@vyoh/ui/message';
@@ -24,6 +26,10 @@ import { answerTexts, noAnswer } from './answer.tsx';
 import { Editor } from './form.tsx';
 import { listTexts, someList } from './list.tsx';
 import { somePages } from './pages.tsx';
+
+// A name is no drawing.
+// @ts-expect-error
+export const named = <Icon of="sun" />;
 
 const isServer = typeof window === 'undefined';
 
@@ -92,6 +98,11 @@ export const parts: Record<string, ReactNode> = {
     </>
   ),
   form: <Editor />,
+  icon: (
+    <Button>
+      <Icon of={plusIcon} /> Add
+    </Button>
+  ),
   'list-end': (
     <ListEnd list={{ ...someList, isError: true, isFetchNextPageError: true }} texts={listTexts} />
   ),
