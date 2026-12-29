@@ -13,6 +13,7 @@ import { FormPage } from './form.tsx';
 import { CornersPage, LayersPage } from './layers.tsx';
 import { LinesPage } from './lines.tsx';
 import { ListPage } from './list.tsx';
+import { MomentPage } from './moment.tsx';
 import { NumberedPage, RoutedPage } from './pages.tsx';
 import { Alert, AlertDescription, AlertTitle } from './shadcn/alert.tsx';
 import { Textarea } from './shadcn/textarea.tsx';
@@ -184,6 +185,7 @@ if (root) {
     '?sheets': <Sheets />,
     '?figures': <FiguresPage />,
     '?lines': <LinesPage />,
+    '?moment': <MomentPage />,
     '?form': <FormPage />,
     '?layers': <LayersPage />,
     '?answer': <AnswerPage />,

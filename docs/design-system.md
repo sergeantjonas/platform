@@ -11,7 +11,7 @@ How a project is made is in [`starter.md`](starter.md), and how new versions rea
 | Shared | A project's own |
 |---|---|
 | names of the tokens | their values: colours, fonts, corners, depth, density, labels, movement |
-| parts with behaviour: button, field, select, checkbox, dialog, rows that open, tooltip, popover, message, table, bars, lines over time, a time that stays true, the end of a long list, numbered pages, and later a menu | cards, headings, strips of figures, navigation, and the layout |
+| parts with behaviour: button, field, select, checkbox, dialog, rows that open, tooltip, popover, message, table, bars, lines over time, a choice that stays in view, a time that stays true, the end of a long list, numbered pages, and later a menu | cards, headings, strips of figures, navigation, and the layout |
 | the rules that no look may break | everything above those rules |
 
 A part is shared when it has rules for the keyboard, the focus or a screen reader. In vyoh.gg and Engram those parts behave the same, while their cards and rows have only the idea in common.
@@ -104,7 +104,8 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `button`, `field`, `select`, `checkbox`, `dialog`, `disclosure`, `mode-switch` | the parts in React. `field` has a line of text and a larger one, and `disclosure` is for rows that open |
 | `tooltip`, `popover`, `message` | what appears above the page, in React |
 | `table`, `bars`, `relative-time` | a table that sorts, bars, and how long ago something was, in React |
-| `lines` | one or two lines over time, in React |
+| `lines`, `moment` | one or two lines over time, and the moment that all graphs on a page share, in React |
+| `choice` | one out of a few that stay in view, such as a period, in React |
 | `list-end` | what stands below a list that comes in pages: a button, loading near the end, and what did not come |
 | `no-answer` | what stands in the place of an answer that is under way or did not come, with a button that asks again |
 | `pages` | the links to the numbered pages of a list |
@@ -113,7 +114,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 
 **The parts are styled with plain CSS classes** that read only tokens. Keycloak can pass a class name to a page and nothing else, so a variant is a class too: `ui-button ui-button-primary`. A class of Tailwind in a project wins over them.
 
-**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.36, the dialog 0.29, and field, select and checkbox 0.75 together. The CSS of all parts together adds 3.8 kB to its styles. It stays one file: the sign-in page would save about 2 kB of its 50 without the parts that it does not use.
+**The browser's own elements come first.** Button, field, select, checkbox, dialog, rows that open, tooltip, popover and message are built on those. In a small project the button adds 0.12 kB to the first script of the page, compressed, the rows 0.07, the switch for light and dark 0.46, the dialog 0.29, and field, select and checkbox 0.75 together. The CSS of all parts together adds 4.1 kB to its styles. It stays one file: the sign-in page would save about 2 kB of its 50 without the parts that it does not use.
 
 **The open list of a select** has our look in Chrome from 135 on, and in Safari from 27 on. Firefox and older versions show the list of the system, below a field that looks the same everywhere. A select of Base UI has its look in every browser, for 43 kB.
 
@@ -134,7 +135,9 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 - **Bars** show how much of a whole is used, or a few values after each other. The values stand there as text, so who does not see the bars or their colours reads the same. A bar that is late or broken has a shape too. Values below zero wait for a page that needs them.
 - **A time,** such as "2 hours ago", changes when its text does and stands still in a hidden tab. It gets the words and the rule from the app, because the package needs nothing of `@vyoh/server`. A page from a server first shows what the server wrote.
 
-**Lines over time** are a drawing of our own too, for the graphs of the console. They add 0.98 kB. The drawing is counted in steps of time and stretched by CSS, so nothing is measured in the browser and a server can draw it. Where nothing was measured there is a grey gap, and not a line that guesses. A screen reader gets one sentence for each graph.
+**Lines over time** are a drawing of our own too, for the graphs of the console. They add 1.03 kB. The drawing is counted in steps of time and stretched by CSS, so nothing is measured in the browser and a server can draw it. Where nothing was measured there is a grey gap, and not a line that guesses. A screen reader gets one sentence for each graph.
+
+**All graphs on a page can share one moment,** for 0.91 kB. Pointing at one moves a line on each of them, and a click, a finger or a slider keeps it. The line is one CSS variable, so no graph is drawn again. With 41 graphs of 360 points, drawing them all takes about 20 ms and moving the moment 1 to 6, also in Chrome on a laptop that was made 6 times slower (2026-12-29). A real phone was not measured.
 
 **The end of a long list** asks for the next page when someone gets near it, and has a button for it too. It adds 0.95 kB. The part takes what TanStack Query gives and does not import it. An app turns loading by itself off when something stands below the list, because a footer would otherwise move away each time.
 

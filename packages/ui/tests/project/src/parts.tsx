@@ -3,6 +3,7 @@
 import { Bar, Bars } from '@vyoh/ui/bars';
 import { Button } from '@vyoh/ui/button';
 import { Checkbox } from '@vyoh/ui/checkbox';
+import { Choice } from '@vyoh/ui/choice';
 import { Dialog } from '@vyoh/ui/dialog';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
@@ -10,6 +11,7 @@ import { Lines } from '@vyoh/ui/lines';
 import { ListEnd } from '@vyoh/ui/list-end';
 import { Messages, tell } from '@vyoh/ui/message';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
+import { MomentSlider, Moments } from '@vyoh/ui/moment';
 import { NoAnswer } from '@vyoh/ui/no-answer';
 import { Pages } from '@vyoh/ui/pages';
 import { Popover } from '@vyoh/ui/popover';
@@ -66,6 +68,17 @@ export const parts: Record<string, ReactNode> = {
   ),
   button: <Button busy>Save</Button>,
   checkbox: <Checkbox label="Keep a copy" hint="Every night." error="Tick this." defaultChecked />,
+  choice: (
+    <Choice
+      label="Period"
+      options={[
+        { value: 'day', text: 'Day' },
+        { value: 'week', text: 'Week' },
+      ]}
+      value="week"
+      onChange={() => {}}
+    />
+  ),
   dialog: <OpenDialog />,
   disclosure: (
     <Disclosure summary="hello" open>
@@ -101,6 +114,12 @@ export const parts: Record<string, ReactNode> = {
     </>
   ),
   'mode-switch': <ModeSwitch />,
+  moment: (
+    <Moments count={3} start={1000}>
+      <MomentSlider aria-label="Moment" say={(step) => (step === null ? 'Now' : `Hour ${step}`)} />
+      <Lines label="Memory" lines={[{ values: [1, 2, 3] }]} max={3} />
+    </Moments>
+  ),
   'no-answer': (
     <NoAnswer
       query={{ ...noAnswer, errorUpdateCount: 1 }}

@@ -25,6 +25,10 @@
       "types": "./dist/checkbox.d.ts",
       "default": "./dist/checkbox.js"
     },
+    "./choice": {
+      "types": "./dist/choice.d.ts",
+      "default": "./dist/choice.js"
+    },
     "./dialog": {
       "types": "./dist/dialog.d.ts",
       "default": "./dist/dialog.js"
@@ -56,6 +60,10 @@
     "./mode-switch": {
       "types": "./dist/mode-switch.d.ts",
       "default": "./dist/mode-switch.js"
+    },
+    "./moment": {
+      "types": "./dist/moment.d.ts",
+      "default": "./dist/moment.js"
     },
     "./no-answer": {
       "types": "./dist/no-answer.d.ts",
