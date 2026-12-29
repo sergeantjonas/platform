@@ -71,6 +71,7 @@ services:
       - /proc:/host/proc:ro
       - /sys:/host/sys:ro
       - ${FOLDER:?}/key:/run/secrets/collector-key:ro
+      - ${FOLDER:?}/config.alloy:/etc/alloy/config.alloy:ro
     mem_limit: 256m
     memswap_limit: 256m
 
