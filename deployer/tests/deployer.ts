@@ -2,8 +2,8 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { inject, type TestContext } from 'vitest';
+import { readImage } from '../../images/lib/image.ts';
 import { USUAL_SERVER } from '../../packages/platform/src/lib/servers.ts';
-import { readImage } from '../scripts/lib/image.ts';
 import { docker, dockerOutput } from '../src/docker.ts';
 import type { Entry } from '../src/list.ts';
 import { projectOf } from './projects.ts';
@@ -52,7 +52,7 @@ export async function deployerContainer(
     ...['--env', 'LIST_REPO=file:///repos/list.git', '--env', 'REPOS=file:///repos'],
     ...['--env', `REGISTRY=${registry}`, '--env', 'INTERVAL_SECONDS=1'],
     ...more,
-    readImage().tag,
+    readImage('deployer').tag,
   ]);
   onTestFinished(async () => {
     await docker(['rm', '--force', container]);

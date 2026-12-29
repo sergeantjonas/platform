@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { chmod, mkdtemp, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { inject, test } from 'vitest';
+import { readImage } from '../../images/lib/image.ts';
 import { seal } from '../../packages/platform/src/lib/age.ts';
 import { toSeal } from '../../packages/platform/src/lib/secrets.ts';
-import { readImage } from '../scripts/lib/image.ts';
 import { containersOf, docker, dockerOutput } from '../src/docker.ts';
 import { deployerContainer, entryOf } from './deployer.ts';
 import { publish, removeAfterwards } from './projects.ts';
@@ -12,7 +12,7 @@ import { writeDeploy, writeList } from './repos.ts';
 import { PREFIX } from './versions.ts';
 
 const NAME = 'API_KEY';
-const image = readImage().tag;
+const image = readImage('deployer').tag;
 
 // `age` as it is in the image: a machine that runs these tests may not have it.
 const bin = await mkdtemp(join(inject('stateDirectory'), 'bin-'));

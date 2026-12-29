@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { docker } from '../../deployer/src/docker.ts';
-import { readImage } from '../scripts/lib/image.ts';
+import { readImage } from '../../images/lib/image.ts';
 import { ADDRESS, Server } from './server.ts';
 import { Admin, askForTokens, PROJECT, Visitor } from './visitor.ts';
 
-const { tag } = readImage();
+const { tag } = readImage('keycloak');
 const server = new Server('settings');
 const settings = new Admin(server, 'settings');
 const deployer = new Admin(server, 'deployer');

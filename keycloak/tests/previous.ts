@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { readImage } from '../scripts/lib/image.ts';
+import { readImage } from '../../images/lib/image.ts';
 
 const ROOT = join(import.meta.dirname, '../..');
 const DOCKERFILE = 'keycloak/Dockerfile';
@@ -13,7 +13,7 @@ const FIRST =
 const git = (...args: string[]) =>
   execFileSync('git', args, { cwd: ROOT, maxBuffer: 256 * 1024 * 1024 });
 const build = (input: string | Buffer, ...args: string[]) => {
-  const node = ['--build-arg', `NODE_VERSION=${readImage().nodeVersion}`];
+  const node = ['--build-arg', `NODE_VERSION=${readImage('keycloak').nodeVersion}`];
   execFileSync('docker', ['build', '--quiet', '--tag', TAG, ...node, ...args], {
     cwd: ROOT,
     input,
