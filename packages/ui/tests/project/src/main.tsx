@@ -11,6 +11,7 @@ import { AnswerPage } from './answer.tsx';
 import { FiguresPage } from './figures.tsx';
 import { FormPage } from './form.tsx';
 import { CornersPage, LayersPage } from './layers.tsx';
+import { LinesPage } from './lines.tsx';
 import { ListPage } from './list.tsx';
 import { NumberedPage, RoutedPage } from './pages.tsx';
 import { Alert, AlertDescription, AlertTitle } from './shadcn/alert.tsx';
@@ -182,6 +183,7 @@ if (root) {
   const pages: Record<string, ReactNode> = {
     '?sheets': <Sheets />,
     '?figures': <FiguresPage />,
+    '?lines': <LinesPage />,
     '?form': <FormPage />,
     '?layers': <LayersPage />,
     '?answer': <AnswerPage />,

@@ -6,6 +6,7 @@ import { Checkbox } from '@vyoh/ui/checkbox';
 import { Dialog } from '@vyoh/ui/dialog';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
+import { Lines } from '@vyoh/ui/lines';
 import { ListEnd } from '@vyoh/ui/list-end';
 import { Messages, tell } from '@vyoh/ui/message';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
@@ -80,6 +81,18 @@ export const parts: Record<string, ReactNode> = {
   form: <Editor />,
   'list-end': (
     <ListEnd list={{ ...someList, isError: true, isFetchNextPageError: true }} texts={listTexts} />
+  ),
+  lines: (
+    <Lines
+      label="Memory of hello: 174 MB of 512"
+      lines={[{ values: [170, null, 174], highest: [181, null, 175] }]}
+      max={512}
+      limit={{ value: 512, text: '512 MB' }}
+      after={1}
+      marks={[{ at: 0.3, text: 'Deploy 22' }]}
+      spans={[{ from: 1, until: 1.5, text: 'Down' }]}
+      ahead={{ at: 4, to: 180, state: 'warning' }}
+    />
   ),
   message: (
     <>

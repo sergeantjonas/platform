@@ -1005,6 +1005,134 @@
     }
   }
 
+  /* Lines over time. A project gives them another height with a class. */
+  .ui-lines {
+    position: relative;
+    box-sizing: border-box;
+    height: 4.5rem;
+    border-block: 1px solid var(--border);
+    /* A mark at the edge reaches a little beside it, and may not make the page wider. */
+    contain: layout;
+
+    svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      overflow: visible;
+    }
+    path {
+      fill: none;
+      vector-effect: non-scaling-stroke;
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      g {
+        animation: ui-lines-come 0.5s var(--ease);
+      }
+    }
+    /* Everything here is a ground or a shape, which the browser would leave as it is or
+       give the colour of the page. */
+    @media (forced-colors: active) {
+      forced-color-adjust: none;
+      --chart-1: CanvasText;
+      --chart-2: LinkText;
+      --foreground: CanvasText;
+      --muted-foreground: CanvasText;
+      --destructive: CanvasText;
+      --warning: CanvasText;
+      --border: GrayText;
+      --card: Canvas;
+    }
+  }
+  .ui-lines-1 {
+    --ui-tone: var(--chart-1);
+  }
+  .ui-lines-2 {
+    --ui-tone: var(--chart-2);
+  }
+  .ui-lines-warning {
+    --ui-tone: var(--warning);
+  }
+  .ui-lines-danger {
+    --ui-tone: var(--destructive);
+  }
+  .ui-lines .ui-lines-line {
+    stroke: var(--ui-tone);
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .ui-lines .ui-lines-wash {
+    fill: var(--ui-tone);
+    opacity: 0.1;
+  }
+  .ui-lines .ui-lines-high {
+    fill: var(--ui-tone);
+    opacity: 0.28;
+  }
+  .ui-lines .ui-lines-gap {
+    fill: var(--border);
+    opacity: 0.45;
+  }
+  .ui-lines .ui-lines-limit {
+    stroke: var(--muted-foreground);
+    stroke-width: 1.5;
+    stroke-dasharray: 6 4;
+  }
+  .ui-lines .ui-lines-ahead {
+    stroke: var(--ui-tone, var(--chart-1));
+    stroke-width: 1.75;
+    stroke-dasharray: 2 4;
+  }
+  .ui-lines-name {
+    position: absolute;
+    left: 0;
+    padding-right: 0.25rem;
+    /* A line can run behind it. */
+    background: color-mix(in oklab, var(--card) 80%, transparent);
+    color: var(--muted-foreground);
+    font: 400 0.6875rem / 1.3 var(--font-sans);
+  }
+  .ui-lines-dot {
+    position: absolute;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin: -0.25rem;
+    border-radius: 50%;
+    background: var(--ui-tone);
+    box-shadow: 0 0 0 2px var(--card);
+  }
+  .ui-lines-span {
+    position: absolute;
+    inset-block: 0;
+    /* As in `lines.tsx`, which keeps a short one inside the graph. */
+    min-width: 3px;
+    background: var(--destructive);
+  }
+  /* Wider than its line, so that a mouse can point at it. */
+  .ui-lines-mark {
+    position: absolute;
+    inset-block: 0;
+    width: 9px;
+    margin-left: -4.5px;
+    background: linear-gradient(var(--ui-tone, var(--foreground)) 0 0) center / 1px 100% no-repeat;
+
+    /* A point, so that it is also a shape. */
+    &::before {
+      content: "";
+      position: absolute;
+      top: -3px;
+      left: 1px;
+      border: 3.5px solid transparent;
+      border-top: 5px solid var(--ui-tone, var(--foreground));
+    }
+  }
+  @keyframes ui-lines-come {
+    from {
+      opacity: 0;
+    }
+  }
+
   /* `display` above would win from what the browser does with `hidden`. */
   .ui-button[hidden],
   .ui-field[hidden],

@@ -117,6 +117,32 @@ test('names the edge of a ticked checkbox, which a look can give a colour of its
   await expect(box).toHaveCSS('border-top-color', 'rgb(1, 2, 3)');
 });
 
+test('names two lines of a graph that look too much like each other', async ({ page }) => {
+  const lines = (one: string, other: string) =>
+    `--chart-1: light-dark(${one}, #a77bf3); --chart-2: light-dark(${other}, #14a3a8);`;
+  // Two blues that are too near each other for everyone.
+  await change(page, lines('#2563eb', '#1d74d8'));
+  expect(await checkLook(page)).toEqual([
+    expect.stringMatching(
+      /^In light, `--chart-1` and `--chart-2` are \d\.\d apart\. Two lines in a graph need 15\.$/,
+    ),
+    expect.stringContaining('apart for someone with protanopia. Two lines in a graph need 8.'),
+    expect.stringContaining('apart for someone with deuteranopia. Two lines in a graph need 8.'),
+  ]);
+
+  // A green and an orange that only some people can tell apart.
+  await change(page, lines('#4d8000', '#b06000'));
+  const problems = await checkLook(page);
+  expect(problems.length).toBeGreaterThan(0);
+  for (const problem of problems) expect(problem).toMatch(/apart for someone with \w+anopia\./);
+
+  // Nearly nothing is left of either on the page.
+  await change(page, lines('rgb(135 55 237 / 0.1)', 'rgb(0 134 163 / 0.1)'));
+  const pale = await checkLook(page);
+  expect(pale).toContainEqual(expect.stringMatching(/^In light, `--chart-1` and .* need 15\.$/));
+  expect(pale).toContainEqual(expect.stringMatching(/^In light, `--chart-1` on `--card` is 1\./));
+});
+
 /** On a page that is only dark and has black under it, with something else in the look. */
 async function changeDark(page: Page, declarations: string): Promise<void> {
   await change(

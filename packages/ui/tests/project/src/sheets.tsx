@@ -6,6 +6,7 @@ import { Button, type ButtonProps } from '@vyoh/ui/button';
 import { Checkbox } from '@vyoh/ui/checkbox';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
+import { Lines, type Values } from '@vyoh/ui/lines';
 import { ListEnd } from '@vyoh/ui/list-end';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
 import { NoAnswer } from '@vyoh/ui/no-answer';
@@ -28,6 +29,12 @@ function In(props: { state: (typeof STATES)[number]; of: string; children: React
   };
   return <div ref={hold}>{props.children}</div>;
 }
+
+/** Numbers that go up and down, the same in each picture. */
+const wave = (count: number, middle: number, swing: number): number[] =>
+  Array.from({ length: count }, (_, i) => middle + swing * Math.sin(i / 4) + ((i * 7) % 5));
+const memory = wave(72, 60, 8);
+const busy: Values = memory.map((value, i) => (i > 40 && i < 46 ? null : value));
 
 type SheetProps = { part: string; isWide?: boolean; children: ReactNode };
 
@@ -361,6 +368,58 @@ export function Sheets() {
           query={{ ...noAnswer, errorUpdateCount: 1 }}
           texts={answerTexts}
           focus={nowhere}
+        />
+      </Sheet>
+
+      <Sheet part="lines">
+        <Lines
+          label="With all it can have"
+          lines={[{ values: busy, highest: memory.map((value) => value + 12) }]}
+          max={100}
+          limit={{ value: 100, text: '512 MB' }}
+          after={1}
+          marks={[
+            { at: 12.5, text: 'Deploy 21' },
+            { at: 30, text: 'Late', state: 'warning' },
+            { at: 72.8, text: 'Failed', state: 'danger' },
+          ]}
+          spans={[{ from: 54, until: 57, text: 'Down for 3 hours' }]}
+        />
+        <div className="rounded-lg border bg-card p-4">
+          <Lines
+            label="Two lines, higher"
+            className="h-36"
+            lines={[
+              { name: 'in', values: memory },
+              { name: 'out', values: wave(72, 30, 14) },
+            ]}
+            max={90}
+          />
+        </div>
+        <Lines
+          label="A disk that fills up"
+          lines={[{ values: wave(30, 60, 0).map((value, i) => value + i / 2) }]}
+          max={100}
+          limit={{ value: 85, text: '20 GB left' }}
+          after={30}
+          ahead={{ at: 48, to: 85, state: 'warning' }}
+        />
+        <Lines
+          label="The same without a warning, and since a while"
+          lines={[{ values: wave(30, 20, 2).map((value, i) => (i < 12 ? null : value)) }]}
+          max={100}
+          limit={{ value: 4, text: 'As low as the words can go' }}
+          first={12}
+          after={10}
+          ahead={{ at: 40, to: 30, state: undefined }}
+        />
+        <Lines label="One value" lines={[{ values: [null, 5, null] }]} max={10} />
+        <Lines label="Nothing yet" lines={[{ values: [null, null] }]} max={10} first={2} />
+        <Lines
+          label="Past its height, and broken off"
+          lines={[{ values: [4, 9, 14, 6, null, null] }]}
+          max={10}
+          ahead={{ at: 5.5, to: 0, state: 'danger' }}
         />
       </Sheet>
     </main>
