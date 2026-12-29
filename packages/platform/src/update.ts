@@ -28,10 +28,10 @@ export function update(args: string[]): void {
   needSameVersion();
   const version = `@vyoh/platform ${readVersion()}`;
 
-  const isRight = hasPipeline();
+  const isRight = hasPipeline(project);
   if (!isRight) {
     mkdirSync(dirname(PIPELINE), { recursive: true });
-    writeFileSync(PIPELINE, readPipeline());
+    writeFileSync(PIPELINE, readPipeline(project));
   }
   console.log(isRight ? `· ${PIPELINE}: fits already` : `✓ ${PIPELINE}`);
 

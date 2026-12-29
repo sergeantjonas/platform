@@ -60,6 +60,17 @@ A `Dockerfile` in the root of a project is used in the place of the shared one, 
 
 When `pnpm-workspace.yaml` has `packages`, `verify` runs the script `typecheck` and then the script `test` of every package, and of the root when it has them. So a script of that name in the root checks only the root's own files. `verify` names the packages that do not have the script, and fails when none has it. The settings of Biome and Playwright stay in the root, and so does every library that `verify` starts.
 
+### Tests in parts
+
+A project whose checks take long can run them side by side on GitHub. `"testParts": 3` gives it a pipeline with a job for each third of the tests, one for the image, and one for everything else. Run `pnpm platform update` after a change of that number. On a laptop `pnpm verify` stays the same.
+
+- **`verify` is the job that the merge rule asks for,** as in the usual pipeline. It fails unless every job of a pull request passed.
+- **Each share goes to Vitest** as `--shard=1/3`. In a repo with several packages every `test` script gets it at its end, so that has to be `vitest run`, or end with it. Any other command gets it too, and most do not know it. A package without tests is refused, as in one go.
+- **After a merge** the image is uploaded as soon as it is tested, with only the tag `unchecked`. The next upload moves that tag. The image gets the tag of its commit once every job passed, and only then can it be deployed.
+- **Two jobs can write images,** `upload` and `main`, and both run only after a merge. Only `deploy` has the deploy key.
+
+Every job installs the project again, so this only pays for a project with slow tests or a large image.
+
 ## The commands
 
 ```sh
@@ -74,7 +85,10 @@ pnpm platform database run <command>    # runs a command with the project's data
 pnpm platform database reset            # starts that database over
 pnpm platform verify                    # every check a change has to pass
 pnpm platform verify build page         # only these checks, in their own order
+pnpm platform verify --part 1/3         # what one job of a pipeline in parts checks
 pnpm platform push                      # uploads the image that verify built
+pnpm platform push --unchecked          # the same, while other jobs still check the commit
+pnpm platform tag                       # gives that image the tag of the commit
 pnpm platform deploy                    # brings the checked-out commit live
 pnpm platform deploy <commit>           # goes back to a commit, and holds the next merges
 pnpm platform deploy <commit> --anyway  # the same, also when its tables are gone
@@ -116,7 +130,7 @@ pnpm platform update
 
 pnpm first installs them, and then the command writes what the new version decides in the project's own files:
 
-- `.github/workflows/pipeline.yml`. It is the same in every project, so a change of your own in it is gone.
+- `.github/workflows/pipeline.yml`. It is the same in every project, except for those with [`testParts`](#tests-in-parts), so a change of your own in it is gone.
 - `drizzle-orm` and `drizzle-kit` in `package.json`, and the lockfile, in a project with a database that uses them. Both get the version that the installed `@vyoh/server` works with.
 - `contract.json`, when the project has a contract, and the types of the contracts that it took over.
 

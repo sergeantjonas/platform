@@ -53,7 +53,7 @@ test('a wrong file fails with everything there is to fix', () => {
       '  "name" is "My project". It has to be made of a-z, 0-9 and single dashes, such as "hello".',
       '  "address" is missing. It has to be one name directly under vyoh.gg, or vyoh.gg itself, in lower case and without https:// or a path, such as "hello.vyoh.gg".',
       '  "audience" is "everyone". It has to be "users", or "me" for a personal tool.',
-      '  "adress" is not a field. The fields are $schema, name, address, audience, database, memory, cpus, secrets, containers.',
+      '  "adress" is not a field. The fields are $schema, name, address, audience, database, memory, cpus, secrets, containers, testParts.',
     ].join('\n'),
   );
 });
@@ -79,6 +79,9 @@ test.each([
   { memory: 512.5 },
   { cpus: 0 },
   { cpus: 5 },
+  { testParts: 1 },
+  { testParts: 2.5 },
+  { testParts: 11 },
 ])('%o is refused', (change) => {
   const [field] = Object.keys(change);
   expect(failureOf({ ...good, ...change })).toContain(`\n  "${field}" is `);

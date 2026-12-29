@@ -157,9 +157,9 @@ export function linkPackages(folder: string): NodeJS.ProcessEnv {
   return { PATH: path, CI: '' };
 }
 
-/** The environment of a command that gets this for everything it asks with `fetch`. */
+/** The environment of a command that gets this for everything that it `asked` with `fetch`. */
 export function withAnswer(answer: string): NodeJS.ProcessEnv {
-  const code = encodeURIComponent(`globalThis.fetch = async () => { ${answer} };`);
+  const code = encodeURIComponent(`globalThis.fetch = async (...asked) => { ${answer} };`);
   return { NODE_OPTIONS: `--import=data:text/javascript,${code}` };
 }
 
