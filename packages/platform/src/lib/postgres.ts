@@ -4,6 +4,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import { connect } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { DATABASE_IMAGE, databaseService, MAKE_DATA, MIGRATION_FILE, setUp } from './database.ts';
 import { CheckFailed, read, run } from './run.ts';
@@ -40,8 +41,11 @@ export function needDatabaseImage(): void {
  * where they are missing. `exec` is the Docker command that runs something in
  * its container.
  */
-export async function letIn(exec: string[], isGone: () => boolean = () => false): Promise<void> {
-  const deadline = Date.now() + READY_SECONDS * 1000;
+export async function letIn(
+  exec: string[],
+  isGone: () => boolean = () => false,
+  deadline = Date.now() + READY_SECONDS * 1000,
+): Promise<void> {
   for (;;) {
     const { status, stderr } = psql(exec, setUp(PASSWORD), {
       limitMs: Math.max(1, deadline - Date.now()),
@@ -51,6 +55,35 @@ export async function letIn(exec: string[], isGone: () => boolean = () => false)
       throw new CheckFailed(
         `The database was not ready within ${READY_SECONDS} seconds:\n${stderr.trim()}`,
       );
+    }
+    await sleep(50);
+  }
+}
+
+/**
+ * Waits until this machine reaches the port of the database. OrbStack opens it apart
+ * from Docker, and once held all new ones back for 14 seconds, around an update of its
+ * helper.
+ */
+export async function untilOpen(
+  port: number,
+  isGone: () => boolean,
+  deadline: number,
+): Promise<void> {
+  for (;;) {
+    const socket = connect(port, '127.0.0.1');
+    try {
+      // A connection can also get no answer at all.
+      await once(socket, 'connect', { signal: AbortSignal.timeout(1_000) });
+      return;
+    } catch (error) {
+      if (isGone() || Date.now() >= deadline) {
+        throw new CheckFailed(
+          `Docker says that the database is on port ${port}, and nothing answers there: ${(error as Error).message}`,
+        );
+      }
+    } finally {
+      socket.destroy();
     }
     await sleep(50);
   }
@@ -152,9 +185,11 @@ export async function startThrowaway(project: string, { onDisk = false } = {}): 
   };
   const isGone = () => child.exitCode !== null;
   try {
-    await letIn(execIn(container), isGone);
+    const deadline = Date.now() + READY_SECONDS * 1000;
+    await letIn(execIn(container), isGone, deadline);
     const port = Number(read('docker', ['port', container, '5432'])?.split(':').at(-1));
     if (!port) throw new CheckFailed('Docker does not say on which port the database is.');
+    await untilOpen(port, isGone, deadline);
     // What Postgres says from now on is in the answers too, and a watch lasts long.
     child.stderr.off('data', listen).resume();
     return { container, port, stop };
