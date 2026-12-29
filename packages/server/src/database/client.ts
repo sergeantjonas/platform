@@ -1,8 +1,8 @@
 import { Client, type ClientConfig, type Pool } from 'pg';
 
 // Before it, a query can wait `CONNECT_MS` for a connection, and the look after it
-// can take twice `CHECK_STEP_MS`, both in `open.ts`. Together that has to stay
-// within the 8 seconds that a server has to stop.
+// can take twice `CHECK_STEP_MS`, both in `open.ts`. Together, and with
+// `ON_ITS_WAY_MS`, that has to stay within the 8 seconds that a server has to stop.
 const SILENT_MS = 4_000;
 const AGAIN_MS = 1_000;
 // Postgres is done with a query just before the last of its answer is here.
@@ -39,12 +39,16 @@ export function clientThatAsks(
         // Its query then fails, and the pool makes another one.
         this.end().catch(() => {});
       };
+      const giveUpOnIdle = () => {
+        if (waits) giveUp('Postgres does not work on its query');
+      };
       const look = async () => {
         const found = await lookAt(others, this);
         if (!waits) return;
         if (found === 'at work') timer = setTimeout(look, AGAIN_MS);
-        else if (found === 'no answer') giveUp('Postgres does not answer');
-        else timer = setTimeout(giveUp, ON_ITS_WAY_MS, 'Postgres does not work on its query');
+        else if (found !== 'idle') giveUp(`no word from Postgres, ${found.message}`);
+        // A server that was busy reads what came in before it gives up.
+        else timer = setTimeout(() => setImmediate(giveUpOnIdle), ON_ITS_WAY_MS);
       };
 
       const callback = asked.at(-1);
@@ -56,7 +60,11 @@ export function clientThatAsks(
       }
       // @ts-expect-error: the same forms.
       const answer = super.query(...asked);
-      if (typeof callback !== 'function') answer.then(done, done);
+      if (typeof callback !== 'function') {
+        // With the callback in its first argument, `pg` returns nothing.
+        if (typeof answer?.then !== 'function') return answer;
+        answer.then(done, done);
+      }
       timer = setTimeout(look, SILENT_MS);
       return answer;
     }
@@ -64,12 +72,12 @@ export function clientThatAsks(
 }
 
 /** Whether Postgres is busy with what this connection asked. */
-async function lookAt(others: Pool, client: Client): Promise<'at work' | 'idle' | 'no answer'> {
+async function lookAt(others: Pool, client: Client): Promise<'at work' | 'idle' | Error> {
   const { processID } = client as unknown as { processID: number };
   const sql = `select from pg_stat_activity where pid = $1 and state = 'active'`;
   try {
     return (await others.query(sql, [processID])).rowCount === 1 ? 'at work' : 'idle';
-  } catch {
-    return 'no answer';
+  } catch (error) {
+    return error as Error;
   }
 }
