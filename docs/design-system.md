@@ -1,6 +1,6 @@
 # Design system
 
-**Status:** Done. Agreed on 2026-12-27, and its seven build steps were finished on 2026-12-29. The tokens, two looks, the parts as CSS, the first three in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The package is on npm since 2026-12-28, and in the releases of the others from 0.7.1 on. The sign-in page uses its CSS. A new project starts with it since 0.8.0, and `hello` is the first one that runs on it. All its parts but the menu are there since 0.10.0. [`ui.vyoh.gg`](https://ui.vyoh.gg) shows each of them in every look.
+**Status:** Done. Agreed on 2026-12-27, and its seven build steps were finished on 2026-12-29. The tokens, two looks, the parts as CSS and in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The package is on npm since 2026-12-28, and in the releases of the others from 0.7.1 on. The sign-in page uses its CSS. A new project starts with it since 0.8.0, and `hello` is the first one that runs on it. All its parts but the menu are there since 0.10.0. [`ui.vyoh.gg`](https://ui.vyoh.gg) shows each of them in every look.
 
 Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
 
@@ -243,15 +243,7 @@ Each step fits one session and is merged on its own. A release and every setting
    - **A new part cannot be forgotten.** The page reads the parts, the looks and the sizes from the installed package. A release with a new part stops its build until someone writes the example, so the pull request of the update bot is red there until then. A test fails when a component of a part is in no example, or a class of `ui.css` is on no real part.
    - **The contrast** is what the browser of the visitor measures in the examples. The tests of the page call `checkLook` in every look too.
 
-**When.** Steps 1 and 2 can start now, beside the updates. They touch a new folder, the lockfile, and perhaps the part of the pipeline that runs their tests. Steps 1 and 2 of sign-in can follow right after them, because they only touch `keycloak/` and its job in the pipeline. Steps 3 to 6 come after step 12 of pulse and right before step 13, because both plans change the template, `create` and `verify`. Step 7 comes after the last step of pulse, and may run beside the rest of sign-in.
-
-**What changes in other documents,** once it is true:
-
-| Document | Change |
-|---|---|
-| `starter.md` | "What a project contains" gets the look file and the brief, "The packages" gets `@vyoh/ui`, and the row "Component skeleton and design brief" leaves "Later" |
-| `updates.md` | `@vyoh/ui` joins our own packages in "What is updated, and how" |
-| `platform.md` in the private repo `commonplace` | "One skeleton, many looks" links to this plan |
+The changes that this plan asked of `starter.md`, `updates.md` and `platform.md` in the private repo `commonplace` are made.
 
 ## Later
 
