@@ -167,7 +167,7 @@ async function makeTeller(context: TestContext) {
   const stateDirectory = await mkdtemp(join(inject('stateDirectory'), 'teller-'));
   const key = join(stateDirectory, 'pulse-key');
   await writeFile(key, pulse.key);
-  const entry = entryOf('told', 2141);
+  const entry = { ...entryOf('told', 2141), audience: 'me' as const };
   await mkdir(join(stateDirectory, entry.name));
   const live = versionOf(entry, 1, 'none');
   await writeFacts(join(stateDirectory, entry.name), { lastGood: live, failed: [] });
@@ -208,7 +208,10 @@ test('tells each deploy once, also when it starts again', async (context) => {
   pulse.facts.length = 0;
   await start()(say);
   expect(numbers()).toEqual([5]);
-  expect(heard('gg.vyoh.server')).toHaveLength(1);
+  const { name, address, audience } = entry;
+  expect(heard('gg.vyoh.server').map(({ data }) => data.projects)).toEqual([
+    [expect.objectContaining({ name, address, audience })],
+  ]);
 
   // One that pulse says is wrong does not hold up the others.
   pulse.refuses = 'gg.vyoh.server';

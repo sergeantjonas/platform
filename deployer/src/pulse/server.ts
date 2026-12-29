@@ -85,9 +85,10 @@ export function reporter(server: string, stateDirectory: string, settleMs = SETT
         disk: { free, total: disk.blocks * disk.bsize },
         // Of the server, also from inside a container.
         memory: { available: freemem(), total: totalmem() },
-        projects: projects.map(({ entry: { name, address }, wanted, facts }) => ({
+        projects: projects.map(({ entry: { name, address, audience }, wanted, facts }) => ({
           name,
           address,
+          audience,
           live: facts.lastGood && numbersOf(facts.lastGood),
           wanted: wanted ? numbersOf(wanted.version) : null,
           hold: wanted?.hold ?? null,

@@ -5,7 +5,7 @@ import { mistakesIn, type Project, type Version } from './deploy.ts';
 /** A project as the list describes it. */
 export type Entry = Project & {
   address: string;
-  /** Not used here: nginx asks for a password when it is "me". */
+  /** nginx asks for a password when it is "me". The deployer only reports it to pulse. */
   audience: 'users' | 'me';
   /** Left out: the usual one. */
   server?: string;
