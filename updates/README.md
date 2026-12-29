@@ -41,8 +41,6 @@ The last job, `report`, tells [pulse](https://github.com/sergeantjonas/pulse) ho
   k=$(openssl rand -hex 32); printf %s "$k" | gh secret set PULSE_KEY --repo sergeantjonas/platform --env updates && printf %s "$k" | shasum -a 256; unset k
   ```
 
-Until it is removed, the check `update bot` at healthchecks.io hears of each run too, and mails when none came by 8:17. Its address is the secret `UPDATES_CHECK`.
-
 ## When the job `node` is red
 
 Its answer is on the page of the run on GitHub. How it finds out is in [`docs/updates.md`](../docs/updates.md#the-bot).
