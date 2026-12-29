@@ -32,17 +32,6 @@ test('a day with two planned starts gives one run', () => {
   expect(plan(MONDAY, [run('2026-12-28T05:17:00+01:00', 'failure')])).toBe('nothing');
 });
 
-test('a start that finds the run of the day reports it only when that one was good', () => {
-  const failed = run('2026-12-28T05:17:00+01:00', 'failure');
-  // The start after the failed run is a success, and did nothing.
-  const next = run('2026-12-28T06:47:00+01:00', 'success');
-  expect(planAll(MONDAY, []).report).toBe(true);
-  expect(planAll(MONDAY, [MORNING]).report).toBe(true);
-  expect(planAll(MONDAY, [failed]).report).toBe(false);
-  expect(planAll('2026-12-28T07:47:00+01:00', [next, failed]).report).toBe(false);
-  expect(planAll('2027-01-02T05:17:00+01:00', []).report).toBe(false);
-});
-
 test.each([
   ['one that was stopped', run('2026-12-28T05:17:00+01:00', 'cancelled')],
   ['one that still runs, such as this one', run(MONDAY, null)],
@@ -63,10 +52,9 @@ test('on a Friday only Node is checked, and in a weekend nothing', () => {
 });
 
 test('a run by hand always goes on, and so does one that is repeated', () => {
-  const everything = { jobs: 'everything', report: true };
-  expect(planAll(MONDAY, [MORNING], { planned: false })).toMatchObject(everything);
+  expect(plan(MONDAY, [MORNING], { planned: false })).toBe('everything');
   expect(plan('2027-01-02T12:00:00+01:00', [], { planned: false })).toBe('everything');
-  expect(planAll(MONDAY, [MORNING], { again: true })).toMatchObject(everything);
+  expect(plan(MONDAY, [MORNING], { again: true })).toBe('everything');
   expect(plan('2027-01-02T12:00:00+01:00', [], { again: true })).toBe('everything');
 });
 
@@ -74,15 +62,15 @@ test('it goes on when GitHub does not say which runs there were', () => {
   const api: Api = () => {
     throw new Error('away');
   };
-  const { jobs, report, why } = planJobs(
+  const { jobs, why } = planJobs(
     { api, now: () => Date.parse(MONDAY) },
     { repo: 'me/platform', planned: true, again: false },
   );
-  expect({ jobs, report }).toEqual({ jobs: 'everything', report: true });
+  expect(jobs).toBe('everything');
   expect(why).toContain('away');
 });
 
-test('every job waits for the plan, and the last one reports only a run on main that ended', () => {
+test('every job waits for the plan, and the last one reports only a run on main that did something and ended', () => {
   const file = join(import.meta.dirname, '../../.github/workflows/updates.yml');
   const text = readFileSync(file, 'utf8');
   const planned = "github.event_name == 'schedule' || (inputs.planned && !inputs.branch)";
@@ -96,14 +84,13 @@ test('every job waits for the plan, and the last one reports only a run on main 
   );
   expect(Object.keys(jobs)).toEqual(['plan', 'node', 'judge', 'renovate', 'report']);
   expect(jobs.plan).toContain(`PLANNED: \${{ ${planned} }}`);
-  expect(jobs.plan).toMatch(
-    /outputs:\n +jobs: .*steps\.plan\.outputs\.jobs.*\n +report: .*steps\.plan\.outputs\.report/,
-  );
+  expect(jobs.plan).toMatch(/outputs:\n +jobs: .*steps\.plan\.outputs\.jobs/);
   expect(jobs.node).toMatch(/needs: plan\n +if: .*outputs\.jobs != 'nothing'/);
   expect(jobs.judge).toMatch(/needs: plan\n +if: .*outputs\.jobs == 'everything'/);
   expect(jobs.renovate).toMatch(/if: .*outputs\.jobs == 'everything' \|\| .*outputs\.behind != ''/);
   expect(jobs.report).toContain('needs: [plan, node, judge, renovate]\n');
+  expect(jobs.report).toContain(`PLANNED: \${{ ${planned} }}`);
   expect(jobs.report).toContain(
-    "!cancelled() && !contains(needs.*.result, 'cancelled') && needs.plan.outputs.report == 'true' && github.ref == 'refs/heads/main' && !inputs.branch }}",
+    "!cancelled() && !contains(needs.*.result, 'cancelled') && needs.plan.outputs.jobs != 'nothing' && github.ref == 'refs/heads/main' && !inputs.branch }}",
   );
 });

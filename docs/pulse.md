@@ -122,13 +122,17 @@ In these types pulse also reads what the rules below need. Any other field is we
 | `gg.vyoh.restore` | the project whose database was restored | `dumpedAt`, when the dump was made |
 | `gg.vyoh.backups` | the server | `databases` with `name` |
 | `gg.vyoh.drill` | `Backblaze`, where the copies are that were tested | |
+| `gg.vyoh.copies` | the server that keeps copies of the backups of others | |
+| `gg.vyoh.system-updates` | the server | |
+| `gg.vyoh.restart` | the server, and it failed when a restart waits for too long | |
+| `gg.vyoh.update-bot` | `vyoh-updates`, the App that opens the pull requests | |
 | `gg.vyoh.way-out` | `Discord` or `healthchecks.io`, for who tells the owner beside pulse | |
 
 The exact form is in the `contract.json` of pulse. A new type or field can be added at any time, and each step that brings a sender adds what it needs.
 
 - **Doubles.** The standard says that `source` and `id` together are unique. A sender can therefore send the same fact again without harm. The id of a night holds the time at which its round ended, so a night that is done again is a new fact.
 - **Senders are a list in pulse's code.** It says for each one on which server it runs, which types it sends, and whether `nextBefore` has to be there. It also has the hash of its key. The keys are random and long, so the hash may be public. A new sender is a pull request in pulse, and no secret travels to it.
-- **A sender keeps a fact until pulse says that it has it.** For a state, such as "the server is alive", only the newest counts. For deploys, the history file of the deployer is the queue. It has the reason of a failure, and a line when a version waits for a secret or a site cannot be brought back. The other programs on the servers keep their last report, also when they start again, and try every five minutes. The bot and the drill try three times and then end with an error.
+- **A sender keeps a fact until pulse says that it has it.** For a state, such as "the server is alive", only the newest counts. For deploys, the history file of the deployer is the queue. It has the reason of a failure, and a line when a version waits for a secret or a site cannot be brought back. The other programs on the servers keep their last report, also when they start again, and try every five minutes. The scripts do that together: each leaves its newest fact in a folder, and one small program sends what is there, with one key for each server. The bot and the drill try three times and then end with an error.
 - **How long.** Of the reports and checks that come every minute, pulse keeps the newest and each change of state. It keeps all other facts for 180 days.
 - **A report names everything** that its server has, also a container that does not run. What the newest one leaves out no longer exists for pulse, and neither do its problems. So a deployer that cannot read its containers sends no report.
 - **Between projects.** A fact such as "episode ready" fits the same envelope and address. Pulse passes nothing on until the first project listens.
@@ -178,7 +182,7 @@ Expected before 06:30. Last good one: 26 Dec 03:30.
 First: `docker logs --tail 50 platform_deployer-backups-1` on vyoh
 ```
 
-**What is sent is one table in pulse,** with a row for each kind of message. Most kinds are a type of fact with an outcome: good, failed or late. A waiting restart and a certificate that runs out are kinds of their own. So is what pulse finds out itself: a silent server, a group of sites, nothing that reaches pulse, a database without a backup, and that it was away itself. "Solved" and the morning reminder are rows too. A row says whether there is no message, one without a mention or one with a mention, between which hours, and with which text. The text has places for what pulse knows, such as the name, the server, the last good time and the reason. No other part of pulse decides about a message or holds a text.
+**What is sent is one table in pulse,** with a row for each kind of message. Most kinds are a type of fact with an outcome: good, failed or late. A waiting restart is a type of its own, because its message has other hours than one about the updates. A certificate that runs out is a kind of its own. So is what pulse finds out itself: a silent server, a group of sites, nothing that reaches pulse, a database without a backup, and that it was away itself. "Solved" and the morning reminder are rows too. A row says whether there is no message, one without a mention or one with a mention, between which hours, and with which text. The text has places for what pulse knows, such as the name, the server, the last good time and the reason. No other part of pulse decides about a message or holds a text.
 
 - **In this plan the table is in pulse's code.** Every problem sends a message with a mention, and good facts send none. Later the owner changes the rows in the console (see "Later").
 - **A row without a message only stops the message.** The console still shows the problem, and says that no message is sent for it. The morning reminder says how many of those are open.
@@ -186,7 +190,7 @@ First: `docker logs --tail 50 platform_deployer-backups-1` on vyoh
 - **It closes itself.** Pulse changes the same message to "Solved after 2 h 10 min: …". A webhook can change its own message (Discord's documentation). A change notifies nobody, as a trial with a phone showed on 2026-12-28. The notification that came before it keeps its old text.
 - **A problem that comes back within an hour** first uses its old message again, without a mention. When it is still open 10 minutes later, a new message with a mention takes its place.
 - **A problem that is over before its message could leave** is not sent. The console still shows it.
-- **Every morning at 9** one reminder names all that is still open.
+- **Every morning at 9** one reminder names all that is still open, except what gets its first message at that same hour.
 - **The update bot and a waiting restart** are only sent between 9 and 21 h. Outside those hours the message waits until 9.
 - **What Engram sends** stays as it is: `/messages` with its own fields moves along from `notify.vyoh.gg`, and goes to its own channel without a mention.
 
@@ -203,12 +207,13 @@ Grafana sends no warnings, so there is no second message about the same thing.
 | Deployer on `vyoh`, and pulse itself | whether it can use Discord (only the deployer) and healthchecks.io, when that changes | it could not for an hour | never |
 | Nightly backups, on both | the round of a night, with for each database its size, its test restore and where the copy went | any part of it failed | 3 hours after the start of the night |
 | Copies on argus | for each project that sends its backups there, the newest copy | nothing new in 24 hours | the next morning at 07:00 UTC |
-| System updates, on both, every morning | last good update, waiting restart | no good update for 3 days, or a restart that waits for 7 | the next morning |
-| Update bot | its run | it failed | 3 hours after its next planned run |
+| System updates, on both, every morning | last good update, and since when a restart waits | no good update for 3 days, or a restart that waits for 7 | the next morning at 9:00 |
+| Update bot | its run, also one by hand | a job of it failed | 3 hours after its next planned run |
 | `platform backup drill` of all projects, on the laptop | the newest copy of each at Backblaze, opened and restored | one of them could not be used, or there are none | 95 days |
 | Engram | each of its nightly jobs | the job ended with an error | 26 hours |
 
 - **A round of backups is one signal,** because an outage at Backblaze fails every database at once. A night can take more than its first hour: each place gets three tries.
+- **An update is good** when Debian could read every list of packages and installed all that waited, or found nothing. Debian itself only warns about a list that it cannot read, so a setting makes that a failure. The versions of Docker, which are updated by hand, are not looked at.
 - **A drill of one project** is not reported, because a good one would close what is wrong with another. Neither is one that could not look, for example without a network: that says nothing about the copies.
 - **A container that someone stops by hand** counts too, because Docker does not tell the difference. One that stops by itself when it is done, such as a migration, has no restart rule and does not count. The logs and pulse itself are containers too, so this also covers them.
 - **The numbers per container** come from Docker, through the deployer. The collector could not give them: cAdvisor, which is in it, finds no container by name with the image store that both servers use.

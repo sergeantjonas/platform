@@ -9,6 +9,7 @@ Opens the pull requests with new versions, in this repo and in every project whe
 | `Dockerfile`                                      | the version of Renovate, with both files                                  |
 | [`updates.yml`](../.github/workflows/updates.yml) | runs it, early in the morning, from Monday to Friday                      |
 | `plan.ts`, `lib/plan.ts`                          | says which jobs go on, so that a day has one planned run                  |
+| `report.ts`, `lib/report.ts`                      | tells pulse how the run went, and when the next one is late               |
 | `judge.ts`, `lib/`                                | the command that judges a pull request                                    |
 | `node.ts`, `lib/node.ts`                          | says which projects run a Node with a known security fault                |
 
@@ -28,17 +29,19 @@ gh workflow run updates.yml --field early=monthly # also the lockfile, made from
 - **To try something,** push a branch to a project, for example with older versions, and add `--field early=weekly --field branch=<name>`. The pull requests then go to that branch, from branches that start with `updates-try/`. Every other repo is left alone. The settings always come from `main`. Close those pull requests and remove both kinds of branches afterwards.
 - **To see more of what Renovate does,** repeat the run on GitHub with "Enable debug logging".
 
-## When a mail says that the run stayed away
+## When pulse says that the bot failed or did not run
 
-It comes from the check `update bot` at healthchecks.io. Its settings, and those of the timer that starts the bot, are in the README of `infra`. What starts it is in [`docs/updates.md`](../docs/updates.md#what-starts-it).
+The last job, `report`, tells [pulse](https://github.com/sergeantjonas/pulse) how each run went, and by when the next one has to be heard: 8:17 in the morning, from Monday to Friday. Pulse tells it on Discord, between 9 and 21 h. What starts the bot is in [`docs/updates.md`](../docs/updates.md#what-starts-it).
 
-1. Start the run by hand, as above. The check hears of it too.
-2. Look at the runs of that morning. The mail also comes when the first one failed before its last job. When there was none, look why the timer did not start it, with the command in the README of `infra`. With `Bad credentials` the token is over.
-3. When there was a run and only its job `report` is red, the check or the secret `UPDATES_CHECK` is gone. Set it again with the address of the check:
+- **It failed:** the message names the jobs. GitHub also mailed. When the cause is gone, repeat the run on GitHub or start one by hand, as above. The message then changes to "Solved".
+- **It did not run:** start it by hand, and look at the runs of that morning. When there was none, look why the timer did not start it, with the command in the README of `infra`. With `Bad credentials` the token is over. A run that was stopped, or that ran out of time, counts as none.
+- **Only the job `report` is red:** pulse did not take it three times in a row. The log says why. When it does not know the key, make a new one. This keeps it at GitHub and shows only the hash, which goes in `src/server/lists.ts` of the pulse repo, as that of `update-bot`:
 
-   ```sh
-   gh secret set UPDATES_CHECK --repo sergeantjonas/platform
-   ```
+  ```sh
+  k=$(openssl rand -hex 32); printf %s "$k" | gh secret set PULSE_KEY --repo sergeantjonas/platform --env updates && printf %s "$k" | shasum -a 256; unset k
+  ```
+
+Until it is removed, the check `update bot` at healthchecks.io hears of each run too, and mails when none came by 8:17. Its address is the secret `UPDATES_CHECK`.
 
 ## When the job `node` is red
 
@@ -84,7 +87,7 @@ A merge with the button on GitHub counts too, but this does not find it. The run
 - **A pull request that is closed without a merge** does not come back for that version. One with several updates does come back, in a later run. The branch goes by hand.
 - **After someone pushes to a branch of the bot,** the bot leaves that branch alone.
 
-## The key
+## The key of the App
 
 The App's private key is the secret `UPDATES_KEY`, in the environment `updates`, which is open to `main` only. When that environment is ever gone, make it again with that limit before the next run, because GitHub would make one that every branch can use. When the key is lost or stolen, make a new one on the page of the App, under Settings, Developer settings, GitHub Apps. Put it in place with the line below, and delete the old key on that page.
 

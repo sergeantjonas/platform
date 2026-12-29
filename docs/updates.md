@@ -126,7 +126,7 @@ GitHub leaves out most planned runs of this account: of an hourly one, 1 to 6 a 
 
 The first job, `plan`, looks whether the planned run of that day was there already, and then ends the run. So a day gets one run, however often it is started. A run that failed counts, because GitHub mails about it. One that was stopped does not. `plan` also keeps a Friday to the check of Node, and a start that comes in a weekend to nothing. A run by hand always goes on, and so does one that someone repeats on GitHub.
 
-**When no run was heard of by 8:17, a mail comes** from a check at healthchecks.io. The last job, `report`, tells it that the run was there. A run that comes later that morning still counts, and the check then mails that all is well again. A start that only finds a failed run tells it nothing, because that run may have broken before it did anything. Pulse takes the place of this check in its step 10.
+**When a run failed, or none was heard of by 8:17, pulse says so** on Discord, from 9 on. The last job, `report`, tells pulse how the run went and when the next one has to be heard. A run by hand counts too, so a good one closes what an earlier one left open. On a Friday that is also so when only the check of Node ran: Renovate, when it still fails, says so again on Monday. A start that only finds the run of that day tells nothing. Neither does a run that was stopped or ran out of time, so pulse calls that one late.
 
 **The timer's key** is a token of the owner that may only do something with the Actions of `platform`. GitHub has no right for one workflow. Whoever has it can start the bot, stop or repeat runs, switch workflows off and remove their logs. They cannot write code, merge, or read a secret. It is a token and not a key of an App, because GitHub mails about a red run to whoever started it.
 
@@ -207,8 +207,8 @@ Until this program exists, the owner or Claude merges. All of these rules are on
 | A merged update fails on the server | The previous version comes back, a mail goes out, and no other update follows. `main` still has the update, so someone reverts it before the next merge |
 | A project's deploy key is stolen | It can bring any image live, and start a workflow that uploads one. So no code of others runs beside it, and only `main` can read it. Removing the key on GitHub ends it |
 | The private key of `vyoh-merge` is stolen | Nothing in GitHub's rules: whoever has it can bring a version live. So no code of others runs beside it, and only `main` of `platform` can read it |
-| The bot stops running | A mail comes when no run was heard of by 8:17, whatever the reason is: argus is down, the timer's token ended, or GitHub is |
-| The timer's token is stolen | It can stop the bot, and then the mail comes. It can write no code and read no secret. Removing it on GitHub ends it |
+| The bot stops running | Pulse says so when no run was heard of by 8:17, whatever the reason is: argus is down, the timer's token ended, or GitHub is |
+| The timer's token is stolen | It can stop the bot, and then pulse says that no run came. It can write no code and read no secret. Removing it on GitHub ends it |
 
 ## Build steps
 

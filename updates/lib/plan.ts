@@ -22,30 +22,23 @@ type Start = {
 };
 type Plan = {
   jobs: 'everything' | 'node' | 'nothing';
-  /** Whether the job `report` may say that the run of the day was there. */
-  report: boolean;
   why: string;
 };
 
 export function planJobs(world: { api: Api; now: () => number }, start: Start): Plan {
   if (!start.planned || start.again) {
     const why = start.again ? 'Someone repeats this run.' : 'Someone started it by hand.';
-    return { jobs: 'everything', report: true, why };
+    return { jobs: 'everything', why };
   }
 
   const today = dayOf(world.now());
   // GitHub can be hours late, and a timer that missed its time starts when it can.
-  if (/^S/.test(today)) return { jobs: 'nothing', report: false, why: 'It is a weekend.' };
+  if (/^S/.test(today)) return { jobs: 'nothing', why: 'It is a weekend.' };
 
   let why = 'This is the first planned run of today.';
   try {
-    const runs = plannedRuns(world.api, start.repo, today);
-    if (runs.length > 0) {
-      // A run that came before 5:17, once argus was back, was too early for the check.
-      // One that failed may have done nothing, and then the mail has to come.
-      const report = runs.every(({ conclusion }) => conclusion === 'success');
-      const why = `The planned run of today was there already${report ? '.' : ', and it failed. So this start does not report that all is well.'}`;
-      return { jobs: 'nothing', report, why };
+    if (plannedRuns(world.api, start.repo, today).length > 0) {
+      return { jobs: 'nothing', why: 'The planned run of today was there already.' };
     }
   } catch (error) {
     // Twice does no harm, and not at all does.
@@ -56,10 +49,9 @@ export function planJobs(world: { api: Api; now: () => number }, start: Start): 
   return today.startsWith('Friday')
     ? {
         jobs: 'node',
-        report: true,
         why: `${why} On a Friday it only checks the Node of every project.`,
       }
-    : { jobs: 'everything', report: true, why };
+    : { jobs: 'everything', why };
 }
 
 function plannedRuns(api: Api, repo: string, today: string): Run[] {
