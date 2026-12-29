@@ -13,13 +13,9 @@ on:
 permissions:
   contents: read
 
-# Runs on main go one at a time, and each merge waits its turn: with the
-# default queue of one, a merge that waits is dropped when the next arrives,
-# and its commit would have no image. A pull request gets a group of its own,
-# so it waits for nothing.
-concurrency:
-  group: ${{ github.event_name == 'push' && 'main' || github.run_id }}
-  queue: max
+# Runs do not wait for each other, also not on main. An image has only the tag of its
+# commit, so two merges never write the same one. Only a version of the packages has to
+# come after those before it, and `turn` sees to that.
 
 env:
   # pnpm colours its output only when asked to on a build machine.
@@ -362,12 +358,29 @@ jobs:
         env:
           IMAGE: ${{ matrix.image }}
 
+  # Ends when a version may be offered: when no earlier merge is in the pipeline any more.
+  # It starts with the checks, and ends at once when the merge raised no version. A job of
+  # its own, so that `release` needs no token for GitHub.
+  turn:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The version is compared with the commit before this one.
+          fetch-depth: 2
+      - run: node packages/create/scripts/turn.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   # Offers the packages to npm when the merge raised their version. A job of its
   # own, because every step of a job can use its rights. npm knows this repo, the
   # name of this file and the environment, so no key is stored. Its settings take
   # a version from here only as an offer, which the owner approves there.
   release:
-    needs: upload
+    needs: [upload, turn]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     # GitHub gives it to main only. npm does not look at the branch, so without
