@@ -274,7 +274,7 @@ A `File` or a `Blob` as the `body` goes along as it is, with its own type. When 
 
 An answer has to be there in full within 15 seconds. What is sent gets a second more for about every 50 kB, so a file of 5 MB has 115 seconds, because a page cannot see how far it has come. For an answer that takes longer, or one that has to be there sooner, give `ask` a `timeout` in whole milliseconds. A change that ran out of time can have happened all the same, as with any `Unreachable`.
 
-An answer without content fits a schema that expects none, such as `z.undefined()`. What was cancelled with `signal` throws what `fetch` throws. The texts of these errors leave out what follows the `?` in the address, because the page can report them.
+An answer without content fits a schema that expects none, such as `z.undefined()`. What was cancelled with `signal` throws what `fetch` throws: an `AbortError`, as long as `abort()` gets no reason of its own. For a limit in time use `timeout` and not a signal: one from `AbortSignal.timeout()` throws a `TimeoutError`, which is reported as a fault. The texts of these errors leave out what follows the `?` in the address, because the page can report them.
 
 ### With TanStack Query
 
@@ -298,9 +298,9 @@ The project installs `@tanstack/react-query` itself. `from` and `pagesOf` make o
 - **An answer stays fresh for a minute.** With 0, as TanStack Query has it, a page can ask a second time for what its loader or a hover asked just before. After that minute, coming back to the tab asks again. A query that has to be fresher sets its own `staleTime`.
 - **A query asks once more,** and only after `Unreachable`. So one that hangs is an error after about 31 seconds. For another limit, give the query a `queryFn` of its own: `{ ...from(address, schema), queryFn: ({ signal }) => ask(address, schema, { signal, timeout: 5_000 }) }`. A mutation does not ask again, because what it asks for could then happen twice. For a client of your own, `retry` of `@vyoh/server/page` is this rule.
 - **The key is the address in parts,** so nobody writes one. For `setQueryData` it is `from(…).queryKey`. The third argument is what stands after the `?`, and what is `undefined` in it is left out.
-- **`meta.changes`** names the addresses that a change makes old. `/api/notes` stands for the list, each of its pages and `/api/notes/12`, and not for `/api/notes-of-others`. What is on the screen is asked again before the mutation is done, so its button stays busy until then. The rest is asked again when a page needs it. After a refusal nothing is old. After any other error it is, because the server can have done it all the same.
+- **`meta.changes`** names the addresses that a change makes old. `/api/notes` stands for the list, each of its pages and `/api/notes/12`, and not for `/api/notes-of-others`. What is on the screen is asked again before the mutation is done, so its button stays busy until then. The rest is asked again when a page needs it. After a 404 or a 409 it is asked again too, because the page then shows something that is gone or that changed, and nobody waits for that. After any other refusal nothing is old. After any other error it is, because the server can have done it all the same.
 - **`pagesOf`** is for an answer with `items` and `next`. Its `data` is one list of all items. After a change nobody waits for it, because its pages are asked one after another.
-- **`report`** hears of a change that failed, of a first answer that did not come, and of every answer that breaks its contract. It does not hear of a refusal, because somebody meant that, nor of a refresh without an answer, because the page still shows the last one.
+- **`report`** hears of a change that failed, of a first answer that did not come, and of every answer that breaks its contract. It does not hear of a refusal or of a change that the page itself stopped, because somebody meant that, nor of a refresh without an answer, because the page still shows the last one.
 
 ### Errors in the page
 

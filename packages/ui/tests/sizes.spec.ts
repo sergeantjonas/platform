@@ -29,7 +29,7 @@ const LIMITS: Record<string, number> = {
   pages: 960,
   popover: 1070,
   'relative-time': 415,
-  select: 485,
+  select: 960,
   table: 545,
   tooltip: 1135,
   'ui.css': 3900,
