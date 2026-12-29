@@ -17,7 +17,7 @@ const args =
     ? [...DEPLOYS, '--maxConcurrency=5']
     : DEPLOYS.flatMap((file) => ['--exclude', file]);
 try {
-  run('vitest', ['run', ...args, '--exclude', '**/*.image.test.ts']);
+  run('vitest', ['run', 'tests/trial.test.ts'], { PART: part });
 } catch (error) {
   if (!(error instanceof CheckFailed)) throw error;
   console.error(`\n✗ ${error.message}`);

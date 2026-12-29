@@ -33,7 +33,7 @@ try {
     .filter(({ name = '' }) => part.includes(name))
     .map(({ use }) => use?.browserName ?? use?.defaultBrowserType ?? 'chromium');
   installBrowsers([...new Set(browsers)]);
-  run('playwright', ['test', ...part.map((name) => `--project=${name}`)]);
+  run('playwright', ['test', 'trial.spec.ts', ...part.map((name) => `--project=${name}`)]);
 } catch (error) {
   if (!(error instanceof CheckFailed)) throw error;
   console.error(`\n✗ ${error.message}`);

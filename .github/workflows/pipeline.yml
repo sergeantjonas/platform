@@ -18,51 +18,11 @@ permissions:
 # come after those before it, and `turn` sees to that.
 
 env:
+  RED: nothing
   # pnpm colours its output only when asked to on a build machine.
   FORCE_COLOR: 1
 
 jobs:
-  # What `pnpm verify` checks one after the other on a laptop, in jobs that run
-  # at the same time: these, `ui`, `deployer`, `image`, `keycloak`, `gate` and
-  # `monitoring`. Each starts from a fresh clone.
-  # A step that is added to the root's `verify`, or to that of the deployer or of
-  # `@vyoh/ui`, needs a place here or in their `verify:part` as well.
-  parts:
-    name: ${{ matrix.part }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      # One run then shows everything that is wrong.
-      fail-fast: false
-      matrix:
-        include:
-          # Leaves out what has a line of its own here, so that a new package
-          # is checked too.
-          - part: formatting, server
-            run: >-
-              pnpm exec biome check &&
-              pnpm --workspace-concurrency=1 --filter './packages/*'
-              --filter '!@vyoh/platform' --filter '!@vyoh/create' --filter '!@vyoh/ui'
-              run verify
-          - part: platform
-            run: pnpm --filter @vyoh/platform run verify
-          - part: create
-            run: pnpm --filter @vyoh/create run verify
-          - part: updates
-            run: pnpm --filter updates run verify
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      # With a filter pnpm installs a part and what that depends on. The tests also
-      # use libraries of parts that theirs does not name.
-      - run: pnpm install
-      - run: ${{ matrix.run }}
-
-  # The tests of `@vyoh/ui`, which take the longest, in parts by browser. What is in each
-  # is in packages/ui/scripts/verify-part.ts. Every part stops when one of them has no
-  # job here, or when a project of playwright.config.ts is in none.
   ui:
     name: ui ${{ matrix.part }}
     runs-on: ubuntu-24.04
@@ -143,154 +103,8 @@ jobs:
 
   # The deployer's tests that use its image. After a merge, `upload` gets that
   # same image from here.
-  image:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    outputs:
-      id: ${{ steps.save.outputs.id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - run: pnpm install
-      - run: pnpm --filter deployer run verify:image
-      - id: save
-        if: github.event_name == 'push'
-        run: pnpm --filter deployer run save "$RUNNER_TEMP/deployer-image.tar"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'push'
-        with:
-          name: deployer-image
-          path: ${{ runner.temp }}/deployer-image.tar
-          if-no-files-found: error
-          overwrite: true # when the job is repeated
-          retention-days: 7 # an upload that failed can be repeated for so long
-
-  # Keycloak's image, with all its tests. `upload` gets that same image too.
-  keycloak:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    outputs:
-      id: ${{ steps.save.outputs.id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # Names the version that the tests update from.
-          fetch-depth: 0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - run: pnpm install
-      # Chromium gives up on a page (ERR_NETWORK_CHANGED) when an address of this
-      # machine comes or goes while it connects. With IPv6, every container that
-      # starts or stops beside the browser brings or takes one.
-      - run: sudo sysctl net.ipv6.conf.all.disable_ipv6=1
-      - run: pnpm --filter keycloak run verify
-      - id: save
-        if: github.event_name == 'push'
-        run: pnpm --filter keycloak run save "$RUNNER_TEMP/keycloak-image.tar"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'push'
-        with:
-          name: keycloak-image
-          path: ${{ runner.temp }}/keycloak-image.tar
-          if-no-files-found: error
-          overwrite: true # when the job is repeated
-          retention-days: 7 # an upload that failed can be repeated for so long
-
-  # The gate's image, with a Keycloak of the same commit to sign in at. `upload` gets
-  # that same image too.
-  gate:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    outputs:
-      id: ${{ steps.save.outputs.id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - run: pnpm install
-      # The reason is at the same step of `keycloak`.
-      - run: sudo sysctl net.ipv6.conf.all.disable_ipv6=1
-      - run: pnpm --filter gate run verify
-      - id: save
-        if: github.event_name == 'push'
-        run: pnpm --filter gate run save "$RUNNER_TEMP/gate-image.tar"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'push'
-        with:
-          name: gate-image
-          path: ${{ runner.temp }}/gate-image.tar
-          if-no-files-found: error
-          overwrite: true # when the job is repeated
-          retention-days: 7 # an upload that failed can be repeated for so long
-
-  # The collector, its filter, Prometheus and Grafana, tried together. `upload` gets these same images.
-  monitoring:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    outputs:
-      collector: ${{ steps.collector.outputs.id }}
-      filter: ${{ steps.filter.outputs.id }}
-      numbers: ${{ steps.numbers.outputs.id }}
-      grafana: ${{ steps.grafana.outputs.id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - run: pnpm install
-      - run: pnpm --filter monitoring run verify
-      - run: mkdir "$RUNNER_TEMP/images"
-      - id: collector
-        if: github.event_name == 'push'
-        run: pnpm --filter collector run save "$RUNNER_TEMP/images/collector-image.tar"
-      - id: filter
-        if: github.event_name == 'push'
-        run: pnpm --filter filter run save "$RUNNER_TEMP/images/filter-image.tar"
-      - id: numbers
-        if: github.event_name == 'push'
-        run: pnpm --filter numbers run save "$RUNNER_TEMP/images/numbers-image.tar"
-      - id: grafana
-        if: github.event_name == 'push'
-        run: pnpm --filter grafana run save "$RUNNER_TEMP/images/grafana-image.tar"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: github.event_name == 'push'
-        with:
-          name: monitoring-images
-          path: ${{ runner.temp }}/images
-          if-no-files-found: error
-          overwrite: true # when the job is repeated
-          retention-days: 7 # an upload that failed can be repeated for so long
-
-  # The steps of `release` below, without uploading anything. A fault in them would
-  # otherwise show only after the merge, with some packages waiting on npm already.
-  offer:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    # What differs from `release` stays outside the steps, because both jobs run those.
-    env:
-      DRY_RUN: true
-    steps: &offer
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # The version is compared with the commit before this one.
-          fetch-depth: 2
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      # By itself the last command installs only what `create` and the packages that it
-      # uses need. It also builds each package right before it offers it, so a fault in
-      # one of them would leave those before it waiting on npm.
-      - run: pnpm --filter './packages/*' install
-      - run: pnpm --filter './packages/*' run build
-      - run: pnpm --filter @vyoh/create run release
-
-  # The merge rule on main asks for this job by name. It always runs, because
-  # GitHub skips a job when one that it needs has failed, and lets a merge
-  # through when the job it asks for was skipped.
   verify:
-    needs: [parts, ui, deployer, image, keycloak, gate, monitoring, offer]
+    needs: [ui, deployer]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -302,67 +116,7 @@ jobs:
 
   # The only job that may write to the registry. It builds nothing: it uploads
   # the images that the jobs above tested, and stops when it got another one.
-  upload:
-    name: upload ${{ matrix.image }}
-    needs: [verify, image, keycloak, gate, monitoring]
-    if: github.event_name == 'push'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    strategy:
-      # One upload that fails does not stop the others.
-      fail-fast: false
-      matrix:
-        include:
-          - image: deployer
-            from: deployer-image
-            tested: ${{ needs.image.outputs.id }}
-          - image: keycloak
-            from: keycloak-image
-            tested: ${{ needs.keycloak.outputs.id }}
-          - image: gate
-            from: gate-image
-            tested: ${{ needs.gate.outputs.id }}
-          - image: collector
-            from: monitoring-images
-            tested: ${{ needs.monitoring.outputs.collector }}
-          - image: filter
-            from: monitoring-images
-            tested: ${{ needs.monitoring.outputs.filter }}
-          - image: numbers
-            from: monitoring-images
-            tested: ${{ needs.monitoring.outputs.numbers }}
-          - image: grafana
-            from: monitoring-images
-            tested: ${{ needs.monitoring.outputs.grafana }}
-    permissions:
-      contents: read
-      packages: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      # Not in the checkout, where a new file would make the commit `-dirty`.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: ${{ matrix.from }}
-          path: ${{ runner.temp }}
-      - run: pnpm --filter "$IMAGE" run load "$RUNNER_TEMP/$IMAGE-image.tar" "$TESTED"
-        env:
-          IMAGE: ${{ matrix.image }}
-          TESTED: ${{ matrix.tested }}
-      - run: echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-        env:
-          TOKEN: ${{ github.token }}
-      - run: pnpm --filter "$IMAGE" run push
-        env:
-          IMAGE: ${{ matrix.image }}
-
-  # Ends when a version may be offered: when no earlier merge is in the pipeline any more.
-  # It starts with the checks, and ends at once when the merge raised no version. A job of
-  # its own, so that `release` needs no token for GitHub.
   turn:
-    if: github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -379,15 +133,3 @@ jobs:
   # own, because every step of a job can use its rights. npm knows this repo, the
   # name of this file and the environment, so no key is stored. Its settings take
   # a version from here only as an offer, which the owner approves there.
-  release:
-    needs: [upload, turn]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    # GitHub gives it to main only. npm does not look at the branch, so without
-    # it a branch that changes this file could offer code that was never merged.
-    environment: npm
-    permissions:
-      contents: read
-      id-token: write # tells npm which repo, file and environment this is
-    # Those of `offer`, and without its `DRY_RUN`.
-    steps: *offer

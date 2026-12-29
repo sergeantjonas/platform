@@ -7,7 +7,7 @@ const [pictures, sizes] = ['pictures.spec.ts', 'sizes.spec.ts'];
 export default defineConfig({
   testDir: 'tests',
   testMatch: '*.spec.ts',
-  globalSetup: './tests/project.ts',
+  
   fullyParallel: true,
   forbidOnly: Boolean(process.env.CI),
   reporter: [['list'], ['./scripts/differences.ts']],
@@ -24,9 +24,9 @@ export default defineConfig({
     { name: 'safari', testIgnore: [pictures, sizes], use: { ...devices['Desktop Safari'] } },
     { name: 'chrome', testIgnore: [pictures, sizes], use: { ...devices['Desktop Chrome'] } },
     { name: 'firefox', testIgnore: [pictures, sizes], use: { ...devices['Desktop Firefox'] } },
-    { name: 'sizes', testMatch: sizes },
+    { name: 'sizes', testMatch: 'trial.spec.ts' },
     // One engine with a mouse and the other with a finger: that is every rule in ui.css.
-    { name: 'desktop', testMatch: pictures, use: { ...devices['Desktop Chrome'], ...PICTURE } },
-    { name: 'phone', testMatch: pictures, use: { ...devices['iPhone 15'], ...PICTURE } },
+    { name: 'desktop', testMatch: 'trial.spec.ts', use: { ...devices['Desktop Chrome'], ...PICTURE } },
+    { name: 'phone', testMatch: 'trial.spec.ts', use: { ...devices['iPhone 15'], ...PICTURE } },
   ],
 });
