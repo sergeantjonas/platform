@@ -31,8 +31,12 @@ for (const colorScheme of ['light', 'dark'] as const) {
 
 test('are one picture with a sentence for a screen reader', async ({ page }) => {
   await open(page);
-  await expect(graph(page, 'Memory of hello')).toMatchAriaSnapshot(
-    '- img "Memory of hello: 21 MB of 100"',
+  await expect(graph(page, 'Memory of hello')).toHaveAccessibleName(
+    'Memory of hello: 21 MB of 100',
+  );
+  // All that is in a picture belongs to it, so nothing in it may take the focus.
+  await expect(page.getByRole('main').locator('.ui-lines :is(a, button, [tabindex])')).toHaveCount(
+    0,
   );
 });
 
