@@ -3,10 +3,10 @@
 // the server's Compose file names. Signing in to the registry is done by whoever
 // calls this.
 //
-//   pnpm run push
+//   pnpm --filter <part> run push
 
-import { read, run, Stopped, script } from '../../deployer/scripts/lib/run.ts';
 import { readImage, uploadName } from './lib/image.ts';
+import { read, run, Stopped, script } from './lib/run.ts';
 
 script(() => {
   const image = readImage();

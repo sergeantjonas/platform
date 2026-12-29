@@ -1,14 +1,15 @@
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { read, Stopped } from './run.ts';
 
-const NAME = 'platform-deployer';
 const REGISTRY = 'ghcr.io';
 // The server is x86. An image for another chip would upload fine and then
 // fail to start there.
 const PLATFORM = 'linux/amd64';
 
 export type Image = {
+  /** Without the registry, such as `platform-deployer`. */
+  name: string;
   /** The local image for this commit. */
   tag: string;
   /** The checked-out commit, with `-dirty` when files differ from it. */
@@ -18,8 +19,9 @@ export type Image = {
   repo: string;
 };
 
-export function readImage(): Image {
-  const root = join(import.meta.dirname, '../../..');
+/** The image of a part of this repo, such as `deployer`. Its scripts run in its own folder. */
+export function readImage(part = basename(process.cwd())): Image {
+  const root = join(import.meta.dirname, '../..');
   const manifest = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
   const nodeVersion = manifest.devEngines.runtime.version;
   const head = read('git', ['rev-parse', 'HEAD']);
@@ -27,7 +29,8 @@ export function readImage(): Image {
   const origin = read('git', ['remote', 'get-url', 'origin']) ?? '';
   const match = /github\.com[:/]([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(origin);
   const repo = match ? `https://github.com/${match[1]}/${match[2]}` : '';
-  return { tag: `${NAME}:${commit}`, commit, nodeVersion, repo };
+  const name = `platform-${part}`;
+  return { name, tag: `${name}:${commit}`, commit, nodeVersion, repo };
 }
 
 /** Which image has this tag. It stays the same when the image goes to another machine. */
@@ -41,7 +44,7 @@ export function idOf(tag: string): string {
  * The name to upload the image under. Stops when the image is not fit to be
  * uploaded, and changes nothing.
  */
-export function uploadName({ tag, commit }: Image): string {
+export function uploadName({ name, tag, commit }: Image): string {
   if (!/^[0-9a-f]{40}$/.test(commit)) {
     throw new Stopped(
       `The image would be tagged ${commit}, and only one built from a commit as it is can be uploaded. Commit or undo the changes, and run \`pnpm verify\` again.`,
@@ -75,5 +78,5 @@ export function uploadName({ tag, commit }: Image): string {
     );
   }
   // The registry accepts lowercase names only, and an owner may have capitals.
-  return `${REGISTRY}/${owner.toLowerCase()}/${NAME}`;
+  return `${REGISTRY}/${owner.toLowerCase()}/${name}`;
 }

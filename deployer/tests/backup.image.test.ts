@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { describe, type TestContext, test, vi } from 'vitest';
-import { readImage } from '../scripts/lib/image.ts';
+import { readImage } from '../../images/lib/image.ts';
 import { tryAgain } from '../src/backup/ask.ts';
 import { findDatabases, type Tables } from '../src/backup/databases.ts';
 import { everyNight, lastDue } from '../src/backup/every-night.ts';
@@ -43,7 +43,7 @@ import {
 } from './stand-ins.ts';
 
 const { stateDirectory, backupsDirectory } = folders;
-const image = readImage().tag;
+const image = readImage('deployer').tag;
 
 // `age` as it is in the image: a machine that runs these tests may not have it.
 const bin = await mkdtemp(join(stateDirectory, 'bin-'));

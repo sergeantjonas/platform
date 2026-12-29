@@ -1,12 +1,11 @@
 // Writes the image that was tested for the checked-out commit to a file, so that
 // another job of the pipeline can upload it, and gives the pipeline its id.
 //
-//   pnpm run save <file>
+//   pnpm --filter <part> run save <file>
 
 import { appendFileSync } from 'node:fs';
-import { idOf } from '../../deployer/scripts/lib/image.ts';
-import { run, Stopped, script } from '../../deployer/scripts/lib/run.ts';
-import { readImage } from './lib/image.ts';
+import { idOf, readImage } from './lib/image.ts';
+import { run, Stopped, script } from './lib/run.ts';
 
 script(() => {
   const [file] = process.argv.slice(2);

@@ -10,8 +10,8 @@ import type {
   Request,
 } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, test as plain } from 'vitest';
+import { readImage } from '../../images/lib/image.ts';
 import { checkLook } from '../../packages/ui/src/check-look.ts';
-import { readImage } from '../scripts/lib/image.ts';
 import { writeLook } from '../scripts/lib/look.ts';
 import { buildTheme } from '../theme/build.ts';
 import {
@@ -28,7 +28,7 @@ import { Front } from './front.ts';
 import { ADDRESS, ADMIN_ADDRESS, Server } from './server.ts';
 import { Admin, PROJECT } from './visitor.ts';
 
-const { tag } = readImage();
+const { tag } = readImage('keycloak');
 const REALM = `${ADDRESS}/realms/vyoh`;
 /** The looks that the image has, beside the one of the platform. */
 const OURS = readdirSync(join(import.meta.dirname, '../looks'))

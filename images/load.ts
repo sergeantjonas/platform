@@ -1,7 +1,7 @@
 // Reads the image that `save` wrote, and stops when it is not the one with this
 // id. The id comes from the job that tested the image, and not from the file.
 //
-//   pnpm run load <file> <id>
+//   pnpm --filter <part> run load <file> <id>
 
 import { idOf, readImage } from './lib/image.ts';
 import { run, Stopped, script } from './lib/run.ts';

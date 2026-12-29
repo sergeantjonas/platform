@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, expect, inject, onTestFinished, test } from 'vitest';
-import { readImage } from '../scripts/lib/image.ts';
+import { readImage } from '../../images/lib/image.ts';
 import { addDevice, backAt, fillIn, launch, ready, signInAt, tokensAt } from './browser.ts';
 import { Front } from './front.ts';
 import { Server } from './server.ts';
 import { Admin, PROJECT, Visitor } from './visitor.ts';
 
-const { tag } = readImage();
+const { tag } = readImage('keycloak');
 const previous = inject('previous');
 const server = new Server('update');
 const front = new Front(server);

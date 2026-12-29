@@ -5,14 +5,14 @@
   "license": "UNLICENSED",
   "type": "module",
   "scripts": {
-    "build": "node scripts/build.ts",
+    "build": "node ../images/build.ts",
     "page": "pnpm run build && node tests/by-hand.ts",
     "browsers": "node ../packages/platform/scripts/install-browsers.ts chromium webkit",
     "test": "pnpm run build && vitest run",
     "verify": "tsc && pnpm run '/^(browsers|build)$/' && vitest run",
-    "save": "node scripts/save.ts",
-    "load": "node scripts/load.ts",
-    "push": "node scripts/push.ts"
+    "save": "node ../images/save.ts",
+    "load": "node ../images/load.ts",
+    "push": "node ../images/push.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

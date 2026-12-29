@@ -1,6 +1,6 @@
-// Builds the deployer's image for the checked-out commit.
+// Builds the image of the part whose folder it runs in, for the checked-out commit.
 //
-//   pnpm run build
+//   pnpm --filter <part> run build
 
 import { readImage, uploadName } from './lib/image.ts';
 import { read, run, script } from './lib/run.ts';
