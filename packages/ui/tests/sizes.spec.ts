@@ -19,6 +19,7 @@ const LIMITS: Record<string, number> = {
   bars: 665,
   button: 230,
   checkbox: 490,
+  choice: 295,
   dialog: 690,
   disclosure: 200,
   field: 505,
@@ -27,6 +28,7 @@ const LIMITS: Record<string, number> = {
   'list-end': 1310,
   message: 1350,
   'mode-switch': 640,
+  moment: 1290,
   'no-answer': 665,
   pages: 960,
   popover: 1070,
@@ -37,7 +39,7 @@ const LIMITS: Record<string, number> = {
   'ui.css': 4900,
   'tokens.css': 600,
   // The two above and the names for Tailwind, all of them. A page gets those that it uses.
-  'tailwind.css': 4800,
+  'tailwind.css': 5800,
   'mode.js': 310,
 };
 /** The first two are not in a page, and a look is the project's own. */

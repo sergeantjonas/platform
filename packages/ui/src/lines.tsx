@@ -34,6 +34,8 @@ export type LinesProps = Omit<ComponentProps<'div'>, 'role' | 'aria-label' | 'ch
   after?: number | undefined;
   /** How the first line goes on after its last value: to the value `to`, at the moment `at`. */
   ahead?: { at: number; to: number; state?: State | undefined } | undefined;
+  /** It has days of its own, so the moment that other graphs share is not for it. */
+  apart?: boolean | undefined;
 };
 
 /** The height of the drawing, before CSS stretches it. */
@@ -111,6 +113,7 @@ export const Lines = memo(function Lines({
   first = 0,
   after = 0,
   ahead,
+  apart = false,
   className = '',
   ...props
 }: LinesProps) {
@@ -123,7 +126,12 @@ export const Lines = memo(function Lines({
   });
   const [end] = ends;
   return (
-    <div {...props} role="img" aria-label={label} className={`ui-lines ${className}`.trim()}>
+    <div
+      {...props}
+      role="img"
+      aria-label={label}
+      className={`ui-lines ${apart ? 'ui-lines-apart ' : ''}${className}`.trim()}
+    >
       <svg viewBox={`0 0 ${wide} ${HIGH}`} preserveAspectRatio="none" aria-hidden="true">
         {gaps.length > 0 && (
           <path

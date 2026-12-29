@@ -9,6 +9,7 @@
   .ui-button,
   .ui-input,
   .ui-disclosure > summary,
+  .ui-choice label,
   .ui-mode-switch label,
   .ui-page,
   .ui-sort {
@@ -512,6 +513,8 @@
     transform: none;
   }
 
+  /* The second name is from before the first. A page without React can have either. */
+  .ui-choice,
   .ui-mode-switch {
     display: inline-flex;
     min-width: 0;
@@ -1042,6 +1045,7 @@
       --warning: CanvasText;
       --border: CanvasText;
       --card: Canvas;
+      --brand: Highlight;
     }
   }
   .ui-lines-1 {
@@ -1127,6 +1131,64 @@
       border-top: 5px solid var(--ui-tone, var(--foreground));
     }
   }
+  /* One line at the same moment on every graph that shares it. */
+  .ui-moments .ui-lines:not(.ui-lines-apart) {
+    /* A finger that goes sideways chooses a moment, and up or down it scrolls the page. */
+    touch-action: pan-y pinch-zoom;
+  }
+  .ui-moments[data-ui-moment] .ui-lines:not(.ui-lines-apart)::after {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: var(--ui-moment);
+    width: 1px;
+    background: var(--brand);
+    pointer-events: none;
+  }
+  /* The middle of its thumb goes from edge to edge of the graphs, so it stands above their line. */
+  .ui-moment {
+    --ui-thumb: 0.625rem;
+    appearance: none;
+    display: block;
+    box-sizing: border-box;
+    width: calc(100% + var(--ui-thumb));
+    height: 2.75rem;
+    margin: 0 calc(var(--ui-thumb) / -2);
+    border-radius: var(--radius-control);
+    background: linear-gradient(var(--input) 0 0) center / 100% 2px no-repeat;
+    cursor: ew-resize;
+
+    @media (pointer: fine) {
+      height: 1.5rem;
+    }
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: var(--ui-thumb);
+      height: 1.125rem;
+      border-radius: 3px;
+      background: var(--brand);
+      /* Safari on an iPhone gives it one. */
+      box-shadow: none;
+    }
+    &::-moz-range-thumb {
+      box-sizing: border-box;
+      width: var(--ui-thumb);
+      height: 1.125rem;
+      border: 0;
+      border-radius: 3px;
+      background: var(--brand);
+    }
+    &:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+    @media (forced-colors: active) {
+      forced-color-adjust: none;
+      --input: CanvasText;
+      --brand: Highlight;
+      --ring: Highlight;
+    }
+  }
   @keyframes ui-lines-come {
     from {
       opacity: 0;
@@ -1139,6 +1201,7 @@
   .ui-check[hidden],
   .ui-checkbox[hidden],
   .ui-dialog-buttons[hidden],
+  .ui-choice[hidden],
   .ui-mode-switch[hidden] {
     display: none;
   }

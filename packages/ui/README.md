@@ -2,25 +2,26 @@
 
 What the projects on `vyoh.gg` share of how they look: the names of the colours and sizes, and the parts that have rules for the keyboard or a screen reader. Each project has a look of its own on top. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md). It is made for my own projects: there is no license to use it, and no support. The fonts in `looks/fonts` have licenses of their own, which are beside them.
 
-| Part                                            | Holds                                                                                 |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `tailwind.css`                                  | the two files below, and the names of the tokens for Tailwind                         |
-| `tokens.css`                                    | the names, with a value for each that follows from the 15 of a look                   |
-| `ui.css`                                        | the parts, as classes                                                                 |
-| `looks/neutral.css`                             | the look that a project starts with, and the list of the 15 values                    |
-| `looks/platform.css`                            | the look of sign-in, the gate and the console, for the reasons in `looks/platform.md` |
-| `field`, `select`, `checkbox`                   | what a form asks with, in React                                                       |
-| `form`                                          | the hook that checks a form and sends it                                              |
-| `tooltip`, `popover`, `message`                 | what appears above the page, in React                                                 |
-| `table`, `bars`, `relative-time`                | a table that sorts, bars, and how long ago something was, in React                    |
-| `lines`                                         | one or two lines over time, in React                                                  |
-| `list-end`                                      | what stands below a list that comes in pages, in React                                |
-| `no-answer`                                     | what stands in the place of an answer that is not there, in React                     |
-| `pages`                                         | the links to the numbered pages of a list, in React                                   |
-| `button`, `dialog`, `disclosure`, `mode-switch` | the other parts in React                                                              |
-| `vite`                                          | the plugin for Vite                                                                   |
-| `mode.js`                                       | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
-| `test`                                          | the check of a look                                                                   |
+| Part                             | Holds                                                                                 |
+| -------------------------------- | ------------------------------------------------------------------------------------- |
+| `tailwind.css`                   | the two files below, and the names of the tokens for Tailwind                         |
+| `tokens.css`                     | the names, with a value for each that follows from the 15 of a look                   |
+| `ui.css`                         | the parts, as classes                                                                 |
+| `looks/neutral.css`              | the look that a project starts with, and the list of the 15 values                    |
+| `looks/platform.css`             | the look of sign-in, the gate and the console, for the reasons in `looks/platform.md` |
+| `field`, `select`, `checkbox`    | what a form asks with, in React                                                       |
+| `form`                           | the hook that checks a form and sends it                                              |
+| `tooltip`, `popover`, `message`  | what appears above the page, in React                                                 |
+| `table`, `bars`, `relative-time` | a table that sorts, bars, and how long ago something was, in React                    |
+| `lines`, `moment`                | one or two lines over time, and the moment that all graphs share, in React            |
+| `list-end`                       | what stands below a list that comes in pages, in React                                |
+| `no-answer`                      | what stands in the place of an answer that is not there, in React                     |
+| `pages`                          | the links to the numbered pages of a list, in React                                   |
+| `button`, `dialog`, `disclosure` | the other parts in React                                                              |
+| `choice`, `mode-switch`          | one out of a few that stay in view, and the one for light and dark, in React          |
+| `vite`                           | the plugin for Vite                                                                   |
+| `mode.js`                        | sets a choice for light or dark before anything is drawn. The plugin puts it in place |
+| `test`                           | the check of a look                                                                   |
 
 ## In a project
 
@@ -122,7 +123,25 @@ heading.current?.focus(); // <h1 ref={heading} tabIndex={-1}>
 
 A dialog that closes gives the focus back to the button that opened it. With `flushSync` that is over before the heading gets it.
 
-What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.36, the dialog 0.29, the form 1.3, a field or a checkbox 0.3, and a select 0.6, or 0.75 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.37 and the time 0.18, or 0.91 for those three together. The lines over time add 0.98. The end of a list adds 0.95 and an answer that did not come 0.4, both with the button in it, and the numbered pages 0.66. The styles of all parts together add 3.8 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
+**`Choice`** is one out of two to four that all stay in view, such as a period or a view. For more there is `Select`. It is a group of radio buttons, so the arrow keys work and a screen reader says how many there are:
+
+```tsx
+import { Choice } from '@vyoh/ui/choice';
+
+<Choice
+  label={texts.period}
+  options={[
+    { value: 'day', text: texts.day },
+    { value: 'week', text: texts.week },
+  ]}
+  value={period}
+  onChange={setPeriod}
+/>;
+```
+
+`ModeSwitch` is one too, so a rule of the project on `ui-choice` counts for both.
+
+What each adds to the first visit, in a small project with React and compressed as our server does it: the button 0.12 kB, the row 0.07, the switch 0.46, the dialog 0.29, the form 1.3, a field or a checkbox 0.3, and a select 0.6, or 0.75 for those three together. The popover adds 0.66, the tooltip 0.61 and the message 1.0, or 1.8 for those three together. The bars add 0.42, the table 0.37 and the time 0.18, or 0.91 for those three together. The lines over time add 1.03, the moment that graphs share 0.91 and a choice 0.19, or 1.9 for those three together. The end of a list adds 0.95 and an answer that did not come 0.4, both with the button in it, and the numbered pages 0.66. The styles of all parts together add 4.1 kB to the stylesheet of the page, and the script in the head is 0.2 kB.
 
 ## Tooltip, popover and message
 
@@ -257,7 +276,44 @@ const marks = useMemo(
 - **It is 4.5rem high** and as wide as its place. A class such as `h-36` gives it another height. The lines come in once, in half a second, and at once for who asked for less movement.
 - **It is only drawn again when what it gets is another list or object,** so keep each of them the same with `useMemo`, or make it outside the component. Another width draws nothing again, because CSS stretches the drawing. TanStack Query keeps a list the same when an answer brings the same numbers.
 
-What it adds to the first visit is under "The parts in React".
+### One moment for all graphs
+
+```tsx
+import { Moments, MomentSlider, useKeptMoment, useMoment } from '@vyoh/ui/moment';
+
+function Figure({ values }: { values: Values }) {
+  const step = useMoment();
+  return <span className="font-figures">{megabytes(values[step ?? values.length - 1])}</span>;
+}
+function BackToNow() {
+  const [kept, keep] = useKeptMoment();
+  return (
+    <Button disabled={kept === null} onClick={() => keep(null)}>
+      {texts.backToNow}
+    </Button>
+  );
+}
+
+<Moments count={144} after={1} start={from / step}>
+  <BackToNow />
+  <MomentSlider
+    aria-label={texts.moment}
+    say={(step) => (step === null ? texts.now : timeOf(step))}
+  />
+  <Figure values={memory.average} />
+  <Lines label={texts.memoryOfHello} lines={lines} max={512} after={1} />
+  <Lines label={texts.disk} lines={disk} max={250} after={30} apart />
+</Moments>;
+```
+
+- **`Moments`** goes around all graphs that share a moment, and around all views when someone can switch between them: the moment then stays. `count` is how many values each graph has, and `after` is the same as theirs. With another `count`, as for another period, it is now again. Two periods with as many values need another `key` too.
+- **Pointing at a graph** is a look in passing, and a click or a finger keeps the moment. A finger that goes up or down scrolls the page. On a graph in a `summary`, a link, a button or a `label`, a click only does what it does there. The page can keep one for itself with `preventDefault()` in its own `onClick`.
+- **`start`** is the number of the first step, counted from anywhere, such as its time divided by the length of a step. A part of a step does not count. With it, a moment that is kept stays the same time when new values come in, and goes back to now when it is no longer on the graphs.
+- **`MomentSlider`** is the same for the keyboard and a screen reader, so there is always one. `say` gives the moment in words, and `null` is now, its last place. It stands above the graphs and has to be as wide as they are. It reaches 5 px beside them on both sides, so that its thumb stands above the line.
+- **`useMoment()`** gives the step that the graphs show, or `null` for now. Only the component that calls it is drawn again, and no graph, so call it in one as small as a figure. `useKeptMoment()` gives what is kept, and what changes it.
+- **`apart`** on a graph with days of its own keeps the shared moment off it.
+
+What each adds to the first visit is under "The parts in React".
 
 ## The end of a long list
 
@@ -559,6 +615,7 @@ The script stands in the head, without `defer`. A page that is only dark has `da
 - **Table:** `ui-table` on the `<table>`, in a `ui-table-frame`. A frame that scrolls needs `tabindex="0"`, `role="group"` and a name, and with the `tabindex` its first column stays in view. A link that sorts is a `ui-sort` in a `<th>`, which has `aria-sort` when the table is sorted by it.
 - **Bars:** `ui-bar` with its part of the whole in `--share`, from 0 to 1. For a row, each `<li>` in a `<ul class="ui-bars" role="list">` has a `ui-bars-label`, and a `ui-bars-room` with a `ui-bars-text` and a `ui-bars-bar`. Its `--share` is that of the highest one. `ui-bars-warning` and `ui-bars-danger` are the colours, and the shape is an `<svg>` before the text. `page/index.html` has an example.
 - **For a screen reader only:** `ui-only-read`.
+- **A choice:** `ui-choice` in the place of `ui-mode-switch`, with the same HTML as the switch. The two classes look the same.
 - **The switch:** the page writes the cookie itself, with the same domain as in `mode.js`. With another one it would be a second cookie.
 - **On a phone,** every part is 44 px high, whatever the look says. A field has text of at least 16 px there, because an iPhone zooms in on smaller text.
 - **Who asked for less movement gets none.** A look cannot change that.

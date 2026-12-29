@@ -4,16 +4,18 @@
 import { Bar, type BarOfRow, Bars } from '@vyoh/ui/bars';
 import { Button, type ButtonProps } from '@vyoh/ui/button';
 import { Checkbox } from '@vyoh/ui/checkbox';
+import { Choice } from '@vyoh/ui/choice';
 import { Disclosure } from '@vyoh/ui/disclosure';
 import { Field, TextArea } from '@vyoh/ui/field';
 import { Lines, type Values } from '@vyoh/ui/lines';
 import { ListEnd } from '@vyoh/ui/list-end';
 import { ModeSwitch } from '@vyoh/ui/mode-switch';
+import { MomentSlider, Moments, useKeptMoment } from '@vyoh/ui/moment';
 import { NoAnswer } from '@vyoh/ui/no-answer';
 import { Pages } from '@vyoh/ui/pages';
 import { Select, type SelectProps } from '@vyoh/ui/select';
 import { SortHeading, Table } from '@vyoh/ui/table';
-import { createRef, type ReactNode } from 'react';
+import { createRef, type ReactNode, useEffect } from 'react';
 import { answerTexts, noAnswer } from './answer.tsx';
 import { listTexts, someList } from './list.tsx';
 import { somePages } from './pages.tsx';
@@ -35,6 +37,19 @@ const wave = (count: number, middle: number, swing: number): number[] =>
   Array.from({ length: count }, (_, i) => middle + swing * Math.sin(i / 4) + ((i * 7) % 5));
 const memory = wave(72, 60, 8);
 const busy: Values = memory.map((value, i) => (i > 40 && i < 46 ? null : value));
+
+/** Chooses a moment, as a click on a graph does. */
+function Kept({ step }: { step: number }) {
+  const [, keep] = useKeptMoment();
+  useEffect(() => keep(step), [keep, step]);
+  return null;
+}
+const PERIODS = [
+  { value: 'day', text: 'Day' },
+  { value: 'week', text: 'Week' },
+  { value: 'month', text: 'Month' },
+] as const;
+const period = <Choice label="Period" options={PERIODS} value="week" onChange={() => {}} />;
 
 type SheetProps = { part: string; isWide?: boolean; children: ReactNode };
 
@@ -421,6 +436,35 @@ export function Sheets() {
           max={10}
           ahead={{ at: 5.5, to: 0, state: 'danger' }}
         />
+      </Sheet>
+
+      <Sheet part="moment">
+        <Moments count={72} after={1} className="grid gap-4">
+          <Kept step={24} />
+          <MomentSlider aria-label="A moment" say={String} />
+          <Lines label="Memory" lines={[{ values: memory }]} max={100} after={1} />
+          <Lines label="With its days" apart lines={[{ values: memory }]} max={100} after={72} />
+        </Moments>
+        <Moments count={72}>
+          <MomentSlider aria-label="Now" say={String} />
+          <Lines label="Memory now" lines={[{ values: memory }]} max={100} />
+        </Moments>
+        <In state="focus-visible" of="input">
+          <Moments count={72}>
+            <Kept step={0} />
+            <MomentSlider aria-label="The first, with the focus" say={String} />
+          </Moments>
+        </In>
+      </Sheet>
+
+      <Sheet part="choice">
+        <div>{period}</div>
+        <In state="hover" of="input:not(:checked)">
+          {period}
+        </In>
+        <In state="focus-visible" of="input:checked">
+          {period}
+        </In>
       </Sheet>
     </main>
   );
