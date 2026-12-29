@@ -72,6 +72,21 @@ test.describe('a table', () => {
     expect(last.left).toBeGreaterThanOrEqual(first.right - 1);
   });
 
+  test('holds a word for a screen reader inside its frame', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await open(page);
+    await table(page)
+      .getByRole('cell', { name: 'hello.vyoh.gg' })
+      .evaluate((cell) => {
+        const word = document.createElement('span');
+        word.className = 'ui-only-read';
+        word.textContent = 'Opens another page';
+        cell.append(word);
+      });
+    const sideways = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    expect(sideways).toBeLessThanOrEqual(0);
+  });
+
   test('shows what gets the focus beside the first column', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     await open(page);
@@ -258,4 +273,18 @@ test.describe('a time', () => {
     await page.clock.runFor(60_000);
     await expect(hours).toHaveText('10 h ago');
   });
+});
+
+test('a bar has a ground unlike its fill, also in a look with dark lines', async ({ page }) => {
+  await open(page);
+  const colours = () =>
+    page.getByRole('img', { name: '71 of 256 MB' }).evaluate((bar) => ({
+      ground: getComputedStyle(bar).backgroundColor,
+      fill: getComputedStyle(bar, '::before').backgroundColor,
+    }));
+  const before = await colours();
+  expect(before.ground).not.toBe(before.fill);
+  // As dark as what fills the bar.
+  await page.addStyleTag({ content: ':root { --border: var(--muted-foreground); }' });
+  expect(await colours()).toEqual(before);
 });

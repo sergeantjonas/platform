@@ -20,6 +20,8 @@
     --brand: var(--primary);
     --primary-hover: color-mix(in oklab, var(--primary) 86%, var(--background));
     --primary-press: color-mix(in oklab, var(--primary) 76%, var(--background));
+    /* The edge of a ticked checkbox. It has to be seen on every ground, and a button does not. */
+    --checkbox-edge: var(--primary);
     /* Laid over what is under the pointer, when that has no colour of its own. */
     --hover: color-mix(in oklab, var(--foreground) 6%, transparent);
     --destructive-hover: color-mix(in oklab, var(--destructive) 8%, transparent);

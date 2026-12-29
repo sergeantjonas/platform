@@ -24,6 +24,7 @@ const FOLLOWS: Record<string, string> = {
   brand: 'color',
   'primary-hover': 'color',
   'primary-press': 'color',
+  'checkbox-edge': 'color',
   hover: 'color',
   'destructive-hover': 'color',
   tooltip: 'color',
@@ -64,6 +65,7 @@ const PAIRS = [
   { colour: 'success', on: GROUNDS, needs: 4.5, what: 'Text' },
   { colour: 'tooltip-foreground', on: [['tooltip']], needs: 4.5, what: 'Text' },
   { colour: 'input', on: GROUNDS, needs: 3, what: 'The edge of a field' },
+  { colour: 'checkbox-edge', on: GROUNDS, needs: 3, what: 'The edge of a ticked checkbox' },
   { colour: 'ring', on: GROUNDS, needs: 3, what: 'The focus ring' },
   { colour: 'brand', on: GROUNDS, needs: 3, what: 'A line or a mark' },
 ].flatMap(({ on, ...pair }) => on.map((layers) => ({ ...pair, layers })));
