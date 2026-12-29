@@ -1,6 +1,6 @@
 # Design system
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 6 of the build steps at the end are done: the tokens, two looks, the parts as CSS, the first three in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The package is on npm since 2026-12-28, and in the releases of the others from 0.7.1 on. The sign-in page uses its CSS. A new project starts with it since 0.8.0, and `hello` is the first one that runs on it. All its parts but the menu are there since 0.10.0.
+**Status:** Done. Agreed on 2026-12-27, and its seven build steps were finished on 2026-12-29. The tokens, two looks, the parts as CSS and in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The package is on npm since 2026-12-28, and in the releases of the others from 0.7.1 on. The sign-in page uses its CSS. A new project starts with it since 0.8.0, and `hello` is the first one that runs on it. All its parts but the menu are there since 0.10.0. [`ui.vyoh.gg`](https://ui.vyoh.gg) shows each of them in every look.
 
 Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
 
@@ -44,7 +44,7 @@ A token is a CSS variable with a name for its job. There are two layers.
 
 ## A look
 
-A project has one look, in `src/web/look.css`. The file is the project's own. A visitor cannot choose another look.
+A project has one look, in `src/web/look.css`. The file is the project's own. A visitor cannot choose another look, except on the public page of the design system.
 
 **The floor,** which no look goes below:
 
@@ -237,17 +237,13 @@ Each step fits one session and is merged on its own. A release and every setting
 
    **Then step 13 of pulse, the console,** the first screen with all of it.
 
-7. **The public page,** as a project of its own, for example at `ui.vyoh.gg`. It shows each part in each look with a switch, its contrast and its size. It starts from the test page of step 1. Done when it is live, and has no errors that axe can find in any look.
+7. **The public page.** Done on 2026-12-29, as the project `ui-page` at [`ui.vyoh.gg`](https://ui.vyoh.gg), in [a repo of its own](https://github.com/sergeantjonas/ui-page). It shows each part in each look with a switch, its contrast, its size and its code. Done when it was live, and axe found no errors in any look, also with what opens above the page.
 
-**When.** Steps 1 and 2 can start now, beside the updates. They touch a new folder, the lockfile, and perhaps the part of the pipeline that runs their tests. Steps 1 and 2 of sign-in can follow right after them, because they only touch `keycloak/` and its job in the pipeline. Steps 3 to 6 come after step 12 of pulse and right before step 13, because both plans change the template, `create` and `verify`. Step 7 comes after the last step of pulse, and may run beside the rest of sign-in.
+   - **The looks** are the two of the package, and two that are made for the page, Newspaper and Loud. Each file is in the page as it is, turned off until someone chooses it.
+   - **A new part cannot be forgotten.** The page reads the parts, the looks and the sizes from the installed package. A release with a new part stops its build until someone writes the example, so the pull request of the update bot is red there until then. A test fails when a component of a part is in no example, or a class of `ui.css` is on no real part.
+   - **The contrast** is what the browser of the visitor measures in the examples. The tests of the page call `checkLook` in every look too.
 
-**What changes in other documents,** once it is true:
-
-| Document | Change |
-|---|---|
-| `starter.md` | "What a project contains" gets the look file and the brief, "The packages" gets `@vyoh/ui`, and the row "Component skeleton and design brief" leaves "Later" |
-| `updates.md` | `@vyoh/ui` joins our own packages in "What is updated, and how" |
-| `platform.md` in the private repo `commonplace` | "One skeleton, many looks" links to this plan |
+The changes that this plan asked of `starter.md`, `updates.md` and `platform.md` in the private repo `commonplace` are made.
 
 ## Later
 
