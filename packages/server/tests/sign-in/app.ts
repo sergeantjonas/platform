@@ -12,6 +12,17 @@ app.register(async (api: Server) => {
   api.get('/api/notes', { config: { allow: 'signed-in' } }, async (request) => userOf(request));
   api.post('/api/notes', { config: { allow: 'signed-in' } }, async (request) => userOf(request));
   api.get('/api/owner', { config: { allow: 'owner' } }, async (request) => userOf(request));
+  // Takes as long as the test wants.
+  const waiting: (() => void)[] = [];
+  api.get('/api/held', { config: { allow: 'signed-in' } }, async ({ log }) => {
+    log.info('held');
+    await new Promise<void>((done) => waiting.push(done));
+    return {};
+  });
+  api.post('/api/let-go', { config: { allow: 'anyone' } }, async () => {
+    for (const done of waiting) done();
+    return {};
+  });
   api.get('/*', async (_request, reply) =>
     reply.type('text/html').send('<!doctype html><link rel="icon" href="data:,"><h1>Notes</h1>'),
   );

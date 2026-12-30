@@ -270,6 +270,17 @@ test('signing out reaches Keycloak, and so the other projects', async () => {
   expect((await ask('/api/notes', later, { app: apps.books })).status).toBe(401);
 });
 
+test('an answer that was still on its way does not undo signing out', async () => {
+  const session = await sessionOf('ann');
+  const held = ask('/api/held', old(session));
+  await until(async () => apps.notes.log.some(({ msg }) => msg === 'held'));
+  expect((await ask('/auth/sign-out', session, { method: 'POST' })).status).toBe(200);
+  await ask('/api/let-go', undefined, { method: 'POST' });
+  expect(await held).toMatchObject({ status: 200, cookie: undefined });
+  // A copy of the cookie is worth nothing either.
+  expect((await ask('/api/notes', session)).status).toBe(401);
+});
+
 describe('when Keycloak is away', () => {
   let session: string;
   beforeAll(async () => {

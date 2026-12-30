@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from '@vyoh/server';
 import { addSignIn, type SignInOptions, type User, userOf } from '@vyoh/server/sign-in';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -5,7 +6,7 @@ import type { Session } from '../../src/sign-in/sessions.ts';
 import { pageHere } from '../../src/sign-in/way-back.ts';
 import { close, HOUR, newSecrets, SESSION } from './made-up.ts';
 
-// Without a Keycloak: no session here is old enough to ask for one.
+// Without a Keycloak. Where a session is old enough to ask for one, the answer is made up.
 
 const HOST = 'notes.vyoh.gg';
 const secrets = newSecrets();
@@ -13,7 +14,10 @@ const key = secrets.SIGN_IN_COOKIE_KEY;
 beforeEach(() => {
   for (const [name, value] of Object.entries(secrets)) vi.stubEnv(name, value);
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 const makeServer = (extra = {}): Server =>
   createServer({ name: 'notes', logger: false, toJsonSchema: (schema) => schema, ...extra });
@@ -31,6 +35,8 @@ async function makeApp(options?: SignInOptions): Promise<Server> {
     api.post('/api/from-other-sites', { config }, handler);
     api.post('/outside', handler);
     api.get('/outside', async (request) => userOf(request));
+    api.get('/:part/list', handler);
+    api.post('/:part/list', handler);
   });
   await app.ready();
   return app;
@@ -38,7 +44,8 @@ async function makeApp(options?: SignInOptions): Promise<Server> {
 
 const person = (role: 'owner' | 'user'): Session => ({
   user: { id: 'an-id', name: 'Ann', role },
-  refresh: 'a key that nobody asks for',
+  nr: randomUUID(),
+  refresh: 'a key of Keycloak',
   checked: Date.now(),
 });
 const demo = (until = Date.now() + HOUR): Session => ({
@@ -256,6 +263,65 @@ test('a project without a demo has none, also not from a time when it did', asyn
   expect((await send(app, 'GET /api/signed-in', demo())).statusCode).toBe(401);
 });
 
+test('an address under /api is closed when its route does not say who may use it', async () => {
+  const app = await makeApp();
+  for (const path of ['/api/list', '/%61pi/list', '/api/list?a=1']) {
+    for (const method of ['GET', 'POST']) {
+      expect((await send(app, `${method} ${path}`, person('owner'))).statusCode).toBe(404);
+    }
+  }
+  expect((await send(app, 'GET /other/list')).statusCode).toBe(200);
+});
+
+test('a cookie with almost the name of the session is not one', async () => {
+  const app = await makeApp();
+  const cookieOf = async (name: string) => {
+    const cookie = `${name}=${close(key, person('owner'))}`;
+    return (await send(app, 'GET /api/owner', undefined, { cookie })).statusCode;
+  };
+  expect(await cookieOf(SESSION)).toBe(200);
+  // A browser lets any site under `vyoh.gg` set this one for all of them.
+  for (const extra of ['\u00a0', '\u000b']) expect(await cookieOf(`${extra}${SESSION}`)).toBe(401);
+});
+
+test('after no answer nobody asks, and a complaint about one session is only about that', async () => {
+  const asks = async (status: number, error: string) => {
+    const app = await makeApp({ demo: true });
+    const fetch = vi.fn(async () => Response.json({ error }, { status }));
+    vi.stubGlobal('fetch', fetch);
+    const session = { ...person('user'), checked: Date.now() - 2 * HOUR };
+    for (const _ of [1, 2]) {
+      expect((await send(app, 'GET /api/signed-in', session)).statusCode).toBe(200);
+    }
+    const old = { ...person('user'), checked: Date.now() - 25 * HOUR };
+    expect((await send(app, 'GET /api/signed-in', old)).statusCode).toBe(401);
+    // They are in again once it answers, so the demo may not take the place of that.
+    expect((await send(app, 'POST /auth/demo', old)).statusCode).toBe(409);
+    return fetch.mock.calls.length;
+  };
+  expect(await asks(503, 'server_error')).toBe(1);
+  expect(await asks(401, 'invalid_client')).toBe(1);
+  expect(await asks(400, 'something_else')).toBe(4);
+});
+
+test('a way back that is made up is refused, and is no fault of Keycloak', async () => {
+  const app = await makeApp();
+  const fetch = vi.fn();
+  vi.stubGlobal('fetch', fetch);
+  const iss = secrets.SIGN_IN_ISSUER;
+  const extras = [{ iss, id_token: 'y' }, { iss, token: 'y' }, { iss: 'https://evil.example' }, {}];
+  for (const extra of [...extras, { iss, error: 'access_denied' }]) {
+    const start = await send(app, 'GET /auth/sign-in');
+    const state = new URL(String(start.headers.location)).searchParams.get('state') ?? '';
+    const cookie = String(start.headers['set-cookie']).split(';')[0] ?? '';
+    const query = new URLSearchParams({ code: 'x', state, ...extra } as Record<string, string>);
+    const answer = await send(app, `GET /auth/callback?${query}`, undefined, { cookie });
+    expect(answer.statusCode, JSON.stringify(extra)).toBe(400);
+    expect(answer.body).toContain('Signing in did not work');
+  }
+  expect(fetch).not.toHaveBeenCalled();
+});
+
 test('the page to return to is always one of the project', () => {
   const at = (to: unknown) => pageHere(to, 'https://notes.vyoh.gg');
   expect(at('/list?a=1&b=2#n3')).toBe('/list?a=1&b=2#n3');
@@ -267,7 +333,8 @@ test('the page to return to is always one of the project', () => {
     ...[
       '/auth/sign-in?to=/',
       '/x/../auth/sign-out',
-      `/${'x'.repeat(1_000)}`,
+      `/${'x'.repeat(500)}`,
+      `/${'é'.repeat(499)}`,
       ['/a', '/b'],
       undefined,
     ],
@@ -291,7 +358,8 @@ test('the way to Keycloak names the project, and remembers no more than a few', 
   expect(answer.headers['set-cookie']).toMatch(/^__Host-sign-in-\w+=\S+; .*HttpOnly; Secure/);
 
   const cookie = [1, 2, 3, 4, 5].map((nr) => `__Host-sign-in-${nr}=x`).join('; ');
-  const next = await send(app, 'GET /auth/sign-in', undefined, { cookie });
+  const longest = `/auth/sign-in?to=/${'x'.repeat(499)}`;
+  const next = await send(app, `GET ${longest}`, undefined, { cookie });
   const lines = next.headers['set-cookie'] as string[];
   expect(lines.filter((line) => line.includes('Max-Age=0'))).toHaveLength(5);
   expect(JSON.stringify(next.headers).length).toBeLessThan(4_000);

@@ -12,10 +12,16 @@ export function readCookies({ headers }: FastifyRequest): Map<string, string> {
   const found = new Map<string, string>();
   for (const pair of (headers.cookie ?? '').split(';')) {
     const is = pair.indexOf('=');
-    if (is > 0) found.set(pair.slice(0, is).trim(), pair.slice(is + 1).trim());
+    if (is > 0) found.set(strip(pair.slice(0, is)), strip(pair.slice(is + 1)));
   }
   return found;
 }
+
+/**
+ * Not with `trim`, which also takes away what a browser sees as a part of the name. Another
+ * site could then set a cookie that has the name of ours only here.
+ */
+const strip = (text: string): string => text.replace(/^[ \t]+|[ \t]+$/g, '');
 
 export function setCookie(reply: FastifyReply, name: string, value: string, ms: number): void {
   const seconds = Math.floor(ms / 1_000);

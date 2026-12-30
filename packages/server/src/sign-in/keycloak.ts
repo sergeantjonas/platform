@@ -77,19 +77,26 @@ export class Keycloak {
       const isRefused =
         error instanceof oidc.AuthorizationResponseError || isNo(error) || isMadeUp(error);
       if (!isRefused) return this.#away(error);
+      if (isNo(error)) this.#heard();
       this.#log.info(describe(error), 'a sign-in was refused');
       return 'refused';
     }
   }
 
-  /** Whether the session is still there. `no` is only what Keycloak itself says. */
-  async askAgain(refresh: string, seconds: number): Promise<Confirmed | 'no' | 'away'> {
+  /**
+   * Whether the session is still there. `no` is only what Keycloak itself says, and
+   * `unclear` is another complaint about this one session.
+   */
+  async askAgain(refresh: string, seconds: number): Promise<Confirmed | 'no' | 'unclear' | 'away'> {
     try {
       const tokens = await oidc.refreshTokenGrant(this.#configuration(seconds), refresh);
       this.#heard();
       return readTokens(tokens);
     } catch (error) {
-      if (!isNo(error)) return this.#away(error);
+      if (!isNo(error)) {
+        this.#away(error);
+        return isAboutSession(error) ? 'unclear' : 'away';
+      }
       this.#heard();
       return 'no';
     }
@@ -134,9 +141,16 @@ export class Keycloak {
 const isNo = (error: unknown): boolean =>
   error instanceof oidc.ResponseBodyError && error.error === 'invalid_grant';
 
-/** The address of the way back does not fit the sign-in: another state, or none. */
+/** Keycloak works and knows this project, and does not like what it got. */
+const isAboutSession = (error: unknown): boolean =>
+  error instanceof oidc.ResponseBodyError &&
+  error.status < 500 &&
+  !['invalid_client', 'unauthorized_client'].includes(error.error);
+
+const MADE_UP = ['OAUTH_INVALID_RESPONSE', 'OAUTH_UNSUPPORTED_OPERATION'];
+/** The address of the way back is not one that Keycloak makes for this sign-in. */
 const isMadeUp = (error: unknown): boolean =>
-  error instanceof oidc.ClientError && error.code === 'OAUTH_INVALID_RESPONSE';
+  error instanceof oidc.ClientError && MADE_UP.includes(error.code ?? '');
 
 function readTokens(tokens: oidc.TokenEndpointResponse & oidc.TokenEndpointResponseHelpers) {
   const claims = tokens.claims();

@@ -6,7 +6,7 @@ import { addresses } from './addresses.ts';
 import { readCookies, SESSION } from './cookies.ts';
 import { Keycloak } from './keycloak.ts';
 import { Seal } from './seal.ts';
-import { type Found, Sessions } from './sessions.ts';
+import { type Found, type Renewed, Sessions } from './sessions.ts';
 import { readSettings } from './settings.ts';
 import type { Allow } from './user.ts';
 
@@ -47,6 +47,8 @@ export function addSignIn(app: Server, { demo: hasDemo = false }: SignInOptions 
   };
   const sessions = new Sessions(seal, keycloak, hasDemo);
 
+  const renewals = new WeakMap<FastifyRequest, Renewed>();
+
   app.decorateRequest('user', null);
   app.addHook('onRoute', ({ method, url, config }) => {
     const allow = config?.allow;
@@ -60,6 +62,10 @@ export function addSignIn(app: Server, { demo: hasDemo = false }: SignInOptions 
     const { url = '', config } = request.routeOptions;
     const { allow, fromOtherSites } = config;
     const reads = READS.has(request.method);
+    if (allow === undefined && url !== PAGE_ERRORS && !request.is404 && isApi(pathOf(request))) {
+      // A route such as `/*` or `/:part/list`, which the look at the start cannot see.
+      throw new Refusal(404, 'The route for this address does not say who may use it.');
+    }
     // The page and its files, which are the same for everyone.
     if (allow === undefined && reads) return;
 
@@ -71,9 +77,16 @@ export function addSignIn(app: Server, { demo: hasDemo = false }: SignInOptions 
     }
     if (OF_SESSION.includes(url) || url === PAGE_ERRORS) return;
 
-    const found = sealed === undefined ? null : await sessions.find(sealed, reply);
+    const { found, renewed = undefined } =
+      sealed === undefined ? { found: null } : await sessions.find(sealed, reply);
+    if (renewed) renewals.set(request, renewed);
     refuse(request, found, allow, reads);
     request.user = found === 'away' ? null : found;
+  });
+
+  app.addHook('onSend', async (request, reply) => {
+    const renewed = renewals.get(request);
+    if (renewed) sessions.renew(renewed, reply);
   });
 
   app.register(addresses({ seal, sessions, keycloak, hasDemo }));
@@ -98,3 +111,13 @@ function refuse(
 }
 
 const isApi = (url: string): boolean => url === '/api' || url.startsWith('/api/');
+
+/** As the router reads it, so `/%61pi` is `/api` too. */
+function pathOf({ url }: FastifyRequest): string {
+  const path = url.split('?', 1)[0] ?? '';
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
