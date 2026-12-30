@@ -67,6 +67,7 @@ async function startOnly(
 ) {
   vi.setSystemTime(moment);
   const app = createServer({ name: 'test', logger: false, toJsonSchema: (of) => of });
+  const info = vi.spyOn(app.log, 'info');
   const db = openDatabase(app, { jobs });
   const ran: string[] = [];
   const job = {
@@ -89,6 +90,7 @@ async function startOnly(
   return {
     ran,
     stop,
+    info,
     until: async (next: string) => {
       vi.setSystemTime(next);
       await settle();
@@ -261,6 +263,20 @@ test('a database that was away when the job ended still hears of it, once', asyn
   await settle();
   expect(ran).toHaveLength(1);
   expect(await row()).toMatchObject({ tries: 1, endedAt: expect.any(Date), error: null });
+});
+
+test('a failure while the server stops is in the log with its reason', async () => {
+  const work: Do = (stop) =>
+    new Promise((_, reject) =>
+      stop.addEventListener('abort', () => reject(new Error('the disk is full'))),
+    );
+  const { ran, stop, info } = await startOnly('2026-12-28T03:00:00Z', { work });
+  await until(async () => ran.length === 1);
+  await stop();
+  expect(await postgres.ask('select error is null, ended_at is null from jobs', database)).toBe(
+    't|t',
+  );
+  expect(info).toHaveBeenCalledWith('clean up failed while the server stopped: the disk is full');
 });
 
 test('without its table, it does not run', async () => {
