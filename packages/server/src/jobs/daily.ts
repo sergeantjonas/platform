@@ -92,7 +92,10 @@ export function daily(
         await work(stop);
       } catch (thrown) {
         error = reasonOf(thrown);
-        if (!stop.aborted) app.log.error(thrown, `${name} failed`);
+        // Often only because of the stop, so it is no error, and a query that was broken off
+        // would bring its values along. The table does not get it.
+        if (stop.aborted) app.log.info(`${name} failed while the server stopped: ${error}`);
+        else app.log.error(thrown, `${name} failed`);
       }
       // It may have stopped halfway, so the next start does it again.
       if (stop.aborted) return;
