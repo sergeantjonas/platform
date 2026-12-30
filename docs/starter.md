@@ -57,7 +57,7 @@ Three things that the page does with the server are in `@vyoh/server/page`, so t
 
 The router asks for what a page needs once the mouse is on its link, and leaves it to that client how long the answer is good. It goes back to the same place on a page. `src/web/instead.tsx` has what it shows in the place of a page: one that breaks, one that is not there, and one that takes longer than a second.
 
-The look file is the project's own. It starts neutral, or as a copy of one of the six looks of `@vyoh/ui` that `create` offers. The questions in `docs/look.md` are answered before the first screen, and a copied look brings its own answers to start from. The button comes from `@vyoh/ui`, and so do the styles that every look builds on (see [`design-system.md`](design-system.md)).
+The look file is the project's own. It starts neutral, or as a copy of one of the eight looks of `@vyoh/ui` that `create` offers. The questions in `docs/look.md` are answered before the first screen, and a copied look brings its own answers to start from. The button comes from `@vyoh/ui`, and so do the styles that every look builds on (see [`design-system.md`](design-system.md)).
 
 - It is one package. Browser libraries are in `devDependencies`, because Vite bundles them and the image installs only `dependencies`.
 - Fastify serves the API and the built page, so a project is one image on one address. The API lives under `/api` in every project. That is a fixed rule and not a setting, like `/health` and the port.

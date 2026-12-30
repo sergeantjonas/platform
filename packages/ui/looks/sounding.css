@@ -1,0 +1,102 @@
+/* A sea chart: land, the shallow water around it, and lines of depth. */
+@font-face {
+  font-family: "Archivo Narrow";
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("fonts/archivo-narrow-latin-wght-normal.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+}
+/* There until the font is, as wide and as high, so that no text moves. */
+@font-face {
+  font-family: "Archivo Narrow stand-in";
+  font-weight: 100 599;
+  src: local("Arial Narrow"), local("Liberation Sans Narrow"), local("Roboto Condensed");
+  size-adjust: 100.5%;
+  ascent-override: 103%;
+  descent-override: 31.1%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Archivo Narrow stand-in";
+  font-weight: 600 900;
+  src:
+    local("Arial Narrow Bold"), local("Liberation Sans Narrow Bold"), local("Roboto Condensed Bold");
+  size-adjust: 97.9%;
+  ascent-override: 105.7%;
+  descent-override: 31.9%;
+  line-gap-override: 0%;
+}
+/* The same for a device without a narrow font, such as an iPhone. */
+@font-face {
+  font-family: "Archivo Narrow stand-in from a wide one";
+  font-weight: 100 599;
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 82.4%;
+  ascent-override: 125.6%;
+  descent-override: 37.9%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Archivo Narrow stand-in from a wide one";
+  font-weight: 600 900;
+  src: local("Arial Bold"), local("Liberation Sans Bold"), local("Roboto Bold");
+  size-adjust: 80.3%;
+  ascent-override: 128.9%;
+  descent-override: 38.9%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --background: light-dark(#dfeff1, #0c1d24);
+  --card: light-dark(#fdfdf8, #13282f);
+  --popover: light-dark(#ffffff, #1c353e);
+  --foreground: light-dark(#10242e, #e2eeec);
+  --muted-foreground: light-dark(#3a5059, #adc4c8);
+  --border: light-dark(#c3d9dd, #274149);
+  --input: light-dark(#527079, #86a1a8);
+  --primary: light-dark(#8a1f6b, #ee9bd3);
+  --primary-foreground: light-dark(#ffffff, #2a0d22);
+  --ring: light-dark(#8a1f6b, #ee9bd3);
+  --destructive: light-dark(#8c150a, #ffac98);
+  --warning: light-dark(#6b4500, #f7d66e);
+  --success: light-dark(#1b5a39, #98daa8);
+  --chart-1: light-dark(#0b6290, #74cdf0);
+  --chart-2: light-dark(#4f0a5e, #cc77df);
+  /* In fixed sizes, and all colours within the first window, because the check of a look sees no
+     further. Each line of depth is pale enough for the text that crosses it. */
+  --ground: radial-gradient(
+    circle at 88% -9rem,
+    light-dark(#eee2b4, #2e2c1b),
+    light-dark(#eee2b4, #2e2c1b) 14.97rem,
+    light-dark(#d3c58c, #4a4526) 15rem,
+    light-dark(#d3c58c, #4a4526) 15.05rem,
+    light-dark(#b5d9e2, #143c48) 15.09rem,
+    light-dark(#b5d9e2, #143c48) 21.97rem,
+    light-dark(#a3ccd8, #1b4552) 22rem,
+    light-dark(#a3ccd8, #1b4552) 22.05rem,
+    light-dark(#c6e2e8, #12363f) 22.09rem,
+    light-dark(#c6e2e8, #12363f) 29.97rem,
+    light-dark(#a3ccd8, #1b4552) 30rem,
+    light-dark(#a3ccd8, #1b4552) 30.05rem,
+    light-dark(#d5eaee, #0f2a33) 30.09rem,
+    light-dark(#d5eaee, #0f2a33) 39.97rem,
+    light-dark(#a3ccd8, #1b4552) 40rem,
+    light-dark(#a3ccd8, #1b4552) 40.05rem,
+    light-dark(#e2f0f2, #0d222a) 40.09rem,
+    light-dark(#e2f0f2, #0d222a) 52.97rem,
+    light-dark(#a3ccd8, #1b4552) 53rem,
+    light-dark(#a3ccd8, #1b4552) 53.05rem,
+    light-dark(#edf6f6, #0a191f) 53.09rem
+  );
+  --font-sans:
+    "Archivo Narrow", "Archivo Narrow stand-in", "Archivo Narrow stand-in from a wide one",
+    system-ui, sans-serif;
+  --radius: 0.125rem;
+  --text-control: 0.9375rem;
+  --font-figures: "JetBrains Mono", ui-monospace, monospace;
+}

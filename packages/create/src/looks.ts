@@ -14,6 +14,8 @@ export const LOOKS = {
   polder: 'fields with straight edges, and one clear blue',
   verso: 'pink and burgundy, with thick letters',
   kitchen: 'cream and blue, round, with the largest text',
+  sounding: 'a sea chart, for pages with many numbers',
+  slate: 'layers of stone and pale cards, for pages that stay open all day',
 };
 export type Look = keyof typeof LOOKS;
 
