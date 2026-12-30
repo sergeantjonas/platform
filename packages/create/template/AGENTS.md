@@ -52,6 +52,9 @@ What is unusual here. The README has the commands and the layout.
   sent, the page asks. The README of `@vyoh/ui` has the code, under "A form".
 - **Errors in the page end in the log of the server,** as `an error in the page`. An
   error that your own code catches is only there when it calls `report()`.
+- **A tab that stays open hears of a new version** through `onNewVersion` in
+  `src/web/main.tsx`, which shows a message with a button. The words are the project's own.
+  It does nothing in `pnpm dev`. Put a `Messages` in each dialog too, as its last child.
 - **The look is `src/web/look.css`, for the reasons in `docs/look.md`.** When the
   answers there are still empty, ask the owner for them before the first screen.
   Colours, fonts and corners come from the look, with classes such as `bg-card` and

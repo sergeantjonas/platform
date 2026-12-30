@@ -47,6 +47,12 @@ const TIME_LIMIT_MS = 15_000;
 // A slow phone sends about this much, and a page cannot see how far it has come.
 const BYTES_PER_MS = 50;
 
+let hear: (answer: Response) => void = () => {};
+/** For `onNewVersion`, which looks in each answer for the version of the page. */
+export function hearAnswers(listener: (answer: Response) => void): void {
+  hear = listener;
+}
+
 /**
  * Asks the server, and gives back what it answers once that fits the contract. Otherwise
  * it throws one of the three errors above. What was cancelled with `signal` throws what
@@ -81,6 +87,7 @@ export async function ask<Schema extends StandardSchemaV1>(
   // Also for the content of the answer, which can stop halfway.
   const signal = cancelled ? AbortSignal.any([cancelled, outOfTime]) : outOfTime;
   const response = await fetch(address, { ...options, signal, body: sent }).catch(lost);
+  hear(response);
   if (response.status >= 500) throw new Unreachable(`${asked} answered with ${response.status}.`);
 
   // An answer without content, or one that is no JSON, is left to the schema. Any other

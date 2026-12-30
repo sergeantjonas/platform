@@ -2,6 +2,7 @@
 // for Node, so this part is checked and built with settings of its own.
 
 export { ask, type Issue, Refused, retry, UnexpectedAnswer, Unreachable } from './ask.ts';
+export { onNewVersion } from './new-version.ts';
 export { report, reportErrors } from './report.ts';
 
 const KEY = 'reloaded-for-deploy';

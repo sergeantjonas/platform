@@ -6,6 +6,8 @@ export type MessageAction = {
   /** What stands on the button, such as "Undo". */
   label: string;
   onClick: () => void;
+  /** Called when the message is gone: closed, used, or pushed out by newer ones. */
+  onGone?: () => void;
 };
 type Message = { id: number; text: string; action: MessageAction | undefined };
 
@@ -31,8 +33,13 @@ function listen(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 function drop(id: number): void {
-  messages = messages.filter((message) => message.id !== id);
+  keep(messages.filter((message) => message.id !== id));
+}
+function keep(next: Message[]): void {
+  const gone = messages.filter((message) => !next.includes(message));
+  messages = next;
   changed();
+  for (const { action } of gone) action?.onGone?.();
 }
 
 /**
@@ -44,8 +51,7 @@ export function tell(text: string, action?: MessageAction): void {
   // One with something to do goes last, because it cannot be done any more after that.
   const least = messages.length < MOST ? -1 : messages.findIndex(({ action }) => !action);
   const kept = least < 0 ? before : messages.filter((_, i) => i !== least);
-  messages = [...kept, { id: ++newest, text, action }];
-  changed();
+  keep([...kept, { id: ++newest, text, action }]);
 }
 
 export type MessagesProps = {
