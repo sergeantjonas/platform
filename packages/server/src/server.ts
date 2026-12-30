@@ -54,6 +54,7 @@ export function createServer(options: ServerOptions): Server {
   // that was set when its own plugin loaded.
   hideServerErrors(app);
   refuseRoutesOutsidePlugins(app);
+  refuseRulesWithoutSignIn(app);
   makePlaceForCheck(app);
   const converter = addSchemas(app, toJsonSchema);
   beforeRoutes?.(app, converter);
@@ -97,6 +98,14 @@ function refuseRoutesOutsidePlugins(app: FastifyInstance): void {
   app.addHook('onRoute', ({ method, url }) => {
     if (loading) return;
     throw new Error(`Add ${method} ${url} in a plugin, and pass that to app.register().`);
+  });
+}
+
+// Without sign-in nobody holds such a route to its rule, so it would be open to everyone.
+function refuseRulesWithoutSignIn(app: FastifyInstance): void {
+  app.addHook('onRoute', ({ method, url, config }) => {
+    if (config?.allow === undefined || app.hasRequestDecorator('user')) return;
+    throw new Error(`${method} ${url} says who may use it. Call addSignIn for that.`);
   });
 }
 
