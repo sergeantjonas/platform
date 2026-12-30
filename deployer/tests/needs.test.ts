@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { databaseUrlIn } from '../src/database.ts';
 import { deploy, type Project, type Version } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
+import { faultInNeeds } from '../src/needs.ts';
 import { appsOf, liveProject } from './halfway.ts';
 import { folders, publish, versionOf } from './projects.ts';
 import { ask } from './visitor.ts';
@@ -96,4 +97,16 @@ describe.concurrent('what an image asks for', () => {
     });
     expect(await ask(project.port)).toBe(1);
   });
+});
+
+test.each([
+  [['web', 'database'], 'its image has a container called database'],
+  [['api', 'worker'], 'its image has api and worker, and the address needs one called web or app'],
+  [['web', 'app'], 'its image has web and app, and the address needs one called web or app'],
+  [['web', 'api'], undefined],
+])('of the containers %j it says %j', (names, fault) => {
+  const container = { memory: 256, cpus: 1, database: false, secrets: [] };
+  const containers = Object.fromEntries(names.map((name) => [name, container]));
+  const needs = JSON.stringify({ format: 1, containers });
+  expect(faultInNeeds({ commit: '', database: '', needs })).toBe(fault);
 });

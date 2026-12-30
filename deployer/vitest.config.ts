@@ -11,7 +11,8 @@ export default defineConfig({
     // GitHub's machine would otherwise run three at a time and the others after them.
     maxWorkers: 5,
     // In every file. A project takes up to three networks, and Docker has room for
-    // about 30. With five at a time that ran out, and with three it was 22 at most.
+    // about 30. With five at a time that ran out. A run of all files, which `pnpm test`
+    // does, also ran out with three and five files at once, so that takes four files.
     maxConcurrency: 3,
     // A good version is watched for its full minute, and some tests need several.
     testTimeout: 300_000,

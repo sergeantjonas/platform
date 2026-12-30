@@ -197,7 +197,7 @@ describe.concurrent('a project with several containers', () => {
     const { expect } = context;
     const faults = ['several', 'several, and the api is never healthy'] as const;
     const live = await liveProject('checked', 2113, context, [...faults], {}, { api: 2114 });
-    const { project, broken } = live;
+    const { project, directory, good, broken } = live;
     const before = await appsOf(project);
     const visitors = [visit(2113), visit(2114)];
     const { outcome, said } = await deployAndListen(project, broken);
@@ -218,6 +218,12 @@ describe.concurrent('a project with several containers', () => {
     expect(await appsOf(project)).toEqual(before);
     expect(await partsOf(`${project.name}_check`)).toBe('');
     expect(await historyOf(project)).toEqual(['2 failed', '3 failed']);
+
+    // As after a stop while it made way, and it cannot come back whole without that port.
+    await writeFacts(directory, { lastGood: good, failed: [2, 3], stoppedToSwap: true });
+    const { lost } = await resume({ ...project, ports: {} }, quiet);
+    expect(lost?.message).toContain('the list has no port for api');
+    expect(await appsOf(project)).toEqual(before);
   });
 
   test('loses the container that the next version does not have', async (context) => {
