@@ -55,11 +55,14 @@ export function LayersPage() {
   const [undone, setUndone] = useState(0);
   const [lines, setLines] = useState(1);
   const [open, setOpen] = useState(false);
+  const [gone, setGone] = useState(0);
+  const onGone = () => setGone((times) => times + 1);
   const undo = { label: 'Undo', onClick: () => setUndone((times) => times + 1) };
   return (
     <main className="grid min-h-[200vh] content-start justify-items-start gap-4 p-4">
       <h1>Layers</h1>
       <output>Undone {undone} times</output>
+      <output>Gone {gone} times</output>
       <Share name="Share">
         <p>Ann may look.</p>
         <Button onClick={() => setLines(lines + 1)}>Add someone</Button>
@@ -99,6 +102,9 @@ export function LayersPage() {
       </Tooltip>
       <Button onClick={() => tell('Page removed.', undo)}>Remove</Button>
       <Button onClick={() => tell('Saved.')}>Save</Button>
+      <Button onClick={() => setTimeout(tell, 1_000, 'New version.', { ...undo, onGone })}>
+        Later
+      </Button>
       <Button onClick={() => setOpen(true)}>Ask</Button>
       <Dialog title="Sure?" open={open} onClose={() => setOpen(false)}>
         <Field label="Name" autoComplete="off" />

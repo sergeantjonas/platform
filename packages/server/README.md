@@ -335,6 +335,30 @@ reloadAfterDeploy();
 
 A tab that was already open asks for files that are gone, and the server answers 404. This reloads the page then, once a minute at most. It needs a browser that allows storage, because it could go on forever without.
 
+### A new version while a page is open
+
+```tsx
+import { onNewVersion } from '@vyoh/server/page';
+import { Messages, tell } from '@vyoh/ui/message';
+
+onNewVersion((onGone) => {
+  const onClick = () => window.location.reload();
+  tell('There is a new version.', { label: 'Reload', onClick, onGone });
+});
+
+// Once, beside the router.
+<Messages close="Close" />;
+```
+
+It calls the function when the server has another page than the one that is open. It never reloads by itself, because someone can be typing. Call it once, in `main.tsx`.
+
+- **The version is a hash of the built `index.html`,** which names the scripts and styles by their hash. So a deploy that changes only the server or a file in `public/` shows nothing. The server puts it in the header `Server-Timing` of every answer but the files under `assets/`, because that is the one header that a page can read of its own address. A route that sets this header itself replaces it, and is then not counted. Do not call a value in it `page`.
+- **`ask` looks at it in each answer,** without a request of its own. A page that heard nothing for five minutes asks `/health` once when its tab comes to the front. One that asks nothing and never leaves the front does not notice. An answer that the browser kept names the page of back then and can put the message off, so do not let it keep what `ask` reads.
+- **It appears 75 seconds after the first sign,** once `/health` still says the same, because a deploy can go back in its first minute. Another version in that time starts the 75 seconds again, and so does a `/health` that does not answer or is not well, for as long as that lasts.
+- **One message at a time.** What comes while it is open belongs to it. Once `onGone` was called, it does not come back for those versions, and it does for another one. Going back to an older version counts as another one too, unless its message was closed before. A message that is open stays when the server goes back to the page that is open, and the reload then gives the same page.
+- **It does nothing** without a commit, as in `pnpm dev`, with a server that does not send the header, on a page without HTTPS that is not on this machine, or when a sign-in answers in the place of the server.
+- **In a test,** the clock of Playwright replaces `performance`, and then nothing is shown. The template has a test without it.
+
 ## Dates, durations and sizes
 
 ```ts

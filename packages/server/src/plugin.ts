@@ -1,10 +1,11 @@
-import { existsSync } from 'node:fs';
-import { relative, sep } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join, relative, sep } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance } from 'fastify';
 import fp from 'fastify-plugin';
 import { takeDatabaseCheck } from './database-check.ts';
-import { readDeployment } from './deployment.ts';
+import { type Deployment, readDeployment } from './deployment.ts';
 import { pageErrors } from './page-errors.ts';
 import type { Contract } from './schemas.ts';
 
@@ -67,6 +68,16 @@ async function platform(
   if (options.webRoot !== undefined) app.register(pageErrors);
 
   const webRoot = findWebRoot(app, options.webRoot);
+  const pageVersion = webRoot && readPageVersion(webRoot, deployment);
+  if (pageVersion) {
+    app.addHook('onRequest', (request, reply, done) => {
+      // The files that are kept for a year would name an old one.
+      if (!request.url.startsWith('/assets/')) {
+        reply.header('server-timing', `page;desc="${pageVersion}"`);
+      }
+      done();
+    });
+  }
   if (webRoot !== undefined) {
     await app.register(fastifyStatic, {
       root: webRoot,
@@ -120,6 +131,17 @@ function findWebRoot(app: FastifyInstance, webRoot: string | undefined): string 
   }
   app.log.warn({ webRoot }, 'no built page, serving the API only');
   return undefined;
+}
+
+/**
+ * Stays the same as long as the built page does, because `index.html` names its files by
+ * their hash. A page can read this header of its own address, and no ordinary one, and
+ * compares it with the one of each answer.
+ */
+function readPageVersion(webRoot: string, { commit }: Deployment): string | undefined {
+  const page = join(webRoot, 'index.html');
+  if (commit === 'unknown' || !existsSync(page)) return undefined;
+  return createHash('sha256').update(readFileSync(page)).digest('hex').slice(0, 12);
 }
 
 /** An address the page's router handles: a GET for a path whose last part has no extension. */

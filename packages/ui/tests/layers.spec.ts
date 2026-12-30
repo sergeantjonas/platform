@@ -379,6 +379,39 @@ test.describe('a message', () => {
     await expect(list(page)).toHaveCount(0);
   });
 
+  test('leaves someone who is typing alone', async ({ page }) => {
+    await page.clock.install();
+    await open(page);
+    await button(page, 'Later').click();
+    await button(page, 'Ask').click();
+    const field = page.getByRole('textbox', { name: 'Name' });
+    await field.pressSequentially('Half a na');
+    await page.clock.runFor(1_500);
+    await expect(list(page).getByText('New version.')).toBeVisible();
+    await expect(field).toBeFocused();
+    await page.keyboard.type('me');
+    await expect(field).toHaveValue('Half a name');
+  });
+
+  test('says once when it is gone: closed, used, or pushed out', async ({ page }) => {
+    await page.clock.install();
+    await open(page);
+    const later = async () => {
+      await button(page, 'Later').click();
+      await page.clock.runFor(1_100);
+    };
+    await later();
+    await expect(page.getByText('Gone 0 times')).toBeVisible();
+    await list(page).getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByText('Gone 1 times')).toBeVisible();
+    await later();
+    await list(page).getByRole('button', { name: 'Undo' }).click();
+    await expect(page.getByText('Gone 2 times')).toBeVisible();
+    await later();
+    for (let i = 0; i < 3; i++) await button(page, 'Remove').click();
+    await expect(page.getByText('Gone 3 times')).toBeVisible();
+  });
+
   test('waits while the focus is in it, and then gives that back', async ({ page }) => {
     await page.clock.install();
     await open(page);
