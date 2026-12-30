@@ -144,6 +144,8 @@ for (const look of ['platform', 'neutral'] as const) {
 
       await button(page, 'Share in it').press('Enter');
       const layer = popover(page, 'Share in it');
+      // Its script puts it beside the button a frame later, which can be between two pictures.
+      await expect(layer).toHaveAttribute('style', /top:/);
       await isInWindow(layer);
       for (const side of await ringOf(layer)) expect(side).toBeGreaterThan(1.5);
     });
