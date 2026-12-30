@@ -1,6 +1,6 @@
 // The icons of Lucide, which the build joins into one string each.
 
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { lucide, nameOf, type Shapes } from '../scripts/icons.ts';
@@ -110,5 +110,8 @@ test('an app names the licenses of all that is in its page', () => {
   for (const text of ['react-dom', '@vyoh/ui', 'Lucide Icons and Contributors', 'Cole Bemis']) {
     expect(licenses).toContain(text);
   }
-  expect(licenses.match(/SIL OPEN FONT LICENSE Version 1\.1/g)).toHaveLength(2);
+  const fonts = readdirSync(join(import.meta.dirname, '../looks/fonts')).filter((file) =>
+    file.endsWith('.woff2'),
+  );
+  expect(licenses.match(/SIL OPEN FONT LICENSE Version 1\.1/g)).toHaveLength(fonts.length);
 });
