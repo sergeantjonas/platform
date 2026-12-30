@@ -58,6 +58,10 @@ jobs:
       # With a filter pnpm installs a part and what that depends on. The tests also
       # use libraries of parts that theirs does not name.
       - run: pnpm install
+      # `@vyoh/server` signs in at a real Keycloak with a browser. The reason is at the
+      # same step of `keycloak`.
+      - if: matrix.part == 'formatting, server'
+        run: sudo sysctl net.ipv6.conf.all.disable_ipv6=1
       - run: ${{ matrix.run }}
 
   # The tests of `@vyoh/ui`, which take the longest, in parts by browser. What is in each

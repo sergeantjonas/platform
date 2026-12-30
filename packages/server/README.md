@@ -201,6 +201,55 @@ What it costs, in milliseconds in Postgres 18.7 on a laptop, with 20 rows on a p
 
 So with a few thousand rows nobody notices, and a search in many rows needs an index of its own, whichever way the pages go.
 
+## With sign-in
+
+```ts
+import { createServer, type Server } from '@vyoh/server';
+import { addSignIn, userOf } from '@vyoh/server/sign-in';
+
+const app = createServer({ name: 'notes', toJsonSchema });
+addSignIn(app, { demo: true });
+
+app.register(async (api: Server) => {
+  api.get('/api/notes', { config: { allow: 'signed-in' } }, async (request) =>
+    notesOf(userOf(request).id),
+  );
+});
+```
+
+People sign in with their account at `id.vyoh.gg`, and stay signed in for 30 days without a visit. How it works and why is in [`docs/sign-in.md`](https://github.com/sergeantjonas/platform/blob/main/docs/sign-in.md), under "In a project". The project lists `openid-client` itself, and one without sign-in does not have it.
+
+**It is not ready for a project on the server yet.** The deployer does not register one until step 7 of that document.
+
+- **Call `addSignIn` once, right after `createServer`.** In a plugin it throws, because its rules would hold for that plugin only.
+- **Every route under `/api` says who may use it,** in `config`: `allow: 'anyone'`, `'signed-in'` or `'owner'`. The server does not start when one says nothing. A route elsewhere may say it too. Nobody gets a 401, and somebody else than the owner a 403. A route such as `/*` or `/:part/list` without it gives a 404 for an address under `/api`.
+- **`userOf(request)`** gives the `id`, the `name` and the `role`: `owner`, `user` or `demo`. On a route for `anyone` it refuses who is not signed in, and `request.user` is `null` there. Store the `id`, which never changes. A name can change, and two people can have the same.
+- **Keycloak knows only who the owner is.** What each `user` may do is in the project's own database.
+- **A route without `allow` that only reads does not look at the session,** so `request.user` is `null` there for everyone, and `userOf` gives a 500.
+
+| Address                      | What it does                                                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `GET /auth/sign-in?to=/page` | goes to `id.vyoh.gg`, and comes back to that page of the project                                                    |
+| `GET /auth/callback`         | where the browser comes back                                                                                        |
+| `POST /auth/sign-out`        | ends the session here and at Keycloak. `{ "everywhere": false }` when Keycloak did not hear of it                   |
+| `POST /auth/demo`            | an hour of the role `demo`, only with `demo: true`. A 409 for who is signed in, also while Keycloak does not answer |
+| `GET /auth/me`               | `{ "user": { "id", "name", "role" } }`, or `{ "user": null }`                                                       |
+
+- **A demo changes nothing.** Every request of one gets a 403, but `GET`, `HEAD`, `OPTIONS`, signing out, and an error of the page for the log. This also holds on a route for `anyone` or without `allow`. It does see each route for `signed-in`. So the handler looks at the role when a visitor may not see everything.
+- **The session is in a cookie** that only the project can read and make, and nowhere on the server. Once an hour the project asks Keycloak whether it still counts, with the first request after that hour. So signing out elsewhere, a role that was taken away and a removed account arrive within the hour. After signing out, a copy of the cookie is worth nothing. The server only remembers that for a day and until it restarts, and then the copy works until the next check. When Keycloak did not hear of the signing out, that check says yes, so the copy goes on.
+- **An answer that a route writes to `reply.raw`,** such as a stream, cannot renew the cookie. The next ordinary answer does.
+- **When Keycloak does not answer,** a page waits a second, or three when the last answer is more than 24 hours old. Then nobody waits for the next ten. Who was confirmed in the last 24 hours stays in. Anyone else counts as not signed in until it answers, and keeps the cookie.
+- **A change with a session has to come from the page itself,** and the browser has to say so. This is stricter than the rule under "Routes": a program that sends a session and does not say where it comes from gets a 403. On a route with `fromOtherSites`, the session of a request from elsewhere does not count.
+- **A WebSocket is not covered.** It begins with a `GET`, so the route has to look at `Origin` itself, and refuse a demo that writes.
+
+| Variable             | Holds                                                                                                            |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `SIGN_IN_ISSUER`     | the address of the realm: `https://id.vyoh.gg/realms/vyoh`                                                       |
+| `SIGN_IN_SECRET`     | **secret:** what the project shows Keycloak                                                                      |
+| `SIGN_IN_COOKIE_KEY` | **secret:** closes the sessions, 32 characters or more. Another one than the first. A new one signs everyone out |
+
+With `NODE_ENV=production`, as in the image, `addSignIn` throws without them. Elsewhere the app starts, nobody can sign in, and the demo works until the next start. At Keycloak the project is called `project-<name>`.
+
 ## Work that starts by itself
 
 ```ts
@@ -396,4 +445,4 @@ For the server and for the page, and it loads nothing of either. The texts are t
 pnpm verify  # builds, then checks the types and runs the tests
 ```
 
-The tests need Docker, for a Postgres with the settings of the server. They use the built package, as a project does. Every run builds it once at the start, so start a watch again after a change in `src`. One of them holds `/health` to the fields that were promised: a new one is free, and none may be renamed or removed.
+The tests need Docker, for a Postgres with the settings of the server and for the Keycloak of [`keycloak/`](../../keycloak). `verify` builds that image. For a run of `tests/sign-in/keycloak.test.ts` alone, first run `pnpm --filter keycloak run build`, and again after a commit. They use the built package, as a project does. Every run builds it once at the start, so start a watch again after a change in `src`. One of them holds `/health` to the fields that were promised: a new one is free, and none may be renamed or removed.
