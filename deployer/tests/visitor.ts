@@ -1,13 +1,14 @@
 import { get } from 'node:http';
 
-type Visit = { at: number; deployNumber: number | null };
+/** Without a number yet while it waits, and with `null` when it got no good answer. */
+type Visit = { at: number; deployNumber?: number | null };
 
 /** Visits a project every 50 ms, whether or not the visits before got an answer. */
 export function visit(port: number) {
   const visits: Visit[] = [];
   const pending = new Set<Promise<void>>();
   const go = () => {
-    const visit: Visit = { at: performance.now(), deployNumber: null };
+    const visit: Visit = { at: performance.now() };
     visits.push(visit);
     const answer = ask(port).then((deployNumber) => {
       visit.deployNumber = deployNumber;
@@ -24,6 +25,7 @@ export function visit(port: number) {
       go();
       await Promise.all(pending);
     },
+    /** Without those that still wait for their answer, of which there are none after `stop`. */
     unanswered: () => visits.filter((one) => one.deployNumber === null).length,
     /** Seconds without an answer before this version gave its first. */
     swapTime(to: number): number {
