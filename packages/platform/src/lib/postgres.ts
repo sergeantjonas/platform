@@ -18,8 +18,8 @@ const READY_SECONDS = 30;
  * makes its data by itself when it starts without any. The deployer does that
  * apart, because it has to see first whose data there is.
  */
-export function ownDatabaseService(volume: string) {
-  const { entrypoint, ...service } = databaseService(volume);
+export function ownDatabaseService(volume: string, memory: number | undefined) {
+  const { entrypoint, ...service } = databaseService(volume, memory);
   // Compose would fill in what comes after a single dollar.
   const start = `${MAKE_DATA}\nexec "$@"`.replaceAll('$', () => '$$');
   return {

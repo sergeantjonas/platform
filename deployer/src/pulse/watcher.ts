@@ -3,7 +3,14 @@ import { join } from 'node:path';
 import type { Answer, Fact, Waiting } from '../../../packages/platform/src/lib/pulse.ts';
 import { keepCopy } from '../files.ts';
 import { type Discord, type Places, readWaysOut, type WayOut } from './ways-out.ts';
-import { aboutEnd, aboutSilence, aboutWaiting, inBrussels, showDuration, TITLES } from './words.ts';
+import {
+  aboutEnd,
+  aboutSilence,
+  aboutWaiting,
+  inBrussels,
+  type Kind,
+  showDuration,
+} from './words.ts';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -22,10 +29,9 @@ const FAILS_FOR = HOUR;
 const TOLD_AGAIN_AT = 9;
 const KEPT = 'watch-pulse.json';
 
-type Kind = keyof typeof TITLES;
 type Say = (message: string) => void;
 
-/** One message at Discord, from the moment that something is wrong until it says "Solved". */
+/** One message at Discord, from the moment that something is wrong until it says that this is over. */
 type Message = {
   kind: Kind;
   since: number;
@@ -138,7 +144,7 @@ export async function openWatcher(stateDirectory: string, places: Places): Promi
     if (!message) return;
     message.isOver = true;
     message.isAgain = undefined;
-    message.text = aboutEnd(TITLES[kind], message.since, now);
+    message.text = aboutEnd(kind, message.since, now);
     // It is over before anyone was told.
     if (!message.discordId) kept.messages = kept.messages.filter((one) => one !== message);
   }

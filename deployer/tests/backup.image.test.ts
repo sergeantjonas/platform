@@ -81,7 +81,7 @@ async function projectWithData(name: string, { onTestFinished }: TestContext) {
   removeAfterwards(project, onTestFinished);
   const directory = join(stateDirectory, project.name);
   await mkdir(directory, { recursive: true });
-  await prepareDatabase(project, directory, true);
+  await prepareDatabase(project, directory, { make: true, memory: 256 });
   await query(project, 'set role app; create table kept as select 42 as value');
   const database = { project: project.name, volume: `${project.name}_database` };
   return { project, database, dumps: join(backupsDirectory, project.name) };

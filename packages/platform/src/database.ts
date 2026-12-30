@@ -26,14 +26,14 @@ export async function database(args: string[]): Promise<void> {
 }
 
 async function run([file = '', ...args]: string[]): Promise<void> {
-  const { name, database } = readProject();
+  const { name, database, needs } = readProject();
   if (database === undefined) {
     throw new CheckFailed(
       `${PROJECT_FILE} asks for no database. Add \`"database": "${DATABASE}"\` to it.`,
     );
   }
   needDocker();
-  const url = await start(name);
+  const url = await start(name, needs.databaseMemory);
   try {
     runMigrations(url);
   } catch (error) {
@@ -54,11 +54,11 @@ const composeOf = (project: string) => [
 ];
 
 /** Does nothing when it already runs with these settings. Returns its address. */
-async function start(project: string): Promise<string> {
+async function start(project: string, memory: number | undefined): Promise<string> {
   needDatabaseImage();
   const compose = composeOf(project);
   const service = {
-    ...ownDatabaseService('data'),
+    ...ownDatabaseService('data', memory),
     ports: ['127.0.0.1::5432'],
     // Docker has room for about 30 networks of their own.
     network_mode: 'bridge',

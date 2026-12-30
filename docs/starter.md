@@ -19,7 +19,7 @@ Every project has one `platform.jsonc` in its root:
 }
 ```
 
-Four more fields are for a project that needs them: `database` (see [`database.md`](database.md)), `memory` and `cpus` for more than 256 MB and one core, and `secrets` with the names of its secrets (see [`pulse.md`](pulse.md), "Secrets"). A fifth, `containers`, is for a project with more than one program. The deployer starts and watches all of them, but the servers do not run that version of it yet, so `deploy` refuses them. And `testParts` and `pageParts` let the pipeline run the tests and the page tests in parts. The README of [`@vyoh/platform`](../packages/platform/README.md) shows them all.
+Five more fields are for a project that needs them: `database` and `databaseMemory` (see [`database.md`](database.md)), `memory` and `cpus` for more than 256 MB and one core, and `secrets` with the names of its secrets (see [`pulse.md`](pulse.md), "Secrets"). A sixth, `containers`, is for a project with more than one program. The deployer starts and watches all of them, but the servers do not run that version of it yet, so `deploy` refuses them. And `testParts` and `pageParts` let the pipeline run the tests and the page tests in parts. The README of [`@vyoh/platform`](../packages/platform/README.md) shows them all.
 
 It is plain data, so the pipeline and later the console can read it without running project code. A project for `me` is behind the gate, so only the owner gets in. Later, `audience` also decides whether translations are expected.
 

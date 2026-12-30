@@ -5,7 +5,7 @@
 //
 // The deployer has no packages in its image. So this file imports none.
 
-import { DATABASE_MEMORY } from './database.ts';
+import { DATABASE_MEMORY, LEAST_DATABASE_MEMORY, MOST_DATABASE_MEMORY } from './database.ts';
 import { SECRET_NAME } from './secrets.ts';
 
 export const NEEDS_LABEL = 'gg.vyoh.run';
@@ -37,10 +37,13 @@ export type Needs = {
   databaseMemory?: number;
 };
 
-/** What a project with these containers needs. */
-export function needsOf(containers: Needs['containers']): Needs {
+/** What a project with these containers needs, and this much memory for its database. */
+export function needsOf(
+  containers: Needs['containers'],
+  databaseMemory: number = DATABASE_MEMORY,
+): Needs {
   const hasDatabase = Object.values(containers).some(({ database }) => database);
-  return { containers, ...(hasDatabase && { databaseMemory: DATABASE_MEMORY }) };
+  return { containers, ...(hasDatabase && { databaseMemory }) };
 }
 
 /** The text of the label. */
@@ -84,6 +87,10 @@ export function readNeeds(
     mistakes.push(
       `${JSON.stringify(databaseMemory)} MB for ${hasDatabase ? 'the' : 'no'} database`,
     );
+  } else if (databaseMemory !== undefined && !isDatabaseMemory(databaseMemory)) {
+    mistakes.push(
+      `${databaseMemory} MB for the database, where it can be ${LEAST_DATABASE_MEMORY} to ${MOST_DATABASE_MEMORY}`,
+    );
   }
   if (mistakes.length > 0) return wrong(`has ${mistakes.join(' and ')}`);
 
@@ -125,3 +132,5 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 const isAmount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value > 0;
+const isDatabaseMemory = (value: unknown) =>
+  isAmount(value) && value >= LEAST_DATABASE_MEMORY && value <= MOST_DATABASE_MEMORY;

@@ -136,7 +136,7 @@ function describe(project: Project) {
   const base = service(version, migrationLimits(needs));
   return {
     services: {
-      [SERVICE]: { ...ownDatabaseService('data'), networks: ['database'] },
+      [SERVICE]: { ...ownDatabaseService('data', needs.databaseMemory), networks: ['database'] },
       migration: {
         ...base,
         environment: { ...base.environment, ...url },

@@ -11,7 +11,7 @@ pnpm run push  # uploads the image that verify built; the pipeline does this
 
 Run these in this folder. The formatting, and the versions of Node and the tools, belong to the whole repo: see its [`README.md`](../README.md).
 
-The tests need Docker and git and take about ten minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2110 to 2239. Everything they make is called `deployer-test-…` and is removed afterwards.
+The tests need Docker and git and take about ten minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2110 to 2240. Everything they make is called `deployer-test-…` and is removed afterwards.
 
 A test that uses the deployer's own image is in a file that ends in `.image.test.ts`. The pipeline runs those in the job that builds the image, and the others at the same time in two jobs without that image, in the parts of `tests/verify-part.ts`. Those two take the Docker command and Compose from the image that the [`Dockerfile`](Dockerfile) names, so an update of them is tested too. On a laptop those tests use the laptop's own. After a merge another job uploads the image that was tested, and stops when it has another id.
 
@@ -82,9 +82,8 @@ A version with another value in the second one is refused. The third one looks l
 ```
 
 - **Memory** is in MB. A container gets at most 2048 MB and 4 cores. The migration has the limits of the container with the database, and of several those of the one with the most memory.
-- **`secrets`** are only names (see [Secrets](#secrets)). **`databaseMemory`** is only there with a database.
+- **`secrets`** are only names (see [Secrets](#secrets)). **`databaseMemory`** is only there with a database, from 256 to 2048 MB (see [`docs/database.md`](../docs/database.md)). An older deployer lets a version that asks for more than 256 wait, and gives a database 256 again when it repairs or restores it.
 - **Several containers** each have a name of their own, and in `start` the command that they run (see [Several containers](#several-containers)). One of them has to be called `web`, or `app` for a project with one, and none `database`.
-- **What this deployer cannot do yet** waits for a newer one: another `databaseMemory` than 256. The log says so, and the version that runs goes on.
 - **Without this label** an image runs as `app`, with 256 MB, one core and no secrets, as before there was one.
 - **Another format,** a larger limit, a field that it does not know and anything that cannot be read are refused.
 - **A deployer from before commit `39260f7`** does not look at this label. It runs every image with 256 MB and one core. One from before `2915e8e` gives no secrets. So do not go back to such a deployer while a live version names a secret or needs more memory: it would run without them, also after the newer deployer is back, until the next deploy.
@@ -209,7 +208,7 @@ With `WAYS_OUT`, the deployer also tells the owner when pulse cannot. Only the o
 | "Pulse is silent"                            | 10 minutes without a good answer. One that says that the last round of pulse is more than 2 minutes old is not good |
 | "The messages of pulse do not reach Discord" | pulse says that a message waits for 15 minutes. It names the titles                                                 |
 
-- **Each is one message** with a mention of the owner. It changes to "Solved after …" when it is over, and that notifies nobody. While it lasts, a new one takes its place every day from 9 in Brussels on. One that is over before Discord took it is not sent. After a time without Discord it asks pulse once more first, because this server can have been the one without a network. A new deployer goes on with the message that is there, and counts the 10 minutes and the hour from its start.
+- **Each is one message** with a mention of the owner. It changes to "Pulse works again, after 40 min" or "The messages of pulse reach Discord again, after 29 min" when it is over, and that notifies nobody. While it lasts, a new one takes its place every day from 9 in Brussels on. One that is over before Discord took it is not sent. After a time without Discord it asks pulse once more first, because this server can have been the one without a network. A new deployer goes on with the message that is there, and counts the 10 minutes and the hour from its start.
 - **A check at healthchecks.io** gets a ping every 5 minutes, from pulse too. The deployer sends none while Discord does not take a message of its own for 15 minutes, or when it did not ask pulse anything for 10. So the mail of that check comes when nobody can tell the owner anything.
 - **Both ways out are tried beforehand.** At its start and once a day the deployer asks Discord whether its address still exists, which sends nothing. It reads what healthchecks.io answers to each ping. What fails is tried again every 5 minutes, and after an hour pulse hears of it.
 - **When it cannot make a report, or pulse refuses it,** the newest facts go again every minute. Otherwise nobody would know whether pulse still works.

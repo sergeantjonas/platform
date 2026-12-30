@@ -9,6 +9,7 @@ import {
   type Resumed,
   repairDatabase,
   settle,
+  withLiveVersion,
 } from './deploy.ts';
 import { containersOf, docker, labelsOf } from './docker.ts';
 import { madeAt, nameOf, restoreDump } from './dump.ts';
@@ -136,7 +137,7 @@ async function restore(
   let container: string;
   let swapped: boolean;
   try {
-    await repairDatabase(job);
+    await withLiveVersion(job, () => repairDatabase(job, facts.lastGood));
     job.trouble = undefined;
     container = await databaseContainerOf(project);
     swapped = await hasDatabase(container, replaced);

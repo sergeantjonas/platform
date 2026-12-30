@@ -91,11 +91,11 @@ First: \`docker logs --tail 50 pulse-app-1\` on vyoh-argus, if that server answe
 
   pulse.isAway = false;
   await pass(2);
-  expect(shows()).toEqual(['Solved after 40 min: Pulse is silent']);
+  expect(shows()).toEqual(['Pulse works again, after 40 min']);
   expect(discord.notified).toHaveLength(1);
   expect([...said]).toEqual([
     'told the owner: Pulse is silent',
-    'told the owner: Solved after 40 min: Pulse is silent',
+    'told the owner: Pulse works again, after 40 min',
   ]);
 });
 
@@ -130,7 +130,7 @@ test('tells it again every day at 9, in the place of the old message', async (co
 
   pulse.isAway = false;
   await pass(1);
-  expect(shows()).toEqual(['Solved after 1 d 20 h: Pulse is silent']);
+  expect(shows()).toEqual(['Pulse works again, after 1 d 20 h']);
 });
 
 test('tells what waits when only pulse cannot reach Discord', async (context) => {
@@ -159,8 +159,8 @@ First: \`docker logs pulse-app-1 2>&1 | grep Discord\` on vyoh-argus`;
   pulse.waiting = null;
   await pass(1);
   expect(shows()).toEqual([
-    'Solved after 29 min: The messages of pulse do not reach Discord',
-    'Solved after 13 min: Pulse is silent',
+    'The messages of pulse reach Discord again, after 29 min',
+    'Pulse works again, after 13 min',
   ]);
 });
 
@@ -173,7 +173,7 @@ test('a new deployer asks pulse before it tells anything again', async (context)
   await restart();
   pulse.isAway = false;
   await pass(1);
-  expect(shows()).toEqual(['Solved after 21 h: Pulse is silent']);
+  expect(shows()).toEqual(['Pulse works again, after 21 h']);
   expect(discord.notified).toHaveLength(1);
 });
 

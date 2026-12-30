@@ -8,7 +8,7 @@ import { databaseUrlIn, prepareDatabase } from '../src/database.ts';
 import type { Project, Version } from '../src/deploy.ts';
 import { containersOf, DEPLOY_NUMBER_LABEL, docker, labelsOf } from '../src/docker.ts';
 import { writeFacts } from '../src/files.ts';
-import { containersIn } from '../src/needs.ts';
+import { containersIn, databaseMemoryIn } from '../src/needs.ts';
 import { keepSecrets, type Secrets } from '../src/secrets.ts';
 import { folders, projectOf, publish, removeAfterwards, versionOf } from './projects.ts';
 import type { Fault } from './versions.ts';
@@ -33,7 +33,11 @@ export async function liveProject(
   const good = versionOf(project, 1, faults[0]);
   const directory = join(stateDirectory, project.name);
   await mkdir(directory, { recursive: true });
-  if (faults[0].endsWith('with a database')) await prepareDatabase(project, directory, true);
+  if (faults[0].endsWith('with a database')) {
+    const labels = await labelsFor(faults[0]);
+    const settings = { make: true, memory: databaseMemoryIn(labels) };
+    await prepareDatabase(project, directory, settings);
+  }
   const databaseUrl = await databaseUrlIn(directory);
   await keepSecrets(directory, 1, secrets);
   const containers = await containersFor(project, faults[0]);
@@ -47,9 +51,13 @@ export async function liveProject(
 
 /** What the deployer works out for a version, for a test that starts one itself. */
 export async function containersFor(project: Project, fault: Fault) {
+  return containersIn(project, await labelsFor(fault));
+}
+
+async function labelsFor(fault: Fault) {
   const labels = await labelsOf(inject('versions')[fault].local);
   if (!labels) throw new Error(`There is no image of "${fault}".`);
-  return containersIn(project, labels);
+  return labels;
 }
 
 /**

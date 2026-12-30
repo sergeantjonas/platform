@@ -53,7 +53,7 @@ test('a wrong file fails with everything there is to fix', () => {
       '  "name" is "My project". It has to be made of a-z, 0-9 and single dashes, such as "hello".',
       '  "address" is missing. It has to be one name directly under vyoh.gg, or vyoh.gg itself, in lower case and without https:// or a path, such as "hello.vyoh.gg".',
       '  "audience" is "everyone". It has to be "users", or "me" for a personal tool.',
-      '  "adress" is not a field. The fields are $schema, name, address, audience, database, memory, cpus, secrets, containers, testParts, pageParts.',
+      '  "adress" is not a field. The fields are $schema, name, address, audience, database, databaseMemory, memory, cpus, secrets, containers, testParts, pageParts.',
     ].join('\n'),
   );
 });
@@ -77,6 +77,8 @@ test.each([
   { memory: 63 },
   { memory: 2049 },
   { memory: 512.5 },
+  { databaseMemory: 128 },
+  { databaseMemory: 4096 },
   { cpus: 0 },
   { cpus: 5 },
   { testParts: 1 },
@@ -96,6 +98,14 @@ test('a project can have the address vyoh.gg itself', () => {
 test('a project can ask for more, and names its secrets', () => {
   const more = { memory: 512, cpus: 1.5, secrets: { API_KEY: 'example', KEY_2: '{"a":1}' } };
   expect(parseProjectFile(JSON.stringify({ ...good, ...more }))).toEqual({ ...good, ...more });
+});
+
+test('only a project with a database gives that its memory', () => {
+  const file = { ...good, database: 'postgres-18', databaseMemory: 1024 };
+  expect(parseProjectFile(JSON.stringify(file))).toEqual(file);
+  expect(failureOf({ ...good, databaseMemory: 1024 })).toContain(
+    '"databaseMemory" is there, and the project asks for no database.',
+  );
 });
 
 // The value can be a real one, and the page of a run on GitHub shows this.

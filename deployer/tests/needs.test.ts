@@ -51,26 +51,18 @@ describe.concurrent('what an image asks for', () => {
     expect(await limitsOf(project)).toEqual({ memory: 320, withSwap: 320, cpus: 1.5 });
   });
 
-  test('waits for a port, or for a newer deployer when this one cannot do it yet', async (context) => {
+  test('waits for a port that the list does not have', async (context) => {
     const { expect } = context;
-    const { project, directory } = await liveProject('too-new', 2141, context);
+    const { project, directory } = await liveProject('no-port', 2141, context);
     const before = await appsOf(project);
-    const waits = [
-      ['several', 'the list has no port for api'],
-      [
-        'none, with more memory for it, with a database',
-        'its image asks for 1024 MB for its database, and this deployer gives 256',
-      ],
-    ] as const;
-    for (const [index, [fault, reason]] of waits.entries()) {
-      await publish(project, fault);
-      const wanted = versionOf(project, index + 2, fault);
-      const { outcome, said } = await deployAndListen(project, wanted);
-      expect(outcome).toEqual({ result: 'not yet', reason, running: 1 });
-      expect(said).toContainEqual(expect.stringMatching(`${index + 2} yet: ${reason}`));
-      // It is no failure, so the next round looks at it again.
-      expect((await deployAndListen(project, wanted)).outcome).toEqual(outcome);
-    }
+    const reason = 'the list has no port for api';
+    await publish(project, 'several');
+    const wanted = versionOf(project, 2, 'several');
+    const { outcome, said } = await deployAndListen(project, wanted);
+    expect(outcome).toEqual({ result: 'not yet', reason, running: 1 });
+    expect(said).toContainEqual(expect.stringMatching(`2 yet: ${reason}`));
+    // It is no failure, so the next round looks at it again.
+    expect((await deployAndListen(project, wanted)).outcome).toEqual(outcome);
     expect(await appsOf(project)).toEqual(before);
     expect(await ask(project.port)).toBe(1);
     expect(await readdir(folders.backupsDirectory)).not.toContain(project.name);

@@ -48,6 +48,14 @@ export const TITLES = {
   blocked: 'The messages of pulse do not reach Discord',
 };
 
+export type Kind = keyof typeof TITLES;
+
+/** What is so once it is over. Pulse is also silent when it answers without doing its rounds. */
+const ENDS: Record<Kind, string> = {
+  silent: 'Pulse works again',
+  blocked: 'The messages of pulse reach Discord again',
+};
+
 export function aboutSilence(since: number, reason: string, now: number): string {
   // Whoever answers in the place of pulse can write anything in it.
   const shown = reason.replace(/\s+/g, ' ').replaceAll('`', "'").slice(0, MOST_REASON);
@@ -72,5 +80,5 @@ ${items.join('\n')}
 First: \`docker logs pulse-app-1 2>&1 | grep Discord\` on vyoh-argus`;
 }
 
-export const aboutEnd = (title: string, since: number, now: number): string =>
-  `Solved after ${showDuration(now - since)}: ${title}`;
+export const aboutEnd = (kind: Kind, since: number, now: number): string =>
+  `${ENDS[kind]}, after ${showDuration(now - since)}`;

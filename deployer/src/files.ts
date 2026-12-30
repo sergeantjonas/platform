@@ -19,6 +19,16 @@ export type Facts = {
    * Only until one of the two runs.
    */
   stoppedToSwap?: true | undefined;
+  /**
+   * The database has the memory that a failed version asked for. Only until it has that of
+   * the last good one again, or the next version gives it its own.
+   */
+  otherMemory?: true | undefined;
+  /**
+   * The database was away, or is about to be, while visitors use the last good version.
+   * Only until that answers again.
+   */
+  databaseWasAway?: true | undefined;
   /** The last good version could not be brought back, and the history says so. */
   down?: true | undefined;
 };
