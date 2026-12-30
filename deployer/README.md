@@ -149,7 +149,7 @@ The last line is for its images, which only a later deploy of the same project w
 
 ## The gates
 
-A project for `me` is behind [the gate](../gate) of its server, once that runs there, and Keycloak sends somebody back only to an address that it knows. With `KEYCLOAK`, the deployer keeps both gates registered there, `gate-vyoh` and `gate-argus`, each with the address of every project for `me` on that server. Only the one on `vyoh` has it, because Keycloak runs there, and one deployer does it for both servers from the whole list.
+A project for `me` is behind [the gate](../gate) of its server, and Keycloak sends somebody back only to an address that it knows. With `KEYCLOAK`, the deployer keeps both gates registered there, `gate-vyoh` and `gate-argus`, each with the address of every project for `me` on that server. Only the one on `vyoh` has it, because Keycloak runs there, and one deployer does it for both servers from the whole list.
 
 `KEYCLOAK` is `http://127.0.0.1:2200`. `KEYCLOAK_KEYS` is a file, which is read again every time. A key has at least 16 characters:
 

@@ -1,6 +1,6 @@
 # The gate
 
-The image that asks who opens a project that is only for the owner. It is [oauth2-proxy](https://github.com/oauth2-proxy/oauth2-proxy) with our settings and our own two pages. Nginx asks it for every request, and it signs people in at [Keycloak](../keycloak). How and why is in [`docs/sign-in.md`](../docs/sign-in.md), under "Projects only for the owner". It does not run on a server yet.
+The image that asks who opens a project that is only for the owner. It is [oauth2-proxy](https://github.com/oauth2-proxy/oauth2-proxy) with our settings and our own two pages. Nginx asks it for every request, and it signs people in at [Keycloak](../keycloak). How and why is in [`docs/sign-in.md`](../docs/sign-in.md), under "Projects only for the owner". It runs on both servers, from `gate/` in the private repo `infra`.
 
 ```sh
 pnpm verify    # types, the image, Keycloak's image and the tests
@@ -35,7 +35,7 @@ The gate believes what nginx tells it, so these belong to the lock:
 - **Its cookies stay out** of every request to a project, up to eight, also to one that is open for everybody: it can have been closed before, and the browser then still has them.
 - **Of its own addresses** a browser needs `/oauth2/sign_in`, `/oauth2/start`, `/oauth2/callback` and `/oauth2/sign_out`. `/oauth2/userinfo` says who the owner is, and nothing needs it.
 - **Nginx stops waiting by itself.** When Keycloak takes a question and never answers, neither does the gate, for who has to be checked. Everybody else goes on.
-- **No line end** (`%0A` or `%0D`) in what is behind the question mark of `/oauth2/callback`: the gate writes what is in `error` there in its log, and somebody could add lines of their own. For the same reason only `GET` goes there, because the gate also reads what is posted.
+- **No line end** (`%0A` or `%0D`) in what is behind the question mark of `/oauth2/callback`: the gate writes what is in `error` there in its log, and somebody could add lines of their own. For the same reason only `GET` goes there, because the gate also reads what is posted. The form of `/oauth2/sign_in` has the same fault, with the name that somebody types and with `rd`, so a line end stops both.
 
 ## What to know
 
