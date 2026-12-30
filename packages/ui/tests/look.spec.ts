@@ -201,9 +201,7 @@ test('lays a see-through colour over what is under it', async ({ page }) => {
   expect(problems.join()).toContain('`--primary-foreground` on `--card` with `--primary` is');
 });
 
-test('measures the page at the worst spot of its ground, and puts it back', async ({
-  page,
-}) => {
+test('measures the page at the worst spot of its ground, and puts it back', async ({ page }) => {
   // One thin line in #777, and the rest is black.
   const ground = 'linear-gradient(90deg, transparent 100px, #777 100px 102px, transparent 102px)';
   await changeDark(page, `--ground: ${ground}, none; --card: rgb(0 0 0 / 0); --popover: #000;`);
