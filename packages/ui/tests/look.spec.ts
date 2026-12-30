@@ -20,6 +20,20 @@ for (const look of LOOKS) {
   });
 }
 
+test('marks the look and the mode of the page after going back', async ({ page }) => {
+  const marked = (name: string) => page.locator(`[name="${name}"]:checked`);
+  await openPage(page);
+  await page.getByRole('radio', { name: 'Neutral' }).check();
+  await page.waitForURL('**/*look=neutral');
+  await page.getByRole('radio', { name: 'Dark' }).check();
+
+  await page.goBack({ waitUntil: 'load' });
+
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+  await expect(marked('mode')).toHaveValue('dark');
+  await expect(marked('look')).toHaveValue('platform');
+});
+
 test('has only values and fonts in each look', async ({ page }) => {
   // The sign-in page refuses any other rule.
   for (const look of LOOKS) {

@@ -339,7 +339,14 @@
       const root = document.documentElement;
       const { elements } = document.querySelector('.switches');
 
-      elements.look.value = look;
+      const mark = () => {
+        elements.look.value = look;
+        elements.mode.value = root.dataset.mode ?? 'system';
+      };
+      mark();
+      // Again after going back, because the browser can mark what was chosen before leaving.
+      // `autocomplete="off"` does not stop that when it kept the whole page.
+      window.addEventListener('pageshow', mark);
       for (const choice of elements.look) {
         choice.onchange = () => location.assign(`?look=${choice.value}`);
       }
@@ -354,7 +361,6 @@
         delete group.dataset.keys;
       };
 
-      elements.mode.value = root.dataset.mode ?? 'system';
       // The same cookie as in mode.js, because another domain would make a second one.
       const everySite = /(^|\.)vyoh\.gg$/.test(location.hostname) ? '; domain=vyoh.gg' : '';
       for (const choice of elements.mode) {
