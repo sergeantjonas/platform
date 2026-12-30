@@ -1,6 +1,11 @@
 import { parseArgs } from 'node:util';
 import { WrongUse } from '../../platform/src/lib/run.ts';
 import { type Answers, mistakesInAnswer, usualAddress } from './answers.ts';
+import { LOOKS } from './looks.ts';
+
+const OTHERS = Object.keys(LOOKS)
+  .filter((look) => look !== 'neutral')
+  .join(', ');
 
 export const USAGE = `pnpm create @vyoh                 asks what it has to know
 pnpm create @vyoh --name hello …  does not ask what is given
@@ -10,6 +15,8 @@ pnpm create @vyoh --name hello …  does not ask what is given
   --description  one sentence about the project
   --audience     "users", or "me" for a personal tool
   --database     gives it a Postgres database; without this it has none
+  --look         the look it starts with; neutral when left out. The others are
+                 ${OTHERS}
   --email        the mail address for its commits, needed when git has none
   --packages     a checkout of the platform repo, to copy its packages into the
                  project instead of installing them from npm`;
@@ -39,6 +46,7 @@ function parse(args: string[]) {
     description: text,
     audience: text,
     database: { type: 'boolean' },
+    look: text,
     email: text,
     packages: text,
     help: { type: 'boolean', short: 'h' },
@@ -51,7 +59,10 @@ function parse(args: string[]) {
   }
 }
 
-/** What a project cannot do without. An address has a usual one, and a database is left out. */
+/**
+ * What a project cannot do without. An address has a usual one, a database is left out,
+ * and the look is neutral.
+ */
 export function neededAnswers(gitHasEmail: boolean): (keyof Answers)[] {
   return ['name', 'description', 'audience', ...(gitHasEmail ? [] : ['email' as const])];
 }
@@ -69,5 +80,6 @@ export function withoutAsking(given: Partial<Answers>, needed: (keyof Answers)[]
   if (missing.length > 0) {
     throw new WrongUse(`${missing.join('\n')}\nGive each as a flag. --help lists them.`);
   }
-  return { address: usualAddress(given.name ?? ''), database: false, ...given } as Answers;
+  const usual = { address: usualAddress(given.name ?? ''), database: false, look: 'neutral' };
+  return { ...usual, ...given } as Answers;
 }

@@ -55,7 +55,9 @@ export function Waiting() {
 function Instead({ title, children }: { title?: string; children: ReactNode }) {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center gap-4 px-5 py-12 sm:px-8">
-      {title && <h1 className="text-4xl font-semibold tracking-tight">{title}</h1>}
+      {title && (
+        <h1 className="text-4xl font-heading font-(--weight-heading) tracking-tight">{title}</h1>
+      )}
       {children}
     </main>
   );

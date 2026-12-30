@@ -1,13 +1,12 @@
 import { isUtf8 } from 'node:buffer';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
 import { dirname, extname, join, relative } from 'node:path';
 import type { Answers } from './answers.ts';
+import { hasOneMode, MANIFEST, readLook } from './looks.ts';
 
 /** Where a project gets the three packages from, as its package.json says it. */
 export type Packages = Record<'@vyoh/platform' | '@vyoh/server' | '@vyoh/ui', string>;
 
-const MANIFEST = createRequire(import.meta.url).resolve('@vyoh/create/package.json');
 const TEMPLATE = join(dirname(MANIFEST), 'template');
 // In this repo the template has its libraries installed, for the editor, and
 // someone can have run one of its scripts.
@@ -23,9 +22,10 @@ const DATABASE_FILES = [
   'src/server/notes.ts',
   'tests/notes.',
 ];
-// and not the lines that end in this, or what is in such a block in Markdown.
-const LINE = /^(.*) \/\/ database\n/gm;
-const BLOCK = /^<!-- database -->\n([\s\S]*?)^<!-- \/database -->\n/gm;
+// and not what is marked with `database`. A look with one mode has nothing of what is marked
+// with `both modes`, such as the switch, and one with two has nothing of `one mode`. A mark
+// is at the end of a line, or on a line of its own above and, with a slash, below a block.
+type Marks = Record<'database' | 'both modes' | 'one mode', boolean>;
 
 /** Whether only a project with a database gets this file of the template. */
 export const isForDatabase = (path: string) =>
@@ -39,6 +39,10 @@ export function publishedPackages(): Packages {
 
 /** Writes the files of the template into a folder, with the answers filled in. */
 export function writeTemplate(folder: string, answers: Answers, packages: Packages): void {
+  const look = readLook(answers.look);
+  // Nothing comes back for neutral, which has both modes.
+  const oneMode = hasOneMode(look['src/web/look.css'] ?? '');
+  const marks = { database: answers.database, 'both modes': !oneMode, 'one mode': oneMode };
   for (const entry of readdirSync(TEMPLATE, { recursive: true, withFileTypes: true })) {
     const from = join(entry.parentPath, entry.name);
     const path = relative(TEMPLATE, from);
@@ -49,9 +53,9 @@ export function writeTemplate(folder: string, answers: Answers, packages: Packag
     // settings of this repo.
     const to = join(folder, dirname(path), entry.name.replace(/^_/, ''));
     mkdirSync(dirname(to), { recursive: true });
-    const content = readFileSync(from);
+    const content = Buffer.from(look[path] ?? readFileSync(from));
     if (path === 'package.json') writeFileSync(to, manifest(`${content}`, answers, packages));
-    else writeFileSync(to, isUtf8(content) ? fill(path, `${content}`, answers) : content);
+    else writeFileSync(to, isUtf8(content) ? fill(path, `${content}`, answers, marks) : content);
   }
 }
 
@@ -71,10 +75,10 @@ function manifest(text: string, answers: Answers, packages: Packages): string {
   return `${JSON.stringify(file, null, 2)}\n`;
 }
 
-function fill(path: string, text: string, answers: Answers): string {
+function fill(path: string, text: string, answers: Answers, marks: Marks): string {
   const description = plain(extname(path), answers.description);
   return (
-    forDatabase(text, answers.database)
+    withoutMarks(text, marks)
       // Before the name, which it starts with.
       .replaceAll('project-name.vyoh.gg', answers.address)
       .replaceAll('project-name', answers.name)
@@ -84,8 +88,15 @@ function fill(path: string, text: string, answers: Answers): string {
   );
 }
 
-function forDatabase(text: string, database: boolean): string {
-  return text.replace(LINE, database ? '$1\n' : '').replace(BLOCK, database ? '$1' : '');
+/** Leaves out what is marked and not wanted, and the marks themselves. */
+function withoutMarks(text: string, marks: Marks): string {
+  return Object.entries(marks).reduce((rest, [mark, isWanted]) => {
+    const on = (name: string) => `^ *(?:<!-- ${name} -->|// ${name}|\\{/\\* ${name} \\*/\\})\\n`;
+    const block = new RegExp(`${on(mark)}([\\s\\S]*?)${on(`/${mark}`)}`, 'gm');
+    const line = new RegExp(`^(.*) // ${mark}\\n`, 'gm');
+    // The blocks first, because the mark above one can look like the end of a line.
+    return rest.replace(block, isWanted ? '$1' : '').replace(line, isWanted ? '$1\n' : '');
+  }, text);
 }
 
 const CHARACTERS: Record<string, Record<string, string>> = {

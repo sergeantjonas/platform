@@ -6,9 +6,9 @@ Makes a new project for `vyoh.gg`: a page, an API route, and the checks, the ima
 pnpm create @vyoh
 ```
 
-It asks for a name, an address, one sentence about the project, who it is for, and whether it needs a database. When git has no mail address for a new project, for example because it picks one by the remote, it asks for that too, and keeps it in that project's own git settings. Then it writes the project in a new folder with that name, installs it, runs `pnpm verify` and makes the first commit. Nothing leaves the machine: `pnpm platform launch` puts the project online, when it is time for that. It needs Docker, git, and Node 22 or newer. The project then gets a Node of its own.
+It asks for a name, an address, one sentence about the project, who it is for, whether it needs a database, and which look it starts with. When git has no mail address for a new project, for example because it picks one by the remote, it asks for that too, and keeps it in that project's own git settings. Then it writes the project in a new folder with that name, installs it, runs `pnpm verify` and makes the first commit. Nothing leaves the machine: `pnpm platform launch` puts the project online, when it is time for that. It needs Docker, git, and Node 22 or newer. The project then gets a Node of its own.
 
-An answer that is given as a flag is not asked. With these three it asks nothing, the address is `<name>.vyoh.gg`, and there is no database. Without a terminal they are the least it needs. When git has no mail address, `--email` belongs beside them in both cases:
+An answer that is given as a flag is not asked. With these three it asks nothing, the address is `<name>.vyoh.gg`, there is no database, and the look is neutral. Without a terminal they are the least it needs. When git has no mail address, `--email` belongs beside them in both cases:
 
 ```sh
 pnpm create @vyoh --name reading-list --description "Keeps track of my books." --audience me
@@ -21,6 +21,7 @@ pnpm create @vyoh --name reading-list --description "Keeps track of my books." -
 | `--description` | one sentence about the project                          |
 | `--audience`    | `users`, or `me` for a personal tool                    |
 | `--database`    | gives it a Postgres database; none when left out        |
+| `--look`        | the look it starts with; `neutral` when left out        |
 | `--email`       | for its commits; only needed when git has none          |
 | `--packages`    | a checkout of this repo, see below                      |
 
@@ -38,7 +39,11 @@ pnpm config set --location=global --json minimumReleaseAgeExclude '["@vyoh/*"]'
 
 ## The look
 
-A project starts with a neutral look in `src/web/look.css`, and with six questions about it in `docs/look.md`, to answer before the first screen. Its button and its switch for light and dark come from [`@vyoh/ui`](https://github.com/sergeantjonas/platform/blob/main/packages/ui/README.md), and its page tests measure whether the look can be read. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md).
+A project starts with one of seven looks: `neutral`, `ebb`, `nightjar`, `lantern`, `polder`, `verso` or `kitchen`. What each one is, is in the [README of `@vyoh/ui`](https://github.com/sergeantjonas/platform/blob/main/packages/ui/README.md#the-looks). `platform` is not offered, because it belongs to sign-in, the gate and the console.
+
+The look is in `src/web/look.css`, and `docs/look.md` has six questions about it, to answer before the first screen. With `neutral` they have no answers yet. Any other look comes with its own answers, to change to those of the project. Both files are the project's own from then on, and only the fonts stay in `@vyoh/ui`. `lantern` is only dark, so its project has no switch for light and dark, and no test of one.
+
+The button and the switch come from [`@vyoh/ui`](https://github.com/sergeantjonas/platform/blob/main/packages/ui/README.md), and the page tests measure whether the look can be read. The reasons are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md).
 
 ## With a database
 
@@ -61,7 +66,14 @@ Each file has a part of its hash in its name, because pnpm does not notice one t
 
 [`template/`](template/) holds the files of a project as they are, so the editor and Biome check them here. Do not run its scripts there: `pnpm run try` runs them in a project. The name is `project-name` there, and the sentence is "One sentence about the project." A file whose name starts with an underscore loses it in the project: npm would leave a `.gitignore` out of the package, and Biome and pnpm would take theirs as settings of this repo.
 
-The template is a project with a database. For one without, `create` leaves out the files that are listed in [`src/template.ts`](src/template.ts), the libraries that belong to them, every line that ends in `// database`, and in Markdown what is between `<!-- database -->` and `<!-- /database -->`. The markers are in no project. The first migration has a round time in its name, because the tests of `@vyoh/platform` add others before and after it.
+The template is a project with a database and a look with two modes. For one without a database, `create` leaves out the files that are listed in [`src/template.ts`](src/template.ts), the libraries that belong to them, and what is marked with `database`. For a look with one mode it leaves out what is marked with `both modes`, and for any other look what is marked with `one mode`. The marks are in no project. There are two kinds:
+
+- **A line** ends in the mark, such as `// database`.
+- **A block** has the mark on a line of its own above it, and the same with a slash below it: `<!-- database -->` and `<!-- /database -->` in Markdown, `// both modes` and `// /both modes` in code, and `{/* both modes */}` and `{/* /both modes */}` between the tags of a component.
+
+The looks are not in the template. The build copies them from `@vyoh/ui` to `looks/`, which is not in git, and a test fails when the list in [`src/looks.ts`](src/looks.ts) differs from the looks of that package.
+
+The first migration has a round time in its name, because the tests of `@vyoh/platform` add others before and after it.
 
 ## Working on it
 
@@ -69,5 +81,7 @@ The template is a project with a database. For one without, `create` leaves out 
 pnpm verify   # builds, checks the types, runs the tests, and then the line below
 pnpm run try  # makes a project of each kind with the packages as they are here, which runs its checks
 ```
+
+The tests by themselves need `pnpm run build` first, because they read `looks/`.
 
 `try` packs this package as npm would get it, and removes the projects afterwards. The pipeline runs it on every pull request.

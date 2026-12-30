@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { dates, en, zoneOfVisitor } from '@vyoh/server/dates';
 import { from } from '@vyoh/server/query';
 import { Button } from '@vyoh/ui/button';
-import { ModeSwitch } from '@vyoh/ui/mode-switch';
+import { ModeSwitch } from '@vyoh/ui/mode-switch'; // both modes
 import { NoAnswer } from '@vyoh/ui/no-answer';
 import { useRef } from 'react';
 import { helloSchema } from '../contract/hello.ts';
@@ -33,8 +33,12 @@ export function HelloPage() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-xl flex-col justify-center gap-8 px-5 py-12 sm:px-8">
       <header className="flex flex-col gap-3">
+        {/* both modes */}
         <ModeSwitch className="self-end" />
-        <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">project-name</h1>
+        {/* /both modes */}
+        <h1 className="text-4xl font-heading font-(--weight-heading) tracking-tight sm:text-5xl">
+          project-name
+        </h1>
         <p className="text-lg text-pretty text-muted-foreground">One sentence about the project.</p>
       </header>
 

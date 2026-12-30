@@ -7,7 +7,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `tailwind.css`                   | the two files below, and the names of the tokens for Tailwind                         |
 | `tokens.css`                     | the names, with a value for each that follows from the 15 of a look                   |
 | `ui.css`                         | the parts, as classes                                                                 |
-| `looks/neutral.css`              | the look that a project starts with, and the list of the 15 values                    |
+| `looks/neutral.css`              | the look of a project when nobody chooses, and the list of the 15 values              |
 | `looks/platform.css`             | the look of sign-in, the gate and the console, for the reasons in `looks/platform.md` |
 | `looks/*.css`                    | six more looks that a project can start from, each with its reasons beside it         |
 | `field`, `select`, `checkbox`    | what a form asks with, in React                                                       |
@@ -699,7 +699,7 @@ A project that wants a part to look different writes a rule on its class. The cl
 
 | Look       | Modes     | What it is                                                                       |
 | ---------- | --------- | -------------------------------------------------------------------------------- |
-| `neutral`  | both      | grey, with the font of the system. A project starts with it                      |
+| `neutral`  | both      | grey, with the font of the system. What a project has when nobody chooses        |
 | `platform` | both      | sign-in, the gate and the console. Not for another project                       |
 | `ebb`      | both      | the sea at dusk: slow and wide, with a serif for headings and buttons like pills |
 | `nightjar` | both      | letters of one width, square and close together, for lists and figures           |
@@ -710,7 +710,7 @@ A project that wants a part to look different writes a rule on its class. The cl
 
 Each but `neutral` has a brief beside it, such as `looks/ebb.md`, with for whom it is and what it should not look like.
 
-**A project copies a look, and does not import it.** Copy the file to `src/web/look.css` and the brief to `docs/look.md`, and change both from there. A release then never changes how the project looks. An import would also hide `--only-mode` from the plugin, so a page in Lantern would not be held in dark. Only the fonts stay in the package, so change their addresses in the copy:
+**A project copies a look, and does not import it.** `pnpm create @vyoh` asks which one, and makes the copy. It does not offer `platform`. For a project that is there already, copy the file to `src/web/look.css` and the brief to `docs/look.md`, and change both from there. A release then never changes how the project looks. An import would also hide `--only-mode` from the plugin, so a page in Lantern would not be held in dark. Only the fonts stay in the package, so change their addresses in the copy:
 
 ```css
 src: url("@vyoh/ui/looks/fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");

@@ -34,10 +34,19 @@ async function talkWith(gitHasEmail: boolean, given: Partial<Answers>, ...lines:
 }
 
 test('it asks for everything, and proposes the usual address', async () => {
-  const { result, said } = await talk({}, answers.name, '', answers.description, 'me', '');
+  const { result, said } = await talk({}, answers.name, '', answers.description, 'me', '', '');
   expect(result).toEqual({ ...answers, address: 'reading-list.vyoh.gg' });
   expect(said).toContain('online? (reading-list.vyoh.gg)');
   expect(said).toContain('Does it need a database? (no)');
+  expect(said).toContain('Which look does it start with? (neutral)');
+});
+
+test('it lists the looks, and takes no other', async () => {
+  const { look: _, ...rest } = answers;
+  const { result, said } = await talk(rest, 'platform', 'lantern');
+  expect(result).toEqual({ ...answers, look: 'lantern' });
+  expect(said).toContain('  lantern   one lamp in a dark room, and dark only\n');
+  expect(said).toContain('"look" is "platform". It has to be one of "neutral", "ebb",');
 });
 
 test('it takes a yes for a database, and nothing that is neither yes nor no', async () => {
@@ -51,7 +60,7 @@ test('it does not ask for what is given', async () => {
   const { address, description, ...given } = answers;
   const { result, said } = await talk(given, address, description);
   expect(result).toEqual(answers);
-  expect(said).not.toMatch(/called|for,|database/);
+  expect(said).not.toMatch(/called|for,|database|look/);
 });
 
 test('it asks for a mail address when git has none, unless it is given', async () => {
@@ -74,6 +83,7 @@ test('it says what is wrong with an answer, and asks again', async () => {
     'all',
     'users',
     'n',
+    '',
   ];
   const { result, said } = await talk({}, ...lines);
   expect(result).toMatchObject({ address: 'reading-list.vyoh.gg', audience: 'users' });
@@ -96,7 +106,7 @@ test('a name whose folder is there already is refused before the other questions
 
 test('a text that is pasted in one go loses no line', async () => {
   const pasted = `${answers.name}\n${answers.address}\nTwo\nlines.`;
-  const { result, said } = await talk({}, pasted, 'me', 'no');
+  const { result, said } = await talk({}, pasted, 'me', 'no', '');
   expect(result).toEqual({ ...answers, description: 'Two' });
   expect(said).toContain('"audience" is "lines."');
 });

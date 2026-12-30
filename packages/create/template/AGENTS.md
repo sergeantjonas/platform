@@ -55,24 +55,35 @@ What is unusual here. The README has the commands and the layout.
 - **A tab that stays open hears of a new version** through `onNewVersion` in
   `src/web/main.tsx`, which shows a message with a button. The words are the project's own.
   It does nothing in `pnpm dev`. Put a `Messages` in each dialog too, as its last child.
-- **The look is `src/web/look.css`, for the reasons in `docs/look.md`.** When the
-  answers there are still empty, ask the owner for them before the first screen.
-  Colours, fonts and corners come from the look, with classes such as `bg-card` and
-  `text-muted-foreground`: write none of your own in a component. Each colour has
-  both of its values in `light-dark()`.
-- **Buttons, fields, dialogs, rows that open and the switch for light and dark come from
-  `@vyoh/ui`.** Its README has the list. For another look, set a
-  token in `look.css` first, and otherwise write a rule on the class of the part in
-  `styles.css`. Make a part of your own only when neither is enough. A component that
-  is copied from shadcn takes on the look by itself.
+- **The look is `src/web/look.css`, for the reasons in `docs/look.md`.** When the answers
+  there are still empty, or those of the look that the project started with (its first lines
+  then say so), ask the owner for them before the first screen. Colours, fonts and corners
+  come from the look, with classes such as `bg-card` and `text-muted-foreground`: write none
+  of your own in a component. The title of a page has
+  `font-heading font-(--weight-heading)`.
+- **Buttons, fields, dialogs and rows that open come from `@vyoh/ui`.** Its README has the
+  list. For another look, set a token in `look.css` first, and otherwise write a rule on the
+  class of the part in `styles.css`. Make a part of your own only when neither is enough. A
+  component that is copied from shadcn takes on the look by itself.
 - **Icons come from `@vyoh/ui/icons`,** which has all of Lucide, and `Icon` of
   `@vyoh/ui/icon` draws them. Add no other set and draw none by hand. A button with only
   an icon is an `IconButton` with a `label`, for an icon that everyone knows. For anything
   else a word comes first.
-- **The switch for light and dark is `ModeSwitch`,** at the top of `src/web/hello.tsx`. Another
-  page needs its own. The choice counts for every page and, online, for every site under
-  `vyoh.gg`. The plugin in `vite.config.ts` sets it before anything is drawn. A look with only
-  one mode would change until the next reload: take the switch and its test out there.
+<!-- both modes -->
+- **Each colour has both of its values in `light-dark()`,** one for light and one for dark.
+- **The switch for light and dark is `ModeSwitch` of `@vyoh/ui/mode-switch`,** at the top of
+  `src/web/hello.tsx`. Another page needs its own. The choice counts for every page and,
+  online, for every site under `vyoh.gg`. The plugin in `vite.config.ts` sets it before
+  anything is drawn. A look with only one mode would change until the next reload: take the
+  switch and its test out there.
+<!-- /both modes -->
+<!-- one mode -->
+- **The look has one mode,** which `--only-mode` in `look.css` names. The plugin in
+  `vite.config.ts` holds every page in it, so a colour has one value and there is no switch
+  for light and dark. For a second mode, take `--only-mode` and its reason out, give each
+  colour both values in `light-dark()`, and add `ModeSwitch` of `@vyoh/ui/mode-switch`, with
+  a test that the choice is still there after a reload.
+<!-- /one mode -->
 - **`checkLook` in `tests/page.spec.ts` measures whether the look can be read.**
   `pnpm verify` refuses a project whose tests do not call it.
 - **Only `dependencies` reach the image.** What the server imports goes there.

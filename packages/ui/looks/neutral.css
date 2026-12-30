@@ -1,5 +1,6 @@
 /*
- * The look that a project starts with. These 15 values are what every look gives.
+ * The look that a project starts with when nobody chooses another. These 15 values are
+ * what every look gives.
  * Each colour has a value for light and one for dark.
  */
 :root {
