@@ -378,6 +378,28 @@ describe('a restore', () => {
     expect(await readFacts(directory)).toMatchObject({ failed: [] });
   });
 
+  test('fails when one of several containers does not answer', async (context) => {
+    const { expect } = context;
+    const version = 'several, and the api is never healthy, with a database';
+    const live = await damagedProject('restore-several', 2236, context, {
+      version,
+      ports: { api: 2237 },
+    });
+    const { project, directory } = live;
+    await expect.poll(() => ask(project.port), { timeout: 20_000 }).toBe(1);
+    // As after a stop between the start of the version and the look at whether it answers.
+    const askedAt = await askFor(directory, DUMP);
+    await query(project, `create database ${nameAfter(askedAt)} owner app`, 'postgres');
+    const restoring = { askedAt, startedAt: askedAt };
+    await writeFacts(directory, { lastGood: live.good, failed: [], restoring });
+    await round(project);
+    expect(await resultIn(directory)).toMatchObject({
+      result: 'failed',
+      reason: expect.stringMatching(/^on the restored database: api does not answer\./),
+    });
+    expect(await databasesOf(project)).toEqual(['app']);
+  });
+
   test('says why the migration of the live version failed', async (context) => {
     const { expect } = context;
     const version = 'fails to migrate, with a database';

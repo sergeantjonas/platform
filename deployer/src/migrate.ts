@@ -15,7 +15,7 @@ export async function migrate(
   given: GivenToMigration,
 ): Promise<'done' | 'table in use' | { fault: string }> {
   const fault = await startMigration(project, version, directory, given);
-  if (fault) return { fault: `its migration failed: ${fault}` };
+  if (fault) return { fault: `its migration failed: ${fault.reason}` };
   const exitCode = await endOf(project);
   if (exitCode === undefined) {
     return { fault: `its migration was not done within ${MIGRATION_MINUTES} minutes` };

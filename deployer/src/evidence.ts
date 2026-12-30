@@ -4,22 +4,28 @@ import { replaceFile } from './files.ts';
 // The site is down while this runs.
 const TIMEOUT_MS = 2_000;
 
-/** Keeps what is lost with a failed container: its log, exit codes and health results. */
+/** Keeps what is lost with failed containers: their logs, exit codes and health results. */
 export async function saveEvidence(
   path: string,
   reason: string,
-  container: Container | undefined,
+  containers: Container[],
 ): Promise<void> {
-  const parts = [`Failed because ${reason}.`];
-  if (container) {
-    const [stops, state, log] = await Promise.all([
-      orWhyNot(stopsOf(container.id)),
-      orWhyNot(stateOf(container.id)),
-      orWhyNot(logOf(container.id)),
-    ]);
-    parts.push(`Stops:\n${stops || 'none'}`, `Log:\n${log || 'empty'}`, `State:\n${state}`);
-  }
-  await replaceFile(path, `${parts.join('\n\n')}\n`);
+  const parts = await Promise.all(
+    containers.map(async ({ id, service }) => {
+      const [stops, state, log] = await Promise.all([
+        orWhyNot(stopsOf(id)),
+        orWhyNot(stateOf(id)),
+        orWhyNot(logOf(id)),
+      ]);
+      return [
+        ...(containers.length > 1 ? [`=== ${service} ===`] : []),
+        `Stops:\n${stops || 'none'}`,
+        `Log:\n${log || 'empty'}`,
+        `State:\n${state}`,
+      ];
+    }),
+  );
+  await replaceFile(path, `${[`Failed because ${reason}.`, ...parts.flat()].join('\n\n')}\n`);
 }
 
 const orWhyNot = (part: Promise<string>) => part.catch((error) => `could not be read: ${error}`);
