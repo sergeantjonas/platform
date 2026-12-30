@@ -35,7 +35,10 @@ export async function liveProject(
   if (faults[0].endsWith('with a database')) await prepareDatabase(project, directory, true);
   const databaseUrl = await databaseUrlIn(directory);
   await keepSecrets(directory, 1, secrets);
-  await start(project, good, directory, { limits: USUAL, databaseUrl, secrets });
+  const fault = await start(project, good, directory, { limits: USUAL, databaseUrl, secrets });
+  // Such as a port that another test has. Without this, a later deploy fails, and no
+  // message names the port.
+  if (fault) throw new Error(`${project.name}: ${fault}`);
   await writeFacts(directory, { lastGood: good, failed: [] });
   return { project, directory, good, broken: versionOf(project, 2, faults[1]) };
 }

@@ -106,7 +106,7 @@ describe.concurrent('a deploy that was killed halfway', () => {
   test('tells once that the site is down, and when it answers again', async (context) => {
     // `poll` of the one from vitest cannot tell which of the tests at this time it is in.
     const { expect } = context;
-    const live = await liveProject('answers', 2142, context, ['never healthy', 'none']);
+    const live = await liveProject('answers', 2135, context, ['never healthy', 'none']);
     const { project, directory, good } = live;
     // As after a deploy that failed, when nobody waited any longer for the one before it.
     await writeFacts(directory, { lastGood: good, failed: [2], down: true });

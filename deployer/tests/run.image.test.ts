@@ -138,7 +138,7 @@ describe.concurrent("the deployer's own image", () => {
 
   test('reports to pulse, and loses nothing while that is away', async (context) => {
     const { expect, onTestFinished } = context;
-    const project = entryOf('reported', 2140);
+    const project = entryOf('reported', 2134);
     removeAfterwards(project, onTestFinished);
     await publish(project, 'none', 'turns unhealthy', 'none, and newer');
     const pulse = await standInForPulse(context);
