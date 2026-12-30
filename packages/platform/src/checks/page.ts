@@ -8,7 +8,7 @@ import { databaseUrl, MIGRATION_FILE, MIGRATION_MINUTES, SERVICE } from '../lib/
 import { APP, type ContainerNeeds, migrationLimits } from '../lib/needs.ts';
 import { letIn, needDatabaseImage, ownDatabaseService, PASSWORD } from '../lib/postgres.ts';
 import { builtNow, type Project, readProject } from '../lib/project.ts';
-import { CheckFailed, MB, needDocker, read, run } from '../lib/run.ts';
+import { CheckFailed, idOf, MB, needDocker, read, run } from '../lib/run.ts';
 import { EXAMPLE_SECRETS } from '../lib/secrets.ts';
 import { WEB } from '../lib/servers.ts';
 import { HEALTHY_WITHIN_SECONDS, PORT, service } from '../lib/service.ts';
@@ -22,7 +22,7 @@ type Running = { name: string; id: string; url: string; memory: number };
 export async function page(share?: string): Promise<void> {
   needDocker();
   const project = readProject();
-  if (read('docker', ['image', 'inspect', '--format', '{{.Id}}', project.image]) === undefined) {
+  if (idOf(project.image) === undefined) {
     throw new CheckFailed(
       `There is no image ${project.image}. Run \`pnpm platform verify build\` first.`,
     );

@@ -17,6 +17,10 @@ writeFileSync(
   `import { test } from '@playwright/test'; test('prepares', () => {});`,
 );
 writeFileSync(
+  join(folder, 'tests/last.teardown.ts'),
+  `import { test } from '@playwright/test'; test('cleans up', () => {});`,
+);
+writeFileSync(
   join(folder, 'tests/page.spec.ts'),
   `import { test } from '@playwright/test';
    for (const name of ['a', 'b', 'c', 'd']) {
@@ -35,9 +39,13 @@ writeFileSync(
      testDir: 'tests',
      fullyParallel: process.env.IN_ORDER === undefined,
      projects: [
-       { name: 'before', testMatch: '*.setup.ts' },
+       { name: 'before', testMatch: '*.setup.ts', teardown: 'after' },
+       { name: 'after', testMatch: '*.teardown.ts' },
+       // Has no tests, so nothing is prepared for it, and \`desktop\` is one like the others.
+       { name: 'none', testMatch: 'none', dependencies: ['desktop'] },
        { name: 'phone', dependencies: ['before'] },
        { name: 'desktop' },
+       ...(process.env.UNNAMED === undefined ? [] : [{}]),
      ],
    };`,
 );
@@ -61,7 +69,7 @@ function testsOf(share: string, env: NodeJS.ProcessEnv = {}): string[] {
   ];
   return suites.flatMap(all);
 }
-const isSetup = (name: string) => name === 'before prepares';
+const isSetup = (name: string) => ['before prepares', 'after cleans up'].includes(name);
 const count = (names: string[], text: string) => names.filter((one) => one.includes(text)).length;
 
 test('every test is in one share, and those of a loop are spread', () => {
@@ -78,11 +86,20 @@ test('every test is in one share, and those of a loop are spread', () => {
       expect(names.includes(`${project} one`)).toBe(names.includes(`${project} two`));
     }
     // Another project needs it, so it runs wherever that one does.
-    expect(names.some(isSetup)).toBe(names.some((name) => name.startsWith('phone')));
+    expect(names.filter(isSetup)).toHaveLength(2);
   }
 });
 
 test('a file whose tests run in order stays whole, and a share can be empty', () => {
   const shares = ['1/3', '2/3', '3/3'].map((share) => testsOf(share, { IN_ORDER: 'yes' }));
   expect(shares.map((names) => names.filter((name) => !isSetup(name)).length)).toEqual([10, 10, 0]);
+  // Only the first has the tests that something is prepared for.
+  expect(shares.map((names) => names.filter(isSetup).length)).toEqual([2, 0, 0]);
+});
+
+test('a project without a name is dealt out too', () => {
+  const shares = ['1/2', '2/2'].map((share) => testsOf(share, { UNNAMED: 'yes' }));
+  const unnamed = shares.flat().filter((name) => name.startsWith(' '));
+  expect(unnamed).toHaveLength(10);
+  expect(new Set(unnamed).size).toBe(10);
 });

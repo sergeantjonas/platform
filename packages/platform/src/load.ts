@@ -1,6 +1,5 @@
 import { readProject } from './lib/project.ts';
-import { CheckFailed, needDocker, run, WrongUse } from './lib/run.ts';
-import { idOf } from './save.ts';
+import { CheckFailed, idOf, needDocker, run, WrongUse } from './lib/run.ts';
 
 /**
  * Reads the image that `save` wrote, and stops when it is not the one with this id. The

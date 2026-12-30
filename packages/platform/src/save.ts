@@ -4,7 +4,7 @@ import { appendFileSync, createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { createZstdCompress } from 'node:zlib';
 import { readProject } from './lib/project.ts';
-import { CheckFailed, needDocker, read, WrongUse } from './lib/run.ts';
+import { CheckFailed, idOf, needDocker, WrongUse } from './lib/run.ts';
 
 /**
  * Writes the image that `verify` built for the checked-out commit to a file, so that
@@ -28,7 +28,3 @@ export async function save(args: string[]): Promise<void> {
   if (outputs) appendFileSync(outputs, `id=${id}\n`);
   console.log(`Saved ${image}\nId: ${id}`);
 }
-
-/** What Docker makes from everything that is in the image. */
-export const idOf = (image: string) =>
-  read('docker', ['image', 'inspect', '--format', '{{.Id}}', image]);

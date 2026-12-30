@@ -14,7 +14,7 @@ export default class Deal implements Reporter {
     const { shard } = config;
     if (shard === null) return;
     testRun.skipSharding();
-    const always = runsForOthers(config);
+    const always = runsForOthers(config, suite);
     const dealt = Array.from({ length: shard.total }, () => 0);
     for (const project of suite.suites) {
       if (always.has(project.title)) continue;
@@ -38,14 +38,24 @@ export default class Deal implements Reporter {
   }
 }
 
-/** The projects that prepare or clean up for another one. Playwright runs those in every share. */
-function runsForOthers({ projects }: FullConfig): Set<string> {
-  return new Set(
-    projects.flatMap(({ dependencies, teardown }) => [
-      ...dependencies,
-      ...(teardown === undefined ? [] : [teardown]),
-    ]),
-  );
+/**
+ * The projects that prepare or clean up for one that has tests here. Playwright runs those
+ * in every share, and refuses a change in them.
+ */
+function runsForOthers({ projects }: FullConfig, suite: Suite): Set<string> {
+  const withTests = suite.suites.filter((project) => project.allTests().length > 0);
+  const found = new Set<string>();
+  const addOthersOf = (name: string): void => {
+    for (const { dependencies, teardown } of projects.filter((one) => one.name === name)) {
+      for (const other of teardown === undefined ? dependencies : [...dependencies, teardown]) {
+        if (found.has(other)) continue;
+        found.add(other);
+        addOthersOf(other);
+      }
+    }
+  };
+  for (const { title } of withTests) addOthersOf(title);
+  return found;
 }
 
 /** The outermost part of its file whose tests run one after the other, if it is in one. */

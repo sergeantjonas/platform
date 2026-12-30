@@ -226,6 +226,17 @@ test(
   4 * MINUTES,
 );
 
+test('tests that are in no parts of their own are in `checks`', () => {
+  const settings = readFileSync(join(project.folder, 'platform.jsonc'), 'utf8');
+  // The setup fails, and the number of checks is there already.
+  const checksWith = (more: string) => {
+    project.write('platform.jsonc', settings.replace('{', `{ ${more},`));
+    return verify('--part', 'checks').output;
+  };
+  expect(checksWith('"pageParts": 2')).toContain('1/6 The setup');
+  expect(checksWith('"pageParts": 2, "testParts": 2')).toContain('1/5 The setup');
+});
+
 test('a project with tests in parts gets another pipeline', () => {
   const file = readFileSync(join(project.folder, 'platform.jsonc'), 'utf8');
   project.run('platform', 'update');

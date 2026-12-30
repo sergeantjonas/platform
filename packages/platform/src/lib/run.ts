@@ -54,6 +54,10 @@ export function read(
   return result.status === 0 ? result.stdout.trim() : undefined;
 }
 
+/** The id that Docker makes from all that is in an image, if it has that image. */
+export const idOf = (image: string) =>
+  read('docker', ['image', 'inspect', '--format', '{{.Id}}', image]);
+
 export function needDocker(): void {
   if (read('docker', ['version', '--format', '{{.Server.Version}}'], 'show') === undefined) {
     throw new CheckFailed(
