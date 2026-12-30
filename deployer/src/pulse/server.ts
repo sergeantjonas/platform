@@ -108,14 +108,15 @@ export const judgeDisk = (free: number): Fact['data'] =>
 
 /**
  * Whether a container is in the hands of the deployer: it is a new version in its first
- * minute or one that broke, the site could not be brought back, or a restore stopped it.
+ * minute or one that broke, the site could not be brought back, or it was stopped for a
+ * restore or a swap.
  */
 function itsDeployTells({ name, deployNumber }: Container, factsOf: Map<string, Facts>): boolean {
   const [project = '', own] = name.split('/');
   const facts = factsOf.get(project);
   if (!facts || own === SERVICE) return false;
   const isLive = facts.lastGood !== null && facts.lastGood.deployNumber === deployNumber;
-  return !isLive || Boolean(facts.down || facts.stoppedToRestore);
+  return !isLive || Boolean(facts.down || facts.stoppedToRestore || facts.stoppedToSwap);
 }
 
 const numbersOf = ({ deployNumber, commit }: Version) => ({ deployNumber, commit });

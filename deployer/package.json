@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node ../images/build.ts",
-    "test": "pnpm run build && vitest run",
+    "test": "pnpm run build && vitest run --maxWorkers=4",
     "verify": "tsc && pnpm run test",
     "verify:part": "tsc && node tests/verify-part.ts",
     "verify:image": "pnpm run build && vitest run .image.test.ts",

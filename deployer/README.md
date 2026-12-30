@@ -11,7 +11,7 @@ pnpm run push  # uploads the image that verify built; the pipeline does this
 
 Run these in this folder. The formatting, and the versions of Node and the tools, belong to the whole repo: see its [`README.md`](../README.md).
 
-The tests need Docker and git and take about five minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2130 to 2199. Everything they make is called `deployer-test-…` and is removed afterwards.
+The tests need Docker and git and take about five minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2110 to 2199. Everything they make is called `deployer-test-…` and is removed afterwards.
 
 A test that uses the deployer's own image is in a file that ends in `.image.test.ts`. The pipeline runs those in the job that builds the image, and the others at the same time in two jobs without that image, in the parts of `tests/verify-part.ts`. Those two take the Docker command and Compose from the image that the [`Dockerfile`](Dockerfile) names, so an update of them is tested too. On a laptop those tests use the laptop's own. After a merge another job uploads the image that was tested, and stops when it has another id.
 
@@ -42,7 +42,7 @@ The list of projects is `projects.json` on the `main` branch of a repo of its ow
 ```
 
 - **`server`** is `vyoh` when it is left out. The names that it can have are in [`servers.ts`](../packages/platform/src/lib/servers.ts), and any other one is a mistake. So for a new server, first give every deployer a version that knows its name.
-- **`ports`** takes the place of `port` for a project with several containers. It has a port for each, by its name, and the address leads to `web`. A version with a single container gets the port of `web`. This deployer does not start several containers yet: such a version waits, and the log says why. The other projects go on.
+- **`ports`** takes the place of `port` for a project with several containers. It has a port for each, by its name, and the address leads to `web`. A version with a single container gets the port of `web`, and a port without a container does nothing. So when a project gets fewer containers, leave their ports on the list until the smaller version is live: without them the version before it cannot come back. A version with a container that has no port waits, and the log says which one: `cannot start 12 yet: the list has no port for api`. The other projects go on.
 - **A name, an address, a repo and a port** may be there once, also when the projects are on two servers. Moving a project to another server is work by hand, because its database stays where it is.
 
 `audience` is `users`, or `me` for a project that is only for the owner. The deployer refuses anything else. It passes it on to pulse, in the report of every minute, and [registers](#the-gates) the projects for `me` at Keycloak. The script in `infra` that tells nginx about the projects reads it, from `projects.json` in the deployer's `/state`.
@@ -81,22 +81,33 @@ A version with another value in the second one is refused. The third one looks l
 }
 ```
 
-- **Memory** is in MB. A container gets at most 2048 MB and 4 cores. The migration has the limits of the container with the database.
+- **Memory** is in MB. A container gets at most 2048 MB and 4 cores. The migration has the limits of the container with the database, and of several those of the one with the most memory.
 - **`secrets`** are only names (see [Secrets](#secrets)). **`databaseMemory`** is only there with a database.
-- **Several containers** each have a name of their own, and in `start` the command that they run. This deployer cannot start them yet.
-- **What this deployer cannot do yet** waits for a newer one: several containers, a `start`, and another `databaseMemory` than 256. The log says so, and the version that runs goes on.
+- **Several containers** each have a name of their own, and in `start` the command that they run (see [Several containers](#several-containers)). One of them has to be called `web`, or `app` for a project with one, and none `database`.
+- **What this deployer cannot do yet** waits for a newer one: another `databaseMemory` than 256. The log says so, and the version that runs goes on.
 - **Without this label** an image runs as `app`, with 256 MB, one core and no secrets, as before there was one.
 - **Another format,** a larger limit, a field that it does not know and anything that cannot be read are refused.
 - **A deployer from before commit `39260f7`** does not look at this label. It runs every image with 256 MB and one core. One from before `2915e8e` gives no secrets. So do not go back to such a deployer while a live version names a secret or needs more memory: it would run without them, also after the newer deployer is back, until the next deploy.
 
 ## What it tells a project
 
-| Variable        | Holds                                             | In                                |
-| --------------- | ------------------------------------------------- | --------------------------------- |
-| `DEPLOY_NUMBER` | the number of the deploy, which `/health` reports | every container                   |
-| `DATABASE_URL`  | the address of its database, with the password    | every container, with a database  |
-| `DEPLOY_CHECK`  | `true`: another version is live beside this one   | the check container only          |
-| each secret     | its value, under the name that the image gives    | every container but the migration |
+| Variable        | Holds                                             | In                                                 |
+| --------------- | ------------------------------------------------- | -------------------------------------------------- |
+| `DEPLOY_NUMBER` | the number of the deploy, which `/health` reports | every container                                    |
+| `DATABASE_URL`  | the address of its database, with the password    | those that ask for the database, and the migration |
+| `DEPLOY_CHECK`  | `true`: another version is live beside this one   | those of the check only                            |
+| each secret     | its value, under the name that the image gives    | those that name it, and never the migration        |
+
+## Several containers
+
+A version can have more than one container, all from the same image and each with its own command. They find each other by name, as in `http://api:3000`.
+
+- **The check** starts all of them together on a network of their own, so the new `web` talks to the new `api`. All have to be healthy within 30 seconds, or nothing is replaced. The reason says which one was not: `api was not healthy within 30 seconds`.
+- **The swap** replaces all of them at the same time. They are away until the slowest has stopped and the new ones have started. A container that the next version does not have is stopped and removed first, because it can have the port that the next one needs. So the site is away a bit longer when a project goes from one container to several, or back.
+- **When that is cut off,** the next round finishes the swap if a container of the new version is there. Otherwise it brings back all of the last good version, before it asks GitHub anything.
+- **The database** is only in reach of the containers that ask for it. When several do, those of the old and the new version share its network during the check. Each still finds its own, because Docker looks there last. Only while the `api` of one version does not run can its `web` reach the other one.
+- **The watch does not cover all of them yet.** It follows only the container that the address leads to, and so does the question whether a version came back. `failed-<number>.txt` has the log of one container, which can be another than the one that broke. That is why `pnpm platform deploy` and `launch` still refuse a project with several containers.
+- **An older deployer** lets such a version wait. When one is live already, it cannot bring that back, so do not go back to one then.
 
 ## Secrets
 
@@ -171,7 +182,7 @@ A project for `me` is behind [the gate](../gate) of its server, and Keycloak sen
 | ------------------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
 | `gg.vyoh.server`    | every minute                                                                       | less than 25 GB of disk is free                                                                       |
 | `gg.vyoh.container` | when one turned bad, and when it is good again                                     | it restarted three times in an hour, or did not run in two looks in a row though Docker has to run it |
-| `gg.vyoh.deploy`    | for every line in the history                                                      | the deploy failed, it waits for a secret, or the site could not be brought back                       |
+| `gg.vyoh.deploy`    | for every line in the history                                                      | the deploy failed, it waits for a secret or a port, or the site could not be brought back             |
 | `gg.vyoh.restore`   | for a day after a dump took the place of a database                                | never: who asked for a restore sees that on the laptop                                                |
 | `gg.vyoh.way-out`   | when it is known whether a [way out](#watching-pulse) works, and when that changes | it did not work for an hour                                                                           |
 
@@ -318,7 +329,7 @@ The backup of 2026-12-27 02:30 UTC FAILED.
 A deploy that was overtaken by a newer one before it had a result has no line in the history. When a number has two lines, the last one counts. The result in a line is one of these:
 
 - **`live`** and **`failed`,** once for each deploy.
-- **`waits`:** it names a secret that this server cannot open yet.
+- **`waits`:** it names a secret that this server cannot open yet, or the list has no port for one of its containers.
 - **`down`:** the last good version could not be brought back, and the site is down. **`back`** comes after it when that did work later.
 
 `failed`, `waits` and `down` have a `reason`. Lines from before 2026-12-28 have none.
@@ -333,7 +344,7 @@ A deploy that was overtaken by a newer one before it had a result has no line in
 | `projects.json`                 | the same with only the projects of this server, for the script that tells nginx about them                 |
 | `<name>/facts.json`             | the last good version, the deploy numbers that failed, and what a deploy or a restore without a result did |
 | `<name>/compose.yaml`           | the Compose file of the version that runs                                                                  |
-| `<name>/check.yaml`             | the same for the check container                                                                           |
+| `<name>/check.yaml`             | the same for its check                                                                                     |
 | `<name>/migrate.yaml`           | the same for its migration                                                                                 |
 | `<name>/database.yaml`          | the same for its database                                                                                  |
 | `<name>/database-password`      | the password of its database: a new one is made when it is lost                                            |

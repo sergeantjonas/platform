@@ -25,7 +25,12 @@ const FAULTS = [
   'never ends its migration, with a database',
   'none, with too much memory',
   'none, in a new format',
-  'none, with two containers',
+  'several',
+  'several, and the api is slow to stop',
+  'several, and the api is never healthy',
+  'several, and the api cannot start',
+  'several, and the api with a secret, with a database',
+  'several, and all with a database',
   'none, with limits, with a database',
   'none, with more memory for it, with a database',
   'none, with a secret',
@@ -112,11 +117,37 @@ export default function setup(project: TestProject) {
 
 const app = { memory: 256, cpus: 1, database: false, secrets: [] };
 const limits = { memory: 320, cpus: 1.5 };
+const OWN = 'node server.mjs none';
+/** Only healthy when it reaches an `api` of its own version. */
+const web = { ...app, start: 'node server.mjs "asks the api"' };
+const several = (fault: string) => ({
+  format: 1,
+  containers: { web, api: { ...app, start: `node server.mjs "${fault}"` } },
+});
 /** What the image says that it needs. The others are from before there was such a label. */
 const NEEDS: Partial<Record<Fault, object>> = {
   'none, with too much memory': { format: 1, containers: { app: { ...app, memory: 4096 } } },
   'none, in a new format': { format: 2, containers: { app } },
-  'none, with two containers': { format: 1, containers: { web: app, api: app } },
+  several: several('none'),
+  'several, and the api is slow to stop': several('is slow to stop'),
+  'several, and the api is never healthy': several('never healthy'),
+  'several, and the api cannot start': {
+    format: 1,
+    containers: { web, api: { ...app, start: 'no-such-program' } },
+  },
+  'several, and the api with a secret, with a database': {
+    format: 1,
+    containers: {
+      web,
+      api: { ...app, ...limits, start: OWN, database: true, secrets: ['API_KEY'] },
+    },
+    databaseMemory: 256,
+  },
+  'several, and all with a database': {
+    format: 1,
+    containers: { web: { ...web, database: true }, api: { ...app, start: OWN, database: true } },
+    databaseMemory: 256,
+  },
   'none, with limits, with a database': {
     format: 1,
     containers: { app: { ...app, ...limits, database: true } },

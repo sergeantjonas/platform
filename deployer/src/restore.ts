@@ -15,7 +15,7 @@ import { madeAt, nameOf, restoreDump } from './dump.ts';
 import { saveEvidence } from './evidence.ts';
 import { type Restoring, replaceFile, writeFacts } from './files.ts';
 import { migrate } from './migrate.ts';
-import { appIn } from './needs.ts';
+import { migrationLimitsIn } from './needs.ts';
 import { endLeftovers, hasDatabase, makeDatabase, putInPlace, removeDatabase } from './swap.ts';
 import { waitForAnswer } from './watch.ts';
 
@@ -228,7 +228,7 @@ async function fill(job: Job, container: string, dump: string): Promise<void> {
   checkTime();
   const labels = await labelsOf(lastGood.image);
   if (!labels) throw new Error(`the image of ${lastGood.deployNumber} is not here`);
-  const { memory, cpus } = appIn(labels);
+  const limits = migrationLimitsIn(labels);
 
   log(`restoring ${dump}`);
   await makeDatabase(container, RESTORED);
@@ -242,7 +242,7 @@ async function fill(job: Job, container: string, dump: string): Promise<void> {
   log(`migrating the restored database for ${lastGood.deployNumber}`);
   const url = new URL((await databaseUrlIn(directory)) ?? '');
   url.pathname = `/${RESTORED}`;
-  const given = { limits: { memory, cpus }, databaseUrl: url.href };
+  const given = { limits, databaseUrl: url.href };
   const migrated = await migrate(project, lastGood, directory, given);
   const composeProject = migrateNameOf(project);
   if (migrated !== 'done') {

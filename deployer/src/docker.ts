@@ -92,6 +92,8 @@ export type Labels = {
 
 export type Container = Labels & {
   id: string;
+  /** Its own name in its version, such as `web`. */
+  service: string;
   image: string;
   /** The address it was started with. */
   databaseUrl: string | undefined;
@@ -110,7 +112,7 @@ const DATABASE_URL = 'DATABASE_URL=';
 
 /**
  * Finds the containers the deployer made, by their labels. An interrupted swap
- * leaves one under another name, and then there are two.
+ * leaves one under another name, and then there are two with the same service.
  */
 export async function containersOf(
   composeProject: string,
@@ -134,6 +136,7 @@ export async function containersOf(
   // biome-ignore lint/suspicious/noExplicitAny: Docker's own shape, read once here.
   return JSON.parse(inspected).map((container: any) => ({
     id: container.Id,
+    service: container.Config.Labels['com.docker.compose.service'] ?? '',
     image: container.Config.Image,
     ...readLabels(container.Config.Labels),
     databaseUrl: container.Config.Env?.find((one: string) => one.startsWith(DATABASE_URL))?.slice(

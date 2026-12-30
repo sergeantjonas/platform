@@ -33,7 +33,7 @@ export function parseSite(content: string): Pick<Project, 'name' | 'address'> {
 
 /**
  * Whether the project has several containers, by the text of its file. The deployer
- * starts only one, and would let such a version wait for ever.
+ * starts them, but follows only `web` after that, so a broken one would stay.
  */
 export function hasSeveral(content: string): boolean {
   try {
@@ -43,7 +43,7 @@ export function hasSeveral(content: string): boolean {
   }
 }
 
-export const SEVERAL = `${PROJECT_FILE} names several containers, and the server cannot start those yet. \`pnpm verify\` works, and going online waits for a newer version of the platform.`;
+export const SEVERAL = `${PROJECT_FILE} names several containers, and the server does not watch all of those yet. \`pnpm verify\` works, and going online waits for a newer version of the platform.`;
 
 /** Takes the comments out, and then the commas that have nothing behind them. */
 function withoutComments(text: string): string {

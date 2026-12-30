@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { describe, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { databaseUrlIn } from '../src/database.ts';
 import { deploy, type Project, type Version } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
+import { faultInNeeds } from '../src/needs.ts';
 import { appsOf, liveProject } from './halfway.ts';
 import { folders, publish, versionOf } from './projects.ts';
 import { ask } from './visitor.ts';
@@ -50,15 +51,12 @@ describe.concurrent('what an image asks for', () => {
     expect(await limitsOf(project)).toEqual({ memory: 320, withSwap: 320, cpus: 1.5 });
   });
 
-  test('waits for a newer deployer when this one cannot do it yet', async (context) => {
+  test('waits for a port, or for a newer deployer when this one cannot do it yet', async (context) => {
     const { expect } = context;
     const { project, directory } = await liveProject('too-new', 2141, context);
     const before = await appsOf(project);
     const waits = [
-      [
-        'none, with two containers',
-        'its image has web and api, and this deployer starts one container, called app',
-      ],
+      ['several', 'the list has no port for api'],
       [
         'none, with more memory for it, with a database',
         'its image asks for 1024 MB for its database, and this deployer gives 256',
@@ -69,7 +67,7 @@ describe.concurrent('what an image asks for', () => {
       const wanted = versionOf(project, index + 2, fault);
       const { outcome, said } = await deployAndListen(project, wanted);
       expect(outcome).toEqual({ result: 'not yet', reason, running: 1 });
-      expect(said).toContain(`cannot run ${index + 2} yet: ${reason}`);
+      expect(said).toContainEqual(expect.stringMatching(`${index + 2} yet: ${reason}`));
       // It is no failure, so the next round looks at it again.
       expect((await deployAndListen(project, wanted)).outcome).toEqual(outcome);
     }
@@ -99,4 +97,16 @@ describe.concurrent('what an image asks for', () => {
     });
     expect(await ask(project.port)).toBe(1);
   });
+});
+
+test.each([
+  [['web', 'database'], 'its image has a container called database'],
+  [['api', 'worker'], 'its image has api and worker, and the address needs one called web or app'],
+  [['web', 'app'], 'its image has web and app, and the address needs one called web or app'],
+  [['web', 'api'], undefined],
+])('of the containers %j it says %j', (names, fault) => {
+  const container = { memory: 256, cpus: 1, database: false, secrets: [] };
+  const containers = Object.fromEntries(names.map((name) => [name, container]));
+  const needs = JSON.stringify({ format: 1, containers });
+  expect(faultInNeeds({ commit: '', database: '', needs })).toBe(fault);
 });

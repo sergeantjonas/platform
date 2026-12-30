@@ -2,7 +2,9 @@ import { createServer } from 'node:http';
 import { connect } from 'node:net';
 
 // Later than a check takes, so these versions only break once they are live.
-const { FAULT, COMMIT, DEPLOY_NUMBER, DATABASE_URL } = process.env;
+const { COMMIT, DEPLOY_NUMBER, DATABASE_URL } = process.env;
+// Behind the command, for an image with several containers.
+const FAULT = process.argv[2] ?? process.env.FAULT;
 const BREAKS_AFTER_MS = 6_000;
 let broken = FAULT === 'never healthy';
 
@@ -27,9 +29,26 @@ function databaseAnswers() {
   });
 }
 
+/** Whether the container `api` is there, and of the same version as this one. */
+async function apiIsOurs() {
+  if (FAULT !== 'asks the api') return true;
+  try {
+    // Within the three seconds that Docker gives a health check.
+    const signal = AbortSignal.timeout(2_500);
+    const answer = await fetch('http://api:3000/health', { signal });
+    const { deployNumber } = await answer.json();
+    if (deployNumber === Number(DEPLOY_NUMBER)) return true;
+    console.error(`the api is of ${deployNumber}`);
+  } catch (error) {
+    console.error(`no answer from the api: ${error.message}`);
+  }
+  return false;
+}
+
 const server = createServer(async (_request, response) => {
   if (broken && FAULT === 'hangs') return;
-  const status = broken ? 500 : (await databaseAnswers()) ? 200 : 503;
+  const isReady = (await databaseAnswers()) && (await apiIsOurs());
+  const status = broken ? 500 : isReady ? 200 : 503;
   response.writeHead(status, { 'content-type': 'application/json' });
   response.end(JSON.stringify({ commit: COMMIT, deployNumber: Number(DEPLOY_NUMBER) }));
 });

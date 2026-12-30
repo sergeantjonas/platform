@@ -1,10 +1,11 @@
 import { join } from 'node:path';
 import { MIGRATION_FILE } from '../../packages/platform/src/lib/database.ts';
-import type { Limits } from '../../packages/platform/src/lib/needs.ts';
+import { APP, type ContainerNeeds, type Limits } from '../../packages/platform/src/lib/needs.ts';
 import { PORT, service } from '../../packages/platform/src/lib/service.ts';
 import type { Project, Version } from './deploy.ts';
 import { containersOf, DEPLOY_NUMBER_LABEL, DockerRefused, docker } from './docker.ts';
 import { PRIVATE, replaceFile } from './files.ts';
+import { whichOf } from './needs.ts';
 import type { Secrets } from './secrets.ts';
 
 type Service = { environment: Record<string, string>; [part: string]: unknown };
@@ -18,11 +19,15 @@ export const databaseNameOf = (project: Project) => `${project.name}_database`;
 
 /** What a version gets to run with. */
 export type Given = {
-  limits: Limits;
+  /** By name, each with its port on the server. */
+  containers: Record<string, ContainerNeeds & { port: number }>;
   /** The address of its database, with the password. */
   databaseUrl?: string | undefined;
+  /** Of all its containers together. Each gets only those that it names. */
   secrets: Secrets;
 };
+
+export type GivenToMigration = { limits: Limits; databaseUrl: string | undefined };
 
 // The values are in no Compose file. Compose fills them in from its environment, as
 // they are, so a dollar or a line in one means nothing to it. Not under their own
@@ -37,59 +42,89 @@ const valuesFor = (secrets: Secrets) =>
 /** Set in a check container only, for work that must not run beside the version that is live. */
 const CHECK = 'DEPLOY_CHECK';
 
-/** What every project gets, with the number that tells which deploy a container is. */
+/** What every container gets, with the number that tells which deploy it is of. */
 function serviceOf(version: Version, limits: Limits) {
   const labels = { [DEPLOY_NUMBER_LABEL]: String(version.deployNumber) };
   return { ...service(version, limits), labels };
 }
 
-/** The Compose file of a version. With a database, it joins that network beside its own. */
+/** Lets a container reach the database, over a network beside the ones that it has. */
+function withDatabase(app: Service, databaseUrl: string | undefined, networks: string[]): Service {
+  if (databaseUrl === undefined) throw new Error('the address of its database is not known');
+  const environment = { ...app.environment, DATABASE_URL: databaseUrl };
+  return { ...app, environment, networks: [...networks, 'database'] };
+}
+
+const databaseNetwork = (project: Project) => ({
+  networks: { database: { name: databaseNameOf(project), external: true } },
+});
+
+/**
+ * The Compose file of a version. Its containers find each other by name in the normal
+ * network of the file, and only those that ask for the database are in that network too.
+ * Two versions can be in there at once. Docker looks for a name in it last, because it
+ * has no way out, so each version finds its own containers first.
+ */
 function fileOf(
   name: string,
-  app: Service,
   project: Project,
-  databaseUrl: string | undefined,
-  networks = ['default', 'database'],
+  version: Version,
+  { containers, databaseUrl, secrets }: Given,
+  more: (port: number) => { environment?: Record<string, string>; [part: string]: unknown },
 ): ComposeFile {
-  if (databaseUrl === undefined) return { name, services: { app } };
-  const environment = { ...app.environment, DATABASE_URL: databaseUrl };
+  const services = Object.entries(containers).map(([container, needs]) => {
+    const { port, start, database } = needs;
+    const base = serviceOf(version, needs);
+    const own = Object.entries(secrets).filter(([secret]) => needs.secrets.includes(secret));
+    const { environment, ...rest } = more(port);
+    const app = {
+      ...base,
+      ...(start !== undefined && { command: start }),
+      environment: {
+        ...namesFor(Object.fromEntries(own)),
+        ...base.environment,
+        ...environment,
+      },
+      ...rest,
+    };
+    return [container, database ? withDatabase(app, databaseUrl, ['default']) : app];
+  });
+  const hasDatabase = Object.values(containers).some(({ database }) => database);
   return {
     name,
-    services: { app: { ...app, environment, networks } },
-    networks: { database: { name: databaseNameOf(project), external: true } },
+    services: Object.fromEntries(services),
+    ...(hasDatabase && databaseNetwork(project)),
   };
 }
 
 /** Starts a version beside the running one, where no visitor can reach it. */
-export function startCheck(
-  project: Project,
-  version: Version,
-  directory: string,
-  { limits, databaseUrl, secrets }: Given,
-) {
-  const app = serviceOf(version, limits);
-  const environment = { ...namesFor(secrets), ...app.environment, [CHECK]: 'true' };
-  const file = fileOf(checkNameOf(project), { ...app, environment }, project, databaseUrl);
-  return up(join(directory, 'check.yaml'), file, version, secrets);
+export function startCheck(project: Project, version: Version, directory: string, given: Given) {
+  const more = () => ({ environment: { [CHECK]: 'true' } });
+  const file = fileOf(checkNameOf(project), project, version, given, more);
+  return up(join(directory, 'check.yaml'), file, version, given.secrets);
 }
 
 /**
- * Starts the migration of a version, with the same limits as the version itself.
- * It gets no secrets: it only has to change the database.
+ * Starts the migration of a version, once for all of its containers. It gets no
+ * secrets: it only has to change the database.
  */
 export function startMigration(
   project: Project,
   version: Version,
   directory: string,
-  { limits, databaseUrl }: Omit<Given, 'secrets'>,
+  { limits, databaseUrl }: GivenToMigration,
 ) {
   const app = {
     ...serviceOf(version, limits),
     command: ['node', MIGRATION_FILE],
     healthcheck: { disable: true },
   };
-  // It needs nothing but the database, and a network of its own takes time to make.
-  const file = fileOf(migrateNameOf(project), app, project, databaseUrl, ['database']);
+  const file = {
+    name: migrateNameOf(project),
+    // It needs nothing but the database, and a network of its own takes time to make.
+    services: { [APP]: withDatabase(app, databaseUrl, []) },
+    ...databaseNetwork(project),
+  };
   return up(join(directory, 'migrate.yaml'), file, version);
 }
 
@@ -103,26 +138,22 @@ export async function start(
   project: Project,
   version: Version,
   directory: string,
-  { limits, databaseUrl, secrets }: Given,
+  given: Given,
 ): Promise<string | undefined> {
-  const base = serviceOf(version, limits);
-  const app = {
-    ...base,
-    environment: { ...namesFor(secrets), ...base.environment },
-    ports: [`127.0.0.1:${project.port}:${PORT}`],
+  const file = fileOf(project.name, project, version, given, (port) => ({
+    ports: [`127.0.0.1:${port}:${PORT}`],
     // Back after a crash or a reboot, unless the deployer stopped it.
     restart: 'unless-stopped',
-  };
-  const file = fileOf(project.name, app, project, databaseUrl);
+  }));
   const path = join(directory, 'compose.yaml');
-  const fault = await up(path, file, version, secrets);
+  const fault = await up(path, file, version, given.secrets);
   if (fault !== undefined) return fault;
-  // When an earlier call was cut off while it replaced the container, there are
-  // two. Compose from 5.7.0 to at least 5.8.1 then removes the old one, does not
+  // When an earlier call was cut off while it replaced a container, there are
+  // two of it. Compose from 5.7.0 to at least 5.8.1 then removes the old one, does not
   // start the new one, and says that all went well. The next time it starts it.
   const containers = await containersOf(project.name);
   if (!containers.some((one) => one.status === 'created')) return undefined;
-  return up(path, file, version, secrets);
+  return up(path, file, version, given.secrets);
 }
 
 export async function composeUp(
@@ -156,6 +187,6 @@ async function up(
     // Docker did not get as far as starting it: there is no room, or no free
     // network. That is not the version's fault.
     if (!tried) throw error;
-    return `it could not start: ${tried.error}`;
+    return `${whichOf(tried.service)} could not start: ${tried.error}`;
   }
 }
