@@ -201,7 +201,9 @@ test('lays a see-through colour over what is under it', async ({ page }) => {
   expect(problems.join()).toContain('`--primary-foreground` on `--card` with `--primary` is');
 });
 
-test('measures the page at the worst spot of its ground', async ({ page }) => {
+test('measures the page at the worst spot of its ground, and puts it back', async ({
+  page,
+}) => {
   // One thin line in #777, and the rest is black.
   const ground = 'linear-gradient(90deg, transparent 100px, #777 100px 102px, transparent 102px)';
   await changeDark(page, `--ground: ${ground}, none; --card: rgb(0 0 0 / 0); --popover: #000;`);
@@ -213,8 +215,19 @@ test('measures the page at the worst spot of its ground', async ({ page }) => {
     document.body.append(dialog);
     dialog.showModal();
   });
+  await page.addStyleTag({ content: 'html, body { height: 100%; } body { overflow: auto; }' });
+  await page.evaluate(() => window.scrollTo(0, 100));
+  const state = () =>
+    page.evaluate(() => [
+      window.scrollY,
+      document.adoptedStyleSheets.length,
+      document.querySelectorAll('body > [popover]').length,
+    ]);
+  const before = await state();
+  expect(before[0]).toBe(100);
 
   const problems = await checkLook(page);
+  expect(await state()).toEqual(before);
   for (const ground of ['background', 'card']) {
     expect(problems).toContain(
       `In dark, \`--foreground\` on \`--${ground}\` is 4.47 to 1 at the worst spot of \`--ground\`. Text needs 4.5.`,

@@ -210,7 +210,7 @@ async function readBothModes(page: Page) {
 
 /** The ground of the page as large as the window, on its background. */
 async function takePictureOfGround(page: Page, mode: Mode): Promise<string> {
-  const cover = await page.evaluateHandle((mode) => {
+  const putBack = await page.evaluateHandle((mode) => {
     const cover = document.createElement('div');
     cover.dataset.mode = mode;
     // Above everything, also a dialog that is open, and free of the page's own rules.
@@ -223,11 +223,27 @@ async function takePictureOfGround(page: Page, mode: Mode): Promise<string> {
     `;
     document.body.append(cover);
     cover.showPopover();
-    return cover;
+    // On Linux, Safari's engine leaves one pixel of a scrollbar in the picture. As a sheet
+    // of its own, because a page can forbid styles in its HTML.
+    const noScrollbar = new CSSStyleSheet();
+    noScrollbar.replaceSync('html { overflow: hidden !important; }');
+    const { scrollX, scrollY } = window;
+    document.adoptedStyleSheets.push(noScrollbar);
+    return () => {
+      cover.remove();
+      document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+        (sheet) => sheet !== noScrollbar,
+      );
+      // A page that scrolls because of its `body` went to the top.
+      window.scrollTo({ left: scrollX, top: scrollY, behavior: 'instant' });
+    };
   }, mode);
-  const picture = await page.screenshot({ scale: 'css', animations: 'disabled' });
-  await cover.evaluate((cover) => cover.remove());
-  return picture.toString('base64');
+  try {
+    const picture = await page.screenshot({ scale: 'css', animations: 'disabled' });
+    return picture.toString('base64');
+  } finally {
+    await putBack.evaluate((putBack) => putBack());
+  }
 }
 
 // The two below run in the browser, so they can use nothing from this file.
