@@ -10,7 +10,7 @@ let broken = FAULT === 'never healthy';
 
 /** Whether something answers there. Signing in would need a driver. */
 function databaseAnswers() {
-  if (!DATABASE_URL) return true;
+  if (!DATABASE_URL || FAULT === 'ignores its database') return true;
   const { hostname: host, port } = new URL(DATABASE_URL);
   return new Promise((resolve) => {
     const socket = connect({ host, port: Number(port), timeout: 1_000 });

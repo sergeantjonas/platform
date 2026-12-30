@@ -15,7 +15,7 @@ import { madeAt, nameOf, restoreDump } from './dump.ts';
 import { saveEvidence } from './evidence.ts';
 import { type Restoring, replaceFile, writeFacts } from './files.ts';
 import { migrate } from './migrate.ts';
-import { migrationLimitsIn } from './needs.ts';
+import { containersIn, migrationLimitsIn } from './needs.ts';
 import { endLeftovers, hasDatabase, makeDatabase, putInPlace, removeDatabase } from './swap.ts';
 import { waitForAnswer } from './watch.ts';
 
@@ -169,7 +169,10 @@ async function restore(
     await noteStopped(job);
     try {
       await settle(job);
-      if (!(await waitForAnswer(project))) throw new Error('it does not answer');
+      const [any] = await containersOf(project.name);
+      if (!any) throw new Error('its container is gone');
+      const silent = await waitForAnswer(containersIn(project, any));
+      if (silent) throw new Error(silent);
     } catch (error) {
       throw new Error(`on the restored database: ${(error as Error).message}`);
     }
@@ -247,8 +250,8 @@ async function fill(job: Job, container: string, dump: string): Promise<void> {
   const composeProject = migrateNameOf(project);
   if (migrated !== 'done') {
     const why = migrated === 'table in use' ? 'its migration found a table in use' : migrated.fault;
-    const [container] = await containersOf(composeProject);
-    await saveEvidence(join(directory, 'failed-restore.txt'), why, container);
+    const containers = await containersOf(composeProject);
+    await saveEvidence(join(directory, 'failed-restore.txt'), why, containers);
     await takeDown(composeProject);
     throw new Error(why);
   }

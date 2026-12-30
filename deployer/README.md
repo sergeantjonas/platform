@@ -11,7 +11,7 @@ pnpm run push  # uploads the image that verify built; the pipeline does this
 
 Run these in this folder. The formatting, and the versions of Node and the tools, belong to the whole repo: see its [`README.md`](../README.md).
 
-The tests need Docker and git and take about five minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2110 to 2199. Everything they make is called `deployer-test-…` and is removed afterwards.
+The tests need Docker and git and take about ten minutes, because a good version is watched for its full minute and a migration may take three. They start their own registry and use the ports 2110 to 2239. Everything they make is called `deployer-test-…` and is removed afterwards.
 
 A test that uses the deployer's own image is in a file that ends in `.image.test.ts`. The pipeline runs those in the job that builds the image, and the others at the same time in two jobs without that image, in the parts of `tests/verify-part.ts`. Those two take the Docker command and Compose from the image that the [`Dockerfile`](Dockerfile) names, so an update of them is tested too. On a laptop those tests use the laptop's own. After a merge another job uploads the image that was tested, and stops when it has another id.
 
@@ -106,7 +106,11 @@ A version can have more than one container, all from the same image and each wit
 - **The swap** replaces all of them at the same time. They are away until the slowest has stopped and the new ones have started. A container that the next version does not have is stopped and removed first, because it can have the port that the next one needs. So the site is away a bit longer when a project goes from one container to several, or back.
 - **When that is cut off,** the next round finishes the swap if a container of the new version is there. Otherwise it brings back all of the last good version, before it asks GitHub anything.
 - **The database** is only in reach of the containers that ask for it. When several do, those of the old and the new version share its network during the check. Each still finds its own, because Docker looks there last. Only while the `api` of one version does not run can its `web` reach the other one.
-- **The watch does not cover all of them yet.** It follows only the container that the address leads to, and so does the question whether a version came back. `failed-<number>.txt` has the log of one container, which can be another than the one that broke. That is why `pnpm platform deploy` and `launch` still refuse a project with several containers.
+- **The watch** follows all of them for the full minute, each on its own port and with its own restarts. When one breaks, all of them go back together, also to a version with another number of containers. After that minute Docker restarts one that crashes, and leaves the others alone.
+- **What broke** is in the reason, with every container that did not answer at that moment: `api crashed, and web does not answer`. One can be silent because it waits for another, so `failed-<number>.txt` has the log of each that the reason names.
+- **When the database goes away in the watch,** that is only forgiven when one of the containers in that reason uses it. All of them start again then, because one without the database can need one that has it.
+- **When Docker cannot make one of them in the swap,** for example because the disk is full, the deployer brings back all of the last good version right away, and the next round tries again. When there is no room for that one either, the site is down until there is. By then Docker can have removed some of the old containers already. So a site can be away for some seconds in every round for as long as that lasts, but only when the check before it did find room.
+- **They cannot go online yet.** `pnpm platform deploy` and `launch` refuse a project with several containers until the servers run a deployer that does all of this.
 - **An older deployer** lets such a version wait. When one is live already, it cannot bring that back, so do not go back to one then.
 
 ## Secrets

@@ -19,9 +19,13 @@ export async function damagedProject(
   name: string,
   port: number,
   context: TestContext,
-  { prepare = '', version = GOOD }: { prepare?: string; version?: Fault } = {},
+  {
+    prepare = '',
+    version = GOOD,
+    ports,
+  }: { prepare?: string; version?: Fault; ports?: Project['ports'] } = {},
 ) {
-  const live = await liveProject(name, port, context, [version, GOOD]);
+  const live = await liveProject(name, port, context, [version, GOOD], {}, ports);
   const { project, directory } = live;
   await query(project, `set role app; create table kept as select 42 as value; ${prepare}`);
   const dumps = join(folders.backupsDirectory, project.name);
