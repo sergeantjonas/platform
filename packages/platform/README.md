@@ -140,7 +140,7 @@ Without the command, `verify` stops at its first check when the pipeline or Driz
 
 ## A database for the work
 
-A project with a database gets one on this machine too, in Docker, with the Postgres and the settings of the server. `pnpm create @vyoh --database` makes a project with everything in this section and the next.
+A project with a database gets one on this machine too, in Docker, with the Postgres and the settings of the server. So Docker needs at least 3 processors here, and in the pipeline too: GitHub gives a private repo only two. `pnpm create @vyoh --database` makes a project with everything in this section and the next.
 
 ```jsonc
 // package.json, under "scripts"
