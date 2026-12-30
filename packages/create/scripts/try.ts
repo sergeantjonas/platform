@@ -8,6 +8,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, sep } from 'node:path';
+import type { Look } from '../src/looks.ts';
 import { isForDatabase, LEFT_BEHIND } from '../src/template.ts';
 
 // Two runs at the same time must not share an image.
@@ -54,7 +55,8 @@ try {
   }
   const command = `file:${join(folder, packed)}`;
   makeProject(command, NAMES.without, false);
-  makeProject(command, NAMES.with, true);
+  // One with a look of @vyoh/ui, whose fonts have to be found, and with one mode only.
+  makeProject(command, NAMES.with, true, 'lantern');
 } catch (error) {
   console.error(`\n✗ No good project came out: ${(error as Error).message}`);
   process.exitCode = 1;
@@ -67,7 +69,7 @@ try {
 }
 
 /** Makes one with the command, and looks at what is in its first commit. */
-function makeProject(command: string, name: string, database: boolean): void {
+function makeProject(command: string, name: string, database: boolean, look?: Look): void {
   // With every character that has a meaning in one of the files, and too long for
   // one line of code.
   const description =
@@ -82,6 +84,7 @@ function makeProject(command: string, name: string, database: boolean): void {
     '--email',
     EMAIL,
     ...(database ? ['--database'] : []),
+    ...(look ? ['--look', look] : []),
   ];
   run('pnpm', ['dlx', command, ...answers, '--packages', REPO], folder);
 

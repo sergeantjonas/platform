@@ -1,22 +1,28 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterAll, expect, test } from 'vitest';
 import { DATABASE, MIGRATION_FILE } from '../../platform/src/lib/database.ts';
 import { parseProjectFile } from '../../platform/src/lib/project-file.ts';
+import type { Answers } from '../src/answers.ts';
+import { hasOneMode, LOOKS, type Look } from '../src/looks.ts';
 import { publishedPackages, writeTemplate } from '../src/template.ts';
 import { answers } from './answers.ts';
 
 const REPO = join(import.meta.dirname, '../../..');
-const { read, files } = write(false);
-const withDatabase = write(true);
+const UI_LOOKS = join(REPO, 'packages/ui/looks');
+const { read, files } = write({});
+const withDatabase = write({ database: true });
+const copied = (Object.keys(LOOKS) as Look[])
+  .filter((look) => look !== 'neutral')
+  .map((look) => ({ look, ...write({ look }) }));
 
-function write(database: boolean) {
+function write(other: Partial<Answers>) {
   const project = mkdtempSync(join(tmpdir(), 'template-'));
   afterAll(() => rmSync(project, { recursive: true }));
   writeTemplate(
     project,
-    { ...answers, database },
+    { ...answers, ...other },
     {
       '@vyoh/platform': 'file:./vyoh-platform-1.tgz',
       '@vyoh/server': 'file:./vyoh-server-2.tgz',
@@ -33,7 +39,7 @@ function write(database: boolean) {
 
 test('the answers are where they belong', () => {
   const { $schema: _, ...file } = parseProjectFile(read('platform.jsonc'));
-  const { description, database: _database, ...rest } = answers;
+  const { description, database: _database, look: _look, ...rest } = answers;
   expect(file).toEqual(rest);
   expect(JSON.parse(read('package.json'))).toMatchObject({
     name: 'reading-list',
@@ -59,10 +65,10 @@ test('a sentence stays a sentence in every kind of file', () => {
 });
 
 test('nothing of the template is left', () => {
-  for (const project of [{ read, files }, withDatabase]) {
+  for (const project of [{ read, files }, withDatabase, ...copied]) {
     for (const file of project.files) {
       expect(project.read(file), file).not.toMatch(
-        /project-name|One sentence about|workspace:|\/\/ database$|<!--/m,
+        /project-name|One sentence about|workspace:|\/\/ \/?(database|both modes|one mode)$|<!--|\{\/\* \/?(database|both modes|one mode) /m,
       );
     }
   }
@@ -92,9 +98,58 @@ test('a project with a database has everything for it', () => {
   expect(read('AGENTS.md')).toContain('takes two merges');
 });
 
-test('a new project starts with the neutral look', () => {
+// When this fails for a new look in @vyoh/ui, give it a line in `src/looks.ts`.
+test('a project can start with every look but that of the platform itself', () => {
+  const all = readdirSync(UI_LOOKS).filter((file) => file.endsWith('.css'));
+  const names = all.map((file) => file.replace('.css', '')).filter((look) => look !== 'platform');
+  expect(Object.keys(LOOKS).sort()).toEqual(names.sort());
+});
+
+test.each(copied)('a project that starts with $look has its values, fonts and brief', (project) => {
+  const { look, read } = project;
+  const css = read('src/web/look.css');
+  const fonts = [...css.matchAll(/url\("(.*?)"\)/g)].map(([, address = '']) => address);
+  expect(fonts).not.toEqual([]);
+  for (const font of fonts) {
+    expect(font).toMatch(/^@vyoh\/ui\/looks\/fonts\//);
+    expect(existsSync(join(UI_LOOKS, font.replace('@vyoh/ui/looks/', ''))), font).toBe(true);
+  }
+  const original = readFileSync(join(UI_LOOKS, `${look}.css`), 'utf8');
+  expect(css.replaceAll('@vyoh/ui/looks/', '')).toBe(original);
+
+  const [title = '', ...brief] = readFileSync(join(UI_LOOKS, `${look}.md`), 'utf8').split('\n');
+  expect(read('docs/look.md')).toContain('# The look of reading-list');
+  expect(read('docs/look.md')).toContain(`the look ${title.replace('# ', '')} of`);
+  expect(read('docs/look.md')).toContain(brief.join('\n'));
+});
+
+test('a look has one mode when its values say so, and not a comment', () => {
+  expect(hasOneMode(':root { --only-mode: dark; }')).toBe(true);
+  expect(hasOneMode('/* no --only-mode: dark */ :root {}')).toBe(false);
+});
+
+test('the title of a page has the font and the thickness of the look', () => {
+  for (const page of ['hello', 'instead']) {
+    const headings = read(`src/web/${page}.tsx`).match(/<h1 [^>]*>/g) ?? [];
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toContain('font-heading font-(--weight-heading)');
+  }
+});
+
+test('only a look with two modes has a switch for light and dark', () => {
+  const all = [{ look: 'neutral', read }, ...copied];
+  for (const { look, read } of all) {
+    const hasSwitch = !readFileSync(join(UI_LOOKS, `${look}.css`), 'utf8').includes('--only-mode:');
+    expect(read('src/web/hello.tsx').includes('ModeSwitch'), look).toBe(hasSwitch);
+    expect(read('tests/page.spec.ts').includes("name: 'Dark'"), look).toBe(hasSwitch);
+    expect(read('AGENTS.md').includes('The look has one mode'), look).toBe(!hasSwitch);
+    expect(read('AGENTS.md').includes('dark is `ModeSwitch`'), look).toBe(hasSwitch);
+  }
+});
+
+test('a new project starts with the neutral look when no other is asked', () => {
   const values = (css: string) => css.slice(css.indexOf(':root'));
-  const neutral = readFileSync(join(REPO, 'packages/ui/looks/neutral.css'), 'utf8');
+  const neutral = readFileSync(join(UI_LOOKS, 'neutral.css'), 'utf8');
   expect(values(read('src/web/look.css'))).toBe(values(neutral));
   expect(read('docs/look.md')).toContain('# The look of reading-list');
 });

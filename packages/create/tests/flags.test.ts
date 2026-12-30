@@ -28,6 +28,17 @@ test('a project gets a database only when that is asked', () => {
   expect(withoutAsking(given, neededAnswers(true))).toEqual({ ...answers, database: true });
 });
 
+test('a project starts with the look that is asked, and with the neutral one otherwise', () => {
+  const { look: _, ...rest } = answers;
+  const lookOf = (given: Record<string, string | boolean>) =>
+    withoutAsking(readFlags(flags(given)).given, neededAnswers(true)).look;
+  expect(lookOf(rest)).toBe('neutral');
+  expect(lookOf({ ...rest, look: 'lantern' })).toBe('lantern');
+  expect(failureOf(() => readFlags(['--look', 'platform']))).toBe(
+    '"look" is "platform". It has to be one of "neutral", "ebb", "nightjar", "lantern", "polder", "verso", "kitchen".',
+  );
+});
+
 test('a wrong answer is refused in the words of `platform verify`', () => {
   const wrong = { name: 'My list', address: 'https://books.vyoh.gg', audience: 'everyone' };
   const said = failureOf(() => parseProjectFile(JSON.stringify(wrong)));

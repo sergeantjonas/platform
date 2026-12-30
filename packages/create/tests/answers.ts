@@ -6,4 +6,5 @@ export const answers: Answers = {
   description: 'Keeps "notes" & <lists> for {me}, and costs $& nothing.',
   audience: 'me',
   database: false,
+  look: 'neutral',
 };

@@ -220,6 +220,7 @@ test('tells when there is a new version, and leaves the reload to the visitor', 
   expect(reloads()).toBe(1);
   await expect(message).toBeHidden();
 });
+// both modes
 
 test('keeps the choice for light or dark after a reload', async ({ page }) => {
   const ground = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
@@ -234,6 +235,7 @@ test('keeps the choice for light or dark after a reload', async ({ page }) => {
   await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked();
   expect(await ground()).toBe(dark);
 });
+// /both modes
 
 test('has a look that everyone can read', async ({ page }) => {
   await page.goto('/');

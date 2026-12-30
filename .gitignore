@@ -4,6 +4,8 @@ dist/
 packages/platform/project.schema.json
 # Copied by the build, from the template.
 packages/platform/pipeline.yml
+# Copied by the build, from @vyoh/ui.
+packages/create/looks/
 
 .env
 .env.*

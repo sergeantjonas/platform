@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline';
 import { type Answers, isYes, mistakesInAnswer, usualAddress } from './answers.ts';
+import { LOOKS } from './looks.ts';
 
 /** Whoever was asked ended it, with Ctrl-C or Ctrl-D. */
 export class Stopped extends Error {}
@@ -45,7 +46,9 @@ export async function ask(
     const audience = await answerTo('audience', 'Who is it for, "users" or "me"?');
     const database =
       given.database ?? isYes(await answerTo('database', 'Does it need a database?', 'no'));
-    const answers = { ...given, name, address, description, audience, database } as Answers;
+    if (given.look === undefined) output.write(`${listOfLooks()}\n`);
+    const look = await answerTo('look', 'Which look does it start with?', 'neutral');
+    const answers = { ...given, name, address, description, audience, database, look } as Answers;
     if (needed.includes('email')) {
       const why = 'git has no mail address for a new project.';
       answers.email = await answerTo('email', `${why} Which one goes in its commits?`);
@@ -55,3 +58,8 @@ export async function ask(
     terminal.close();
   }
 }
+
+const listOfLooks = () =>
+  Object.entries(LOOKS)
+    .map(([look, what]) => `  ${look.padEnd(10)}${what}`)
+    .join('\n');

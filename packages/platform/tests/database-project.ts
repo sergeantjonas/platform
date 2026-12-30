@@ -180,7 +180,8 @@ function leaveOutBrowsers(folder: string): void {
 
 function writeFiles(folder: string, name: string, packages: Packages): void {
   const text = { name, address: `${name}.vyoh.gg`, description: 'A test.' };
-  writeTemplate(folder, { ...text, audience: 'me', database: true }, packages);
+  const answers = { ...text, audience: 'me', database: true, look: 'neutral' } as const;
+  writeTemplate(folder, answers, packages);
 }
 
 export function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {

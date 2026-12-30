@@ -18,6 +18,7 @@
   },
   "files": [
     "dist",
+    "looks",
     "template",
     "!template/node_modules",
     "!template/dist",
@@ -29,7 +30,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "rm -rf dist && tsc",
+    "build": "rm -rf dist && tsc && node scripts/looks.ts",
     "test": "vitest run",
     "try": "node scripts/try.ts",
     "release": "node scripts/release.ts",

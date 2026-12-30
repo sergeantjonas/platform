@@ -69,7 +69,7 @@ A project has one look, in `src/web/look.css`. The file is the project's own, al
 
 The build of the project, the sign-in page and the check of a look all read it there. The check measures only that mode, and fails when the page is not held in it. A look whose background is the same in light and dark has one mode too, and fails until it says so. Engram will be such a look.
 
-**A new project starts neutral,** with the colours that the template has now, and with a brief in `docs/look.md` that is filled in before the first screen. It asks:
+**A new project starts with a look that `create` asks for:** neutral when nobody chooses, or one of the six in the package. The brief in `docs/look.md` is answered before the first screen. With neutral it is empty, and any other look brings its own answers, to change to those of the project. These are its questions:
 
 1. For whom is it, and where do they use it?
 2. Which three words describe the feeling?
@@ -80,7 +80,7 @@ The build of the project, the sign-in page and the check of a look all read it t
 
 ### A look in the package
 
-Besides neutral and the look of the platform's own pages, the package has six looks that a project can start from: Ebb, Nightjar, Lantern, Polder, Verso and Kitchen. The owner chose them on 2026-12-30. What each one is, and how to copy it, is in the [README of `@vyoh/ui`](../packages/ui/README.md#the-looks).
+Besides neutral and the look of the platform's own pages, the package has six looks that a project can start from: Ebb, Nightjar, Lantern, Polder, Verso and Kitchen. The owner chose them on 2026-12-30. `pnpm create @vyoh` offers them beside neutral, and not the look of the platform. What each one is, and how to copy it by hand, is in the [README of `@vyoh/ui`](../packages/ui/README.md#the-looks).
 
 **A project copies a look, and does not import it.** A release then cannot change how the project looks. The plugin for Vite and the copier of the sign-in page also read `src/web/look.css` itself. With an import, the page of a dark look is not held in dark, and the copier refuses the file. The copier does not take a copy of these six yet either: it refuses a stand-in font, and does not know all their fonts. That comes with the first project in one of them that uses the shared sign-in.
 
@@ -113,7 +113,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `ui.css` | the shared parts, as classes |
 | `mode.js` | the script for light and dark |
 | `tailwind.css` | `tokens.css` and `ui.css`, and the names for Tailwind |
-| `looks/neutral.css` | the look that a project starts with |
+| `looks/neutral.css` | the look of a project when nobody chooses |
 | `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licenses, and its brief beside it |
 | `looks/*.css` | six looks that a project can start from, with their fonts, licenses and briefs |
 | `icon`, `icon-button` | draws one of the icons, and a button with only an icon, in React |
@@ -173,7 +173,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 
 ## Light and dark
 
-A page follows the system until someone chooses. The switch has three choices: system, light and dark. The template has it at the top of its first page, since a second project wanted it (2026-12-29).
+A page follows the system until someone chooses. The switch has three choices: system, light and dark. The template has it at the top of its first page, since a second project wanted it (2026-12-29). A project that starts with a look with one mode does not get the switch.
 
 **The choice counts for every site under `vyoh.gg`.** It is in one cookie, `vyoh-mode`, with only the word `light` or `dark`. A page accepts no other value. The cookie lasts a year, goes over https only, and has `SameSite=Lax`. On another domain or on the laptop, it belongs to that address only.
 
