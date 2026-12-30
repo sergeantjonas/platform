@@ -113,11 +113,11 @@ describe.concurrent('a project with one container', () => {
     const { project, directory, broken: newer } = live;
     const { name } = project;
     const look = () => partsOf(name);
-    // Docker is still stopping it at the first, and at the last it is gone.
+    // Docker can still be stopping it at the first, and at the last it is gone.
     for (const state of ['running', 'exited', 'removed']) {
       await killAt('making way for 2', /^app:1:running$/, project, newer, look, secrets);
-      const left = state === 'running' ? state : 'exited';
-      await expect.poll(look, { timeout: 20_000 }).toBe(`app:1:${left}`);
+      // The kill can also come before Docker was asked to stop it, so this makes sure.
+      if (state !== 'running') await docker(['stop', `${name}-app-1`]);
       if (state === 'removed') await docker(['rm', `${name}-app-1`]);
       expect((await resume(project, quiet)).lost).toBeUndefined();
       expect(await look()).toBe('app:1:running');
