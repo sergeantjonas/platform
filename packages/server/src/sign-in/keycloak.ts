@@ -9,6 +9,8 @@ export type Confirmed = { user: User; refresh: string };
 // Someone waits for the way back, and there is nothing else to show them.
 const SIGN_IN_S = 5;
 const SIGN_OUT_MS = 3_000;
+/** One page that asks on and on would otherwise fill the log. */
+const COMPLAIN_EVERY_MS = 60_000;
 
 /** The questions of a project to Keycloak. */
 export class Keycloak {
@@ -17,6 +19,7 @@ export class Keycloak {
   readonly #log: FastifyBaseLogger;
   readonly #server: oidc.ServerMetadata & { end_session_endpoint: string };
   #answers = true;
+  #complainedAt = 0;
 
   constructor(project: string, at: AtKeycloak, log: FastifyBaseLogger) {
     this.#at = at;
@@ -95,7 +98,10 @@ export class Keycloak {
     } catch (error) {
       if (!isNo(error)) {
         if (!isAboutSession(error)) return this.#away(error);
-        this.#log.warn(describe(error), 'Keycloak does not say whether a session is still there');
+        if (Date.now() - this.#complainedAt > COMPLAIN_EVERY_MS) {
+          this.#complainedAt = Date.now();
+          this.#log.warn(describe(error), 'Keycloak does not say whether a session is still there');
+        }
         return 'unclear';
       }
       this.#heard();
