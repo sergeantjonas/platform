@@ -1,5 +1,5 @@
 import { MIGRATION_MINUTES, TABLE_IN_USE } from '../../packages/platform/src/lib/database.ts';
-import { type Given, migrateNameOf, startMigration } from './compose.ts';
+import { type GivenToMigration, migrateNameOf, startMigration } from './compose.ts';
 import type { Project, Version } from './deploy.ts';
 import { containersOf, docker, TookTooLong } from './docker.ts';
 
@@ -12,7 +12,7 @@ export async function migrate(
   project: Project,
   version: Version,
   directory: string,
-  given: Omit<Given, 'secrets'>,
+  given: GivenToMigration,
 ): Promise<'done' | 'table in use' | { fault: string }> {
   const fault = await startMigration(project, version, directory, given);
   if (fault) return { fault: `its migration failed: ${fault}` };

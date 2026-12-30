@@ -9,6 +9,8 @@ WORKDIR /app
 COPY server.mjs ./
 COPY migrate.ts src/server/
 USER node
+# Not the one of Node, which would take a program that is not there for a script.
+ENTRYPOINT []
 ARG FAULT
 ARG COMMIT
 ENV FAULT=$FAULT COMMIT=$COMMIT

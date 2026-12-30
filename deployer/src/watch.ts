@@ -4,6 +4,7 @@ import { HEALTHY_WITHIN_SECONDS } from '../../packages/platform/src/lib/service.
 import { checkNameOf } from './compose.ts';
 import type { Project, Version } from './deploy.ts';
 import { type Container, containersOf } from './docker.ts';
+import { isMain, whichOf } from './needs.ts';
 
 const WATCH_MS = 60_000;
 const START_MS = HEALTHY_WITHIN_SECONDS * 1000;
@@ -12,20 +13,31 @@ const START_MS = HEALTHY_WITHIN_SECONDS * 1000;
 const SILENCE_MS = 5_000;
 export const ANSWER_MS = 2_000;
 
-/** Returns what is wrong with the version in the check container, if anything. */
-export async function waitForCheck(project: Project): Promise<string | undefined> {
+/**
+ * Returns what is wrong with the version in the check, if anything. All of its
+ * containers have to be healthy at the same time.
+ */
+export async function waitForCheck(project: Project, names: string[]): Promise<string | undefined> {
   const deadline = performance.now() + START_MS;
+  let waiting = names;
   while (performance.now() < deadline) {
-    const [container] = await containersOf(checkNameOf(project));
-    if (container?.health === 'healthy') return undefined;
-    if (container?.status !== 'running') return 'it stopped while it was starting';
+    const containers = await containersOf(checkNameOf(project));
+    const running = containers.filter((one) => one.status === 'running');
+    const stopped = names.find((name) => !running.some((one) => one.service === name));
+    if (stopped !== undefined) return `${whichOf(stopped)} stopped while it was starting`;
+    const healthy = running.filter((one) => one.health === 'healthy');
+    waiting = names.filter((name) => !healthy.some((one) => one.service === name));
+    if (waiting.length === 0) return undefined;
     await sleep(250);
   }
-  return `it was not healthy within ${HEALTHY_WITHIN_SECONDS} seconds`;
+  const who = waiting.map(whichOf).join(' and ');
+  const was = waiting.length > 1 ? 'were' : 'was';
+  return `${who} ${was} not healthy within ${HEALTHY_WITHIN_SECONDS} seconds`;
 }
 
 /**
- * Follows a version that visitors use. Returns what broke, if anything did.
+ * Follows a version that visitors use, by the container that its address leads to.
+ * Returns what broke, if anything did.
  * `restarts` is how often it had crashed before: a watch that was cut off can
  * begin again long after that, and then only new crashes count.
  */
@@ -41,7 +53,9 @@ export async function watch(
   for (;;) {
     const asked = performance.now();
     const containers = await containersOf(project.name);
-    const container = containers.find((one) => one.deployNumber === version.deployNumber);
+    const container = containers.find(
+      (one) => one.deployNumber === version.deployNumber && isMain(one.service),
+    );
     // Docker counts from zero again when it was restarted itself.
     known = Math.min(known, container?.restarts ?? known);
     const fault = faultOf(container, known);

@@ -242,7 +242,7 @@ describe.concurrent("the deployer's own image", () => {
     for (const entry of [here, there, several]) removeAfterwards(entry, onTestFinished);
     await publish(here, 'none');
     await publish(there, 'none');
-    await publish(several, 'none, with two containers', 'none');
+    await publish(several, 'several');
     const registry = inject('registry');
     const first = await deployerContainer('first-server', registry, onTestFinished);
     const { repos } = first;
@@ -251,7 +251,7 @@ describe.concurrent("the deployer's own image", () => {
     writeList(repos, [here, there, withPorts]);
     writeDeploy(repos, here, 1, 'none');
     writeDeploy(repos, there, 1, 'none');
-    writeDeploy(repos, several, 1, 'none, with two containers');
+    writeDeploy(repos, several, 1, 'several');
     await Promise.all([first.start(), second.start()]);
     await first.says(`the list has ${here.name}, ${several.name} for vyoh`);
     await second.says(`the list has ${there.name} for vyoh-argus`);
@@ -263,14 +263,12 @@ describe.concurrent("the deployer's own image", () => {
     expect(await read(second, 'projects.json')).toEqual([there]);
     expect(await read(second, 'list.json')).toEqual([here, there, withPorts]);
 
-    // Only the project with two containers waits for a newer deployer. One of its
-    // versions with a single container gets the port that the address leads to.
-    await first.says(`${several.name}: cannot run 1 yet: its image has web and api`);
-    writeDeploy(repos, several, 2, 'none');
-    await first.says(`${several.name}: watching 2`);
+    // Each of its containers has the port that the list gives it.
+    await first.says(`${several.name}: watching 1`);
     await first.says(`${here.name}: 1 is live`);
     await second.says(`${there.name}: 1 is live`);
-    await expect.poll(() => ask(port), { timeout: 5_000 }).toBe(2);
+    await expect.poll(() => ask(port), { timeout: 5_000 }).toBe(1);
+    expect(await ask(withPorts.ports.api)).toBe(1);
     expect([await ask(here.port), await ask(there.port)]).toEqual([1, 1]);
 
     // As when it was stopped between the two.

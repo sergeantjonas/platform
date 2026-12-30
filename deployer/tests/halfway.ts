@@ -2,13 +2,13 @@ import { spawn } from 'node:child_process';
 import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { expect, type TestContext } from 'vitest';
-import { USUAL } from '../../packages/platform/src/lib/needs.ts';
+import { expect, inject, type TestContext } from 'vitest';
 import { start } from '../src/compose.ts';
 import { databaseUrlIn, prepareDatabase } from '../src/database.ts';
 import type { Project, Version } from '../src/deploy.ts';
-import { containersOf, DEPLOY_NUMBER_LABEL, docker } from '../src/docker.ts';
+import { containersOf, DEPLOY_NUMBER_LABEL, docker, labelsOf } from '../src/docker.ts';
 import { writeFacts } from '../src/files.ts';
+import { containersIn } from '../src/needs.ts';
 import { keepSecrets, type Secrets } from '../src/secrets.ts';
 import { folders, projectOf, publish, removeAfterwards, versionOf } from './projects.ts';
 import type { Fault } from './versions.ts';
@@ -25,8 +25,9 @@ export async function liveProject(
   { onTestFinished }: Pick<TestContext, 'onTestFinished'>,
   faults: [good: Fault, broken: Fault] = ['none', 'turns unhealthy'],
   secrets: Secrets = {},
+  ports?: Project['ports'],
 ) {
-  const project = projectOf(name, port);
+  const project = { ...projectOf(name, port), ...(ports && { ports }) };
   removeAfterwards(project, onTestFinished);
   await publish(project, ...faults);
   const good = versionOf(project, 1, faults[0]);
@@ -35,12 +36,20 @@ export async function liveProject(
   if (faults[0].endsWith('with a database')) await prepareDatabase(project, directory, true);
   const databaseUrl = await databaseUrlIn(directory);
   await keepSecrets(directory, 1, secrets);
-  const fault = await start(project, good, directory, { limits: USUAL, databaseUrl, secrets });
+  const containers = await containersFor(project, faults[0]);
+  const fault = await start(project, good, directory, { containers, databaseUrl, secrets });
   // Such as a port that another test has. Without this, a later deploy fails, and no
   // message names the port.
   if (fault) throw new Error(`${project.name}: ${fault}`);
   await writeFacts(directory, { lastGood: good, failed: [] });
   return { project, directory, good, broken: versionOf(project, 2, faults[1]) };
+}
+
+/** What the deployer works out for a version, for a test that starts one itself. */
+export async function containersFor(project: Project, fault: Fault) {
+  const labels = await labelsOf(inject('versions')[fault].local);
+  if (!labels) throw new Error(`There is no image of "${fault}".`);
+  return containersIn(project, labels);
 }
 
 /**

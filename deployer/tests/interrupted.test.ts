@@ -1,12 +1,11 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { USUAL } from '../../packages/platform/src/lib/needs.ts';
 import { start } from '../src/compose.ts';
 import { deploy, resume } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
 import { readFacts, writeFacts } from '../src/files.ts';
-import { historyOf, killAt, liveProject, stateOf } from './halfway.ts';
+import { containersFor, historyOf, killAt, liveProject, stateOf } from './halfway.ts';
 import {
   folders,
   neverUploaded,
@@ -115,7 +114,8 @@ describe.concurrent('a deploy that was killed halfway', () => {
 
     await docker(['rm', '--force', ...(await containersOf(project.name)).map(({ id }) => id)]);
     const answering = versionOf(project, 1, 'none');
-    await start(project, answering, directory, { limits: USUAL, secrets: {} });
+    const containers = await containersFor(project, 'none');
+    await start(project, answering, directory, { containers, secrets: {} });
     await expect
       .poll(async () => (await resume(project, quiet)).facts.down, { timeout: 20_000 })
       .toBeUndefined();

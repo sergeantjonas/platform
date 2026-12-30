@@ -9,8 +9,6 @@ export type Entry = Project & {
   audience: 'users' | 'me';
   /** Left out: the usual one. */
   server?: string;
-  /** In the place of `port` in the list. `port` is then the one that the address leads to. */
-  ports?: Record<string, number>;
 };
 
 const FIELDS = ['name', 'address', 'repo', 'server', 'port', 'ports', 'audience'];

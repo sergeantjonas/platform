@@ -1,7 +1,15 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DATABASE, DATABASE_IMAGE } from '../../packages/platform/src/lib/database.ts';
-import { checkNameOf, type Given, migrateNameOf, start, startCheck, takeDown } from './compose.ts';
+import {
+  checkNameOf,
+  type Given,
+  type GivenToMigration,
+  migrateNameOf,
+  start,
+  startCheck,
+  takeDown,
+} from './compose.ts';
 import { databaseAnswers, databaseUrlIn, prepareDatabase, stateOfDatabase } from './database.ts';
 import {
   type Container,
@@ -17,7 +25,18 @@ import { saveEvidence } from './evidence.ts';
 import { type Facts, readFacts, type UnderWay, writeFacts } from './files.ts';
 import { addToHistory, type Line } from './history.ts';
 import { migrate } from './migrate.ts';
-import { appIn, faultInNeeds, newInNeeds } from './needs.ts';
+import {
+  areComplete,
+  containersIn,
+  faultInNeeds,
+  inTheWayOf,
+  isMain,
+  migrationLimitsIn,
+  newInNeeds,
+  secretsIn,
+  usesDatabase,
+  withoutPort,
+} from './needs.ts';
 import { forgetSecrets, keepSecrets, keptSecrets, type OpenSecrets } from './secrets.ts';
 import { endLeftovers } from './swap.ts';
 import { ANSWER_MS, answers, waitForAnswer, waitForCheck, watch } from './watch.ts';
@@ -26,6 +45,11 @@ export type Project = {
   name: string;
   /** On the server's loopback address, where nginx looks for it. */
   port: number;
+  /**
+   * By container, for a project with several, and in the place of `port` in the list.
+   * `port` is then the one that the address leads to.
+   */
+  ports?: Record<string, number>;
   /** On GitHub: `<owner>/<name>`. Its database belongs to it. */
   repo: string;
 };
@@ -43,8 +67,8 @@ export type Outcome = {
     | 'live'
     | 'already live'
     /**
-     * An image cannot be pulled, it asks for what this deployer cannot do yet, a
-     * secret is missing, or a table is in use. The next call tries again.
+     * An image cannot be pulled, it asks for what this deployer cannot do yet, a port
+     * or a secret is missing, or a table is in use. The next call tries again.
      */
     | 'not yet'
     /** It broke, and will not be tried again. */
@@ -105,13 +129,11 @@ export async function resume(project: Project, options: Options): Promise<Resume
   // Without its database it would only be refused for that. It makes place for
   // the last good one, and `deploy` tries it again.
   if (unfinished && !job.trouble) {
-    const secrets = await keptSecrets(
-      directory,
-      unfinished.deployNumber,
-      appIn(unfinished).secrets,
-    );
-    // Without its secrets too: `deploy` opens them again.
-    if (!secrets) job.log(`the secrets of ${unfinished.deployNumber} are lost`);
+    const secrets = await keptSecrets(directory, unfinished.deployNumber, secretsIn(unfinished));
+    const portless = withoutPort(project, unfinished);
+    // The same without its secrets or its ports: `deploy` opens or asks for them again.
+    if (portless) job.log(`cannot go on with ${unfinished.deployNumber}: ${portless}`);
+    else if (!secrets) job.log(`the secrets of ${unfinished.deployNumber} are lost`);
     else await swapAndWatch(job, unfinished, { ...(await runsWith(job, unfinished)), secrets });
   }
 
@@ -150,7 +172,9 @@ async function lookAfterDatabase(
   if (!uses && !url) return undefined;
 
   const state = await stateOfDatabase(project);
-  const outdated = current !== undefined && hasOldAddress(current, url);
+  const outdated = containers.some(
+    (one) => one.deployNumber === current?.deployNumber && hasOldAddress(one, url),
+  );
   const wrong = unfinished !== undefined || state === 'gone' || !url || outdated;
   if (state !== 'cut off' && !(uses && wrong)) return undefined;
   try {
@@ -178,15 +202,17 @@ export async function repairDatabase(job: Job): Promise<void> {
  */
 async function startAgain({ project }: Job, { deployNumber }: Version): Promise<void> {
   const containers = await containersOf(project.name);
-  const container = containers.find((one) => one.deployNumber === deployNumber);
   // One that never started was cut off in its swap, and that is finished first.
-  if (container && container.status !== 'created') await docker(['restart', container.id]);
+  const started = containers.filter(
+    (one) => one.deployNumber === deployNumber && one.status !== 'created' && usesDatabase(one),
+  );
+  if (started.length > 0) await docker(['restart', ...started.map((one) => one.id)]);
 }
 
 /** Whether it runs with another password than the one its database has now. */
 function hasOldAddress(container: Container, url: string | undefined): boolean {
-  const { database, databaseUrl, status } = container;
-  return database !== '' && status !== 'exited' && databaseUrl !== url;
+  const { databaseUrl, status } = container;
+  return usesDatabase(container) && status !== 'exited' && databaseUrl !== url;
 }
 
 /**
@@ -236,8 +262,13 @@ export async function deploy(
   if (fault) return fail(job, wanted, fault, checkNameOf(project));
   const tooNew = newInNeeds(labels);
   if (tooNew) return notYet(`run ${wanted.deployNumber}`, tooNew);
-  // Before its migration, so the data never waits for a value in its new form.
-  const { secrets, missing: closed } = await job.openSecrets(project, appIn(labels).secrets);
+  // Before its migration, so the data never waits for a port or a value in its new form.
+  const portless = withoutPort(project, labels);
+  if (portless) {
+    await record(job, wanted, 'waits', `it waits for its ports: ${portless}`);
+    return notYet(`start ${wanted.deployNumber}`, portless);
+  }
+  const { secrets, missing: closed } = await job.openSecrets(project, secretsIn(labels));
   if (closed !== undefined) {
     await record(job, wanted, 'waits', `it waits for its secrets: ${closed}`);
     return notYet(`give ${wanted.deployNumber} its secrets`, closed);
@@ -250,7 +281,9 @@ export async function deploy(
     fault = await prepareDatabase(project, directory, true);
     if (fault) return fail(job, wanted, fault, checkNameOf(project));
     job.trouble = undefined;
-    const migrated = await dumpAndMigrate(job, wanted, await runsWith(job, labels));
+    const limits = migrationLimitsIn(labels);
+    const databaseUrl = await addressOfDatabase(job);
+    const migrated = await dumpAndMigrate(job, wanted, { limits, databaseUrl });
     if (migrated.fault) return fail(job, wanted, migrated.fault, migrateNameOf(project));
     if (migrated.busy) return notYet(`migrate for ${wanted.deployNumber}`, migrated.busy);
   }
@@ -335,9 +368,8 @@ function faultIn(labels: Labels, version: Version): string | undefined {
 
 /** What a version gets to run with besides its secrets, by what its image asks for. */
 async function runsWith(job: Job, labels: Labels): Promise<Omit<Given, 'secrets'>> {
-  const { memory, cpus, database } = appIn(labels);
-  const databaseUrl = database ? await addressOfDatabase(job) : undefined;
-  return { limits: { memory, cpus }, databaseUrl };
+  const databaseUrl = labels.database ? await addressOfDatabase(job) : undefined;
+  return { containers: containersIn(job.project, labels), databaseUrl };
 }
 
 /**
@@ -346,7 +378,7 @@ async function runsWith(job: Job, labels: Labels): Promise<Omit<Given, 'secrets'
  * When those are lost, the newest ones are better than no site.
  */
 async function givenAgain(job: Job, { deployNumber }: Version, labels: Labels): Promise<Given> {
-  const { secrets: names } = appIn(labels);
+  const names = secretsIn(labels);
   let secrets = await keptSecrets(job.directory, deployNumber, names);
   if (!secrets) {
     job.log(`the secrets of ${deployNumber} are lost, so it gets the newest ones`);
@@ -388,7 +420,7 @@ async function noteUnderWay(job: Job, version: Version, news: Partial<UnderWay>)
 async function dumpAndMigrate(
   job: Job,
   version: Version,
-  given: Omit<Given, 'secrets'>,
+  given: GivenToMigration,
 ): Promise<{ fault?: string; busy?: string }> {
   const { project, directory, backupsDirectory } = job;
   const { deployNumber } = version;
@@ -430,7 +462,7 @@ async function check(job: Job, version: Version, given: Given): Promise<string |
   const { project, directory } = job;
   job.log(`checking ${version.deployNumber}`);
   const fault = await startCheck(project, version, directory, given);
-  return fault ?? (await waitForCheck(project));
+  return fault ?? (await waitForCheck(project, Object.keys(given.containers)));
 }
 
 async function addressOfDatabase(job: Job): Promise<string> {
@@ -443,7 +475,9 @@ async function swapAndWatch(job: Job, version: Version, given: Given): Promise<O
   const { image, commit, deployNumber } = version;
   job.log(`swapping to ${deployNumber}`);
   const before = await containersOf(job.project.name);
-  const restarts = before.find((one) => one.deployNumber === deployNumber)?.restarts ?? 0;
+  const main = before.find((one) => one.deployNumber === deployNumber && isMain(one.service));
+  const restarts = main?.restarts ?? 0;
+  await makeWay(job, deployNumber, inTheWayOf(Object.keys(given.containers), before));
   let fault = await start(job.project, version, job.directory, given);
   fault ??= await watchWithDatabase(job, version, restarts, given.databaseUrl !== undefined);
   if (fault) return fail(job, version, fault, job.project.name);
@@ -453,6 +487,7 @@ async function swapAndWatch(job: Job, version: Version, given: Given): Promise<O
   job.facts.lastGood = { deployNumber, commit, image };
   job.facts.underWay = undefined;
   job.facts.down = undefined;
+  job.facts.stoppedToSwap = undefined;
   await writeFacts(job.directory, job.facts);
   job.log(`${deployNumber} is live`);
   await forgetOtherSecrets(job);
@@ -463,6 +498,23 @@ async function swapAndWatch(job: Job, version: Version, given: Given): Promise<O
     job.log(`could not remove old images: ${error}`);
   }
   return outcome(job, 'live');
+}
+
+/**
+ * Stops and removes what the next version cannot start beside. That goes in two steps, and
+ * after the first it would look as if someone had stopped the project by hand. So it is
+ * noted before, and a call that finds the note brings the last good version back whole.
+ */
+async function makeWay(job: Job, deployNumber: number, containers: Container[]): Promise<void> {
+  if (containers.length === 0) return;
+  if (job.facts.lastGood && !job.facts.stoppedToSwap) {
+    job.facts.stoppedToSwap = true;
+    await writeFacts(job.directory, job.facts);
+  }
+  job.log(`making way for ${deployNumber}`);
+  const ids = containers.map((one) => one.id);
+  await docker(['stop', ...ids]);
+  await docker(['rm', '--force', ...ids]);
 }
 
 /**
@@ -561,10 +613,12 @@ export async function settle(job: Job): Promise<void> {
   const own = containers.filter((one) => one.deployNumber === lastGood.deployNumber);
   const url = await databaseUrlIn(directory);
   const outdated = !trouble && own.some((one) => hasOldAddress(one, url));
-  // There are two of it when its start with a new password was cut off.
-  const started = own.length === 1 && own[0]?.status !== 'created';
-  const stopped = facts.stoppedToRestore && own[0]?.status === 'exited';
-  if (started && !stopped && !outdated && others.length === 0) {
+  // There are two of one when its start with a new password was cut off.
+  const started = areComplete(own);
+  const stopped = facts.stoppedToRestore && own.some((one) => one.status === 'exited');
+  // Docker can still be stopping what runs, and nothing tells, so none of it stays.
+  const cutOff = facts.stoppedToSwap;
+  if (started && !stopped && !cutOff && !outdated && others.length === 0) {
     // Docker can still be stopping it, for a restore that was cut off just then.
     if (!facts.restoring) await forgetStop(job);
     if (!facts.down) return;
@@ -576,7 +630,13 @@ export async function settle(job: Job): Promise<void> {
 
   const back = stopped ? 'starting' : 'going back to';
   log(`${outdated ? 'giving the new password of its database to' : back} ${lastGood.deployNumber}`);
-  const fault = await bringBack(job, lastGood, others).catch(String);
+  const fault = await bringBack(job, lastGood, others, cutOff ? own : []).catch(String);
+  // What the note was about is gone by now. Kept any longer, a version that is slow to
+  // answer would be started again in every round.
+  if (!fault && cutOff) {
+    facts.stoppedToSwap = undefined;
+    await writeFacts(directory, facts);
+  }
   if (fault || !(await waitForAnswer(project))) {
     const why = fault ?? 'it does not answer';
     await noteDown(job, lastGood, why);
@@ -605,16 +665,21 @@ async function noteBack(job: Job, version: Version): Promise<void> {
 }
 
 async function forgetStop({ directory, facts }: Job): Promise<void> {
-  if (!facts.stoppedToRestore) return;
+  if (!facts.stoppedToRestore && !facts.stoppedToSwap) return;
   facts.stoppedToRestore = undefined;
+  facts.stoppedToSwap = undefined;
   await writeFacts(directory, facts);
 }
 
-/** Starts the last good version in the place of others. Returns why it could not, if so. */
+/**
+ * Starts the last good version in the place of others, and of its `own` containers that
+ * cannot stay. Returns why it could not, if so.
+ */
 async function bringBack(
   job: Job,
   lastGood: Version,
   others: Container[],
+  own: Container[],
 ): Promise<string | undefined> {
   const findIt = async () => {
     // A cleanup can have removed it.
@@ -628,6 +693,8 @@ async function bringBack(
     // Killed and not stopped: a version that hangs would take ten seconds to go.
     others.length > 0 && docker(['rm', '--force', ...others.map((one) => one.id)]),
   ]);
+  // Not before it is sure that they can be started again: they may still answer.
+  if (own.length > 0) await docker(['rm', '--force', ...own.map((one) => one.id)]);
   const fault = await start(job.project, lastGood, job.directory, given);
   if (fault) {
     // Docker has forgotten the networks that this one did not get to. It would

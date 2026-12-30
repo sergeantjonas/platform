@@ -10,7 +10,7 @@ export type Line = {
   result:
     | 'live'
     | 'failed'
-    /** It names a secret that is not there yet. The next round looks again. */
+    /** A secret or a port of it is not there yet. The next round looks again. */
     | 'waits'
     /** It was live, and could not be brought back. */
     | 'down'
