@@ -91,15 +91,19 @@ function start(): void {
   isStarted = true;
   goBackToPlace();
   look();
-  onSignedOut(() => {
-    if (known) look();
+  onSignedOut((askedAt) => {
+    if (!known) return;
+    // A look from before that can still say that they are in.
+    if (lookedAt < askedAt) lookAnew();
+    else look();
   });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && Date.now() - lookedAt > LOOK_AGAIN_MS) look();
   });
   // The browser can keep a page as it was, and show it again when someone goes back.
   window.addEventListener('pageshow', ({ persisted }) => {
-    if (persisted) look();
+    // Not one from back then, which will never have its answer.
+    if (persisted) lookAnew();
   });
 }
 

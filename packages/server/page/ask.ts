@@ -53,9 +53,9 @@ export function hearAnswers(listener: (answer: Response) => void): void {
   hear = listener;
 }
 
-let hearSignedOut: () => void = () => {};
+let hearSignedOut: (askedAt: number) => void = () => {};
 /** For `useUser`, because a session can end while a page is open. */
-export function onSignedOut(listener: () => void): void {
+export function onSignedOut(listener: (askedAt: number) => void): void {
   hearSignedOut = listener;
 }
 
@@ -92,9 +92,10 @@ export async function ask<Schema extends StandardSchemaV1>(
   }
   // Also for the content of the answer, which can stop halfway.
   const signal = cancelled ? AbortSignal.any([cancelled, outOfTime]) : outOfTime;
+  const askedAt = Date.now();
   const response = await fetch(address, { ...options, signal, body: sent }).catch(lost);
   hear(response);
-  if (response.status === 401) hearSignedOut();
+  if (response.status === 401) hearSignedOut(askedAt);
   if (response.status >= 500) throw new Unreachable(`${asked} answered with ${response.status}.`);
 
   // An answer without content, or one that is no JSON, is left to the schema. Any other

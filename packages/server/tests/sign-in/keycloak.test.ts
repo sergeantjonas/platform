@@ -276,6 +276,7 @@ describe.each<Engine>(['chrome', 'safari'])('the page in the engine of %s', (eng
   });
 
   test('someone signs out, and looks around as a demo', async () => {
+    await signIn();
     await click('Sign out');
     await shows('said', 'everywhere: true');
     await shows('who', 'nobody');
