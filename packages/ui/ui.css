@@ -431,7 +431,10 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
-  /* Just inside the edge. Around a dialog the page is dimmed, and the ring is lost on that. */
+  /*
+   * Just inside the edge. Around it the ring is lost on the dimmed page behind a dialog, and
+   * for a popover on a hard shadow.
+   */
   .ui-dialog:focus-visible,
   .ui-popover:focus-visible {
     outline: 2px solid var(--ring);

@@ -113,7 +113,7 @@ async function ringOf(layer: Locator): Promise<number[]> {
         { x: left, y: top + height / 2, inX: 1, inY: 0 },
       ];
       return sides.map(({ x, y, inX, inY }) => {
-        // From 6 pixels outside to 6 inside, where the padding still is.
+        // From about 6 pixels outside to 6 inside, where the padding still is.
         const steps = Array.from({ length: Math.round(12 * scale) }, (_, i) => i - 6 * scale);
         const lights = steps.map((step) => {
           const at = [x * scale + inX * step, y * scale + inY * step] as const;
