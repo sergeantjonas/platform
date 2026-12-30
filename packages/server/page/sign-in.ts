@@ -1,6 +1,6 @@
 import type { StandardSchemaV1 } from '@standard-schema/spec';
 import { useSyncExternalStore } from 'react';
-import { ask, onSignedOut } from './ask.ts';
+import { ask, onSignedOut, Unreachable } from './ask.ts';
 
 /** Who is signed in, as `@vyoh/server/sign-in` says it. */
 export type User = {
@@ -15,6 +15,8 @@ const KEY = 'place-before-sign-in';
 /** A tab that comes to the front looks again, but not at every switch. */
 const LOOK_AGAIN_MS = 10_000;
 const TRY_AGAIN_MS = 5_000;
+/** As long as a sign-in may take. */
+const PLACE_LASTS_MS = 3_600_000;
 /** How long the page may take to be as long as it was. */
 const PLACE_WITHIN_MS = 5_000;
 
@@ -22,6 +24,7 @@ const PLACE_WITHIN_MS = 5_000;
 let known: User | null | undefined;
 let lookedAt = 0;
 let latest = 0;
+let looking: Promise<void> | undefined;
 let isStarted = false;
 const listeners = new Set<() => void>();
 
@@ -39,7 +42,10 @@ export const useUser = (): User | null | undefined =>
 /** Goes to the sign-in, and comes back to this page at the same place. */
 export function signIn(): void {
   try {
-    sessionStorage.setItem(KEY, JSON.stringify({ page: here(), top: window.scrollY }));
+    sessionStorage.setItem(
+      KEY,
+      JSON.stringify({ page: here(), top: window.scrollY, at: Date.now() }),
+    );
   } catch {
     // A browser that blocks storage comes back at the top.
   }
@@ -53,9 +59,14 @@ export function signIn(): void {
 export async function signOut(): Promise<{ everywhere: boolean }> {
   const answer = await ask('/auth/sign-out', like<{ everywhere: boolean }>(isSignedOut), {
     method: 'POST',
+  }).catch((error: unknown) => {
+    // Only the answer can be lost, and then they are signed out.
+    lookAnew();
+    throw error;
   });
   // What was asked before this may not bring the person back.
   latest += 1;
+  looking = undefined;
   show(null);
   return answer;
 }
@@ -67,7 +78,7 @@ export async function startDemo(): Promise<void> {
     like<undefined>((answer) => answer === undefined),
     { method: 'POST' },
   );
-  await look();
+  await lookAnew();
 }
 
 function subscribe(listener: () => void): () => void {
@@ -92,16 +103,33 @@ function start(): void {
   });
 }
 
-async function look(): Promise<void> {
+/** Several that ask at once, such as after a few answers with a 401, share one request. */
+function look(): Promise<void> {
+  looking ??= lookAnew();
+  return looking;
+}
+
+function lookAnew(): Promise<void> {
+  const mine = askWho().finally(() => {
+    if (looking === mine) looking = undefined;
+  });
+  looking = mine;
+  return mine;
+}
+
+async function askWho(): Promise<void> {
   lookedAt = Date.now();
   latest += 1;
   const mine = latest;
   try {
     const { user } = await ask('/auth/me', like<{ user: User | null }>(isMe));
     if (mine === latest) show(user);
-  } catch {
-    // Who it was before is the best guess, and without one the page still waits.
-    if (mine === latest && known === undefined) setTimeout(look, TRY_AGAIN_MS);
+  } catch (error) {
+    // Who it was before is the best guess.
+    if (mine !== latest || known !== undefined) return;
+    if (error instanceof Unreachable) setTimeout(look, TRY_AGAIN_MS);
+    // A server without sign-in, for which asking again does not help.
+    else show(null);
   }
 }
 
@@ -142,7 +170,9 @@ function takePlace(): { page: string; top: number } | undefined {
   try {
     const kept = sessionStorage.getItem(KEY);
     sessionStorage.removeItem(KEY);
-    return kept ? JSON.parse(kept) : undefined;
+    const place = kept ? JSON.parse(kept) : undefined;
+    // They can have gone back without signing in.
+    return place && Date.now() - place.at < PLACE_LASTS_MS ? place : undefined;
   } catch {
     return undefined;
   }

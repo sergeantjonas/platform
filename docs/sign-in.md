@@ -128,7 +128,7 @@ It adds these addresses, in every project the same:
 - When it does not answer within a second, they stay signed in, and the project asks nobody for ten seconds. Without these limits a page waited 11 seconds.
 - When the last answer is more than 24 hours old, only a new one counts. The project waits three seconds for it, and without one it treats the visitor as not signed in. It keeps the session, so they are in again as soon as Keycloak answers. Without this rule someone who was removed could go on for as long as Keycloak is kept busy.
 - Two pages may ask at the same moment with the same key for a new session, so the settings leave Keycloak's rule off that such a key works once.
-- Someone stays signed in for 30 days without a visit, and for 90 days at most. Keycloak keeps these limits. In the trial the project's own cookie had a fixed end after 30 days, so moving that end is not tried.
+- Someone stays signed in for 30 days without a visit, and for 90 days at most. Keycloak keeps these limits. The project's own cookie ends after 30 days, and each hourly check moves that end.
 
 **Signing out** ends the session at Keycloak too, and the other projects follow within the hour. When Keycloak does not answer then, the page says that the other projects are still signed in.
 

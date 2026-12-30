@@ -33,7 +33,10 @@ function Notes() {
       h('p', { id: 'said' }, said),
       button('Sign in', signIn),
       button('Sign out', () =>
-        signOut().then(({ everywhere }) => say(`everywhere: ${everywhere}`)),
+        signOut().then(
+          ({ everywhere }) => say(`everywhere: ${everywhere}`),
+          (error) => say(error.name),
+        ),
       ),
       button('Look around', startDemo),
       button('Ask', () =>

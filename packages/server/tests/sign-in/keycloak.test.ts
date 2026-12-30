@@ -230,6 +230,51 @@ describe.each<Engine>(['chrome', 'safari'])('the page in the engine of %s', (eng
     await shows('who', 'ann Example, user');
   });
 
+  test('a server without sign-in is not asked again', async () => {
+    let asked = 0;
+    await page.route('**/auth/me', (route) => {
+      asked += 1;
+      return route.fulfill({ contentType: 'text/html', body: '<!doctype html>' });
+    });
+    await page.reload();
+    await shows('who', 'nobody');
+    expect(asked).toBe(1);
+    await page.unroute('**/auth/me');
+  });
+
+  test('several answers that say no ask only once who is there', async () => {
+    await signIn();
+    await context.clearCookies({ name: SESSION });
+    let refused = 0;
+    let asked = 0;
+    page.on('response', (answer) => {
+      if (answer.status() === 401) refused += 1;
+    });
+    await page.route('**/auth/me', async (route) => {
+      asked += 1;
+      await until(async () => refused === 3);
+      await route.continue();
+    });
+    await page.getByRole('button', { name: 'Ask' }).evaluate((button: HTMLElement) => {
+      for (const _ of [1, 2, 3]) button.click();
+    });
+    await shows('who', 'nobody');
+    expect(asked).toBe(1);
+    await page.unroute('**/auth/me');
+  });
+
+  test('when only the answer to signing out is lost, the page still knows', async () => {
+    await signIn();
+    await page.route('**/auth/sign-out', async (route) => {
+      await route.fetch();
+      await route.abort();
+    });
+    await click('Sign out');
+    await shows('said', 'Unreachable');
+    await shows('who', 'nobody');
+    await page.unroute('**/auth/sign-out');
+  });
+
   test('someone signs out, and looks around as a demo', async () => {
     await click('Sign out');
     await shows('said', 'everywhere: true');
@@ -458,6 +503,7 @@ describe('when Keycloak is away', () => {
       await inside.getByRole('button', { name: 'Sign out' }).click();
       await inside.getByText('everywhere: false').waitFor();
       await inside.getByText('nobody').waitFor();
+      expect(await sessionIn(inside.context())).toBe('');
     } finally {
       await browser.close();
     }

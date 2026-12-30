@@ -376,8 +376,9 @@ For a project with sign-in on its server (see "With sign-in").
 - **`useUser()`** is `undefined` until the server has said who it is, and `null` for nobody. Every component shares one request. It is only for what the page shows: the server decides what someone may do.
 - **It looks again** when `ask` gets a 401, and when the tab comes to the front. So a session that ended shows by itself.
 - **`signIn()`** goes to `id.vyoh.gg` and comes back to the same address, at the same place on the page. For that place some component has to use `useUser`. What someone was writing is for the page to keep, in `sessionStorage` for example.
-- **`signOut()`** throws `Unreachable` when the project itself does not answer, and then they are still signed in. What the page had asked for before is still in its memory, so clear that.
-- **`startDemo()`** begins an hour as the role `demo`, in a project with `demo: true`.
+- **`signOut()`** throws `Unreachable` when the project itself does not answer. The page then asks again who is there. What the page had asked for before is still in its memory, so clear that.
+- **`startDemo()`** begins an hour as the role `demo`, in a project with `demo: true`. While Keycloak is away it can throw `Refused` with a 409 for someone who was signed in before: call `signOut()` first.
+- **It needs React,** also for `signIn` and `signOut`. A page without it goes to `/auth/sign-in?to=…` with a link, and sends the `POST` to `/auth/sign-out` itself.
 
 ### Errors in the page
 
