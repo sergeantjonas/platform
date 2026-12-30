@@ -10,10 +10,15 @@
     <link rel="stylesheet" href="../ui.css" />
     <script>
       // Written while the page loads, so the browser waits for this file as for the others.
-      const look = location.search === '?look=neutral' ? 'neutral' : 'platform';
+      const look = location.search.match(/^\?look=([a-z]+)$/)?.[1] ?? 'platform';
       document.write(`<link rel="stylesheet" href="../looks/${look}.css" />`);
     </script>
     <link rel="stylesheet" href="page.css" />
+    <script>
+      // In a project the plugin for Vite does this. A script waits for the styles above it.
+      const onlyMode = getComputedStyle(document.documentElement).getPropertyValue('--only-mode');
+      if (onlyMode) document.documentElement.dataset.mode = onlyMode.trim();
+    </script>
   </head>
   <body>
     <header>
@@ -23,6 +28,12 @@
           <legend>Look</legend>
           <label><input type="radio" name="look" value="platform" /> Platform</label>
           <label><input type="radio" name="look" value="neutral" /> Neutral</label>
+          <label><input type="radio" name="look" value="ebb" /> Ebb</label>
+          <label><input type="radio" name="look" value="nightjar" /> Nightjar</label>
+          <label><input type="radio" name="look" value="lantern" /> Lantern</label>
+          <label><input type="radio" name="look" value="polder" /> Polder</label>
+          <label><input type="radio" name="look" value="verso" /> Verso</label>
+          <label><input type="radio" name="look" value="kitchen" /> Kitchen</label>
         </fieldset>
         <fieldset class="ui-mode-switch ui-choice-icons" aria-label="Light or dark">
           <label title="System">
@@ -335,6 +346,7 @@
 
       // For the focus ring: Safari does not say `:focus-visible` after an arrow key here.
       const group = document.querySelector('.ui-mode-switch');
+      group.hidden = onlyMode !== '';
       group.onkeydown = () => {
         group.dataset.keys = '';
       };

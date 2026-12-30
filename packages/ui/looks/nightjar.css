@@ -1,0 +1,50 @@
+/* An instrument that listens at night: one width for every letter, square, close together. */
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 100 800;
+  font-display: swap;
+  src: url("fonts/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+}
+/* There until the font is, as wide and as high, so that no text moves. */
+@font-face {
+  font-family: "JetBrains Mono stand-in";
+  src: local("Courier New"), local("Liberation Mono"), local("Menlo");
+  size-adjust: 100%;
+  ascent-override: 102%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --background: light-dark(#ece6f8, #0d0720);
+  --card: light-dark(#f7f3ff, #150d2e);
+  --popover: light-dark(#fffdff, #20143f);
+
+  --foreground: light-dark(#1c0f3a, #f1e9ff);
+  --muted-foreground: light-dark(#5a4982, #b9a9dc);
+
+  --border: light-dark(#c9bbe6, #3b2768);
+  --input: light-dark(#7c68a8, #8068b4);
+
+  --primary: light-dark(#32146b, #ffd166);
+  --primary-foreground: light-dark(#ffe19a, #1c0f3a);
+  --ring: light-dark(#b0187f, #ff7ac8);
+
+  --destructive: light-dark(#a8152f, #ff9a9a);
+  --warning: light-dark(#7d4700, #ff9f52);
+  --success: light-dark(#0d6142, #7fe0b0);
+
+  --font-sans: "JetBrains Mono", "JetBrains Mono stand-in", ui-monospace, monospace;
+  --radius: 0.125rem;
+
+  --brand: light-dark(#b0187f, #ff7ac8);
+  --checkbox-edge: light-dark(#32146b, #ffd166);
+  --chart-1: light-dark(#b0187f, #ffd166);
+  --chart-2: light-dark(#4b5fd0, #b078ff);
+  --weight-heading: 700;
+  --icon-line: 2.25;
+  --control: 2rem;
+  --text-control: 0.8125rem;
+  --shadow-overlay: 0 0 0 1px light-dark(#7c68a8, #8068b4);
+  --duration: 60ms;
+}

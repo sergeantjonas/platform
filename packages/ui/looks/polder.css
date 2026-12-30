@@ -1,0 +1,70 @@
+/* A map of flat land: long fields with straight edges, blocks without lines, and one clear blue. */
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+}
+/* There until the font is, as wide and as high, so that no text moves. */
+@font-face {
+  font-family: "Hanken Grotesk stand-in";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 100.5%;
+  ascent-override: 100%;
+  descent-override: 30.3%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --background: light-dark(#d9e6ff, #081230);
+  --card: light-dark(#ffffff, #142250);
+  --popover: light-dark(#ffffff, #1d2e66);
+
+  /* In fixed sizes, because in shares of the page the fields of a long one would have no end.
+     All colours are within the first window, because the check of a look sees no further. */
+  --ground: linear-gradient(
+    171deg,
+    light-dark(#d9e6ff, #081230) 0 8rem,
+    light-dark(#c6d9ff, #0d1a40) 8rem 17rem,
+    light-dark(#e3edff, #0a1536) 17rem 25rem,
+    light-dark(#cfdfff, #101f4a) 25rem 36rem,
+    light-dark(#dde8ff, #0a1536) 36rem 46rem,
+    light-dark(#d9e6ff, #081230) 46rem 55rem,
+    light-dark(#c6d9ff, #0d1a40) 55rem 64rem,
+    light-dark(#e3edff, #0a1536) 64rem 74rem,
+    light-dark(#cfdfff, #101f4a) 74rem 83rem,
+    light-dark(#dde8ff, #0a1536) 83rem 94rem,
+    light-dark(#d9e6ff, #081230) 94rem
+  );
+
+  --foreground: light-dark(#0f1f4b, #eaf1ff);
+  --muted-foreground: light-dark(#475788, #aabce8);
+
+  --border: light-dark(#d9e6ff, #2a3c78);
+  --input: light-dark(#5c70a8, #7489c6);
+
+  --primary: light-dark(#1d5fe0, #8ab6ff);
+  --primary-foreground: light-dark(#ffffff, #081230);
+  --ring: light-dark(#0f1f4b, #ffffff);
+
+  --destructive: light-dark(#a01030, #ff9fae);
+  --warning: light-dark(#8a4a00, #ffc46b);
+  --success: light-dark(#0b6845, #7fdcab);
+
+  --font-sans: "Hanken Grotesk", "Hanken Grotesk stand-in", system-ui, sans-serif;
+  --radius: 1.125rem;
+
+  --chart-1: light-dark(#1d5fe0, #8ab6ff);
+  --chart-2: light-dark(#c2570c, #f28f3b);
+  --weight-heading: 800;
+  --weight-control: 650;
+  --radius-control: 0.75rem;
+  --primary-hover: light-dark(#184fc0, #a3c5ff);
+  --primary-press: light-dark(#1341a3, #bcd5ff);
+  --icon-line: 2.5;
+  --control: 2.75rem;
+  --text-control: 0.9375rem;
+  --shadow-overlay: 0 18px 50px light-dark(rgb(15 31 75 / 0.25), rgb(0 0 0 / 0.55));
+  --duration: 160ms;
+  --enter: scale(0.96);
+}

@@ -1,0 +1,52 @@
+/* One lamp in a dark room: warm brown, amber, and light that falls from above. */
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+}
+/* There until the font is, as wide and as high, so that no text moves. */
+@font-face {
+  font-family: "Hanken Grotesk stand-in";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 100.5%;
+  ascent-override: 100%;
+  descent-override: 30.3%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --only-mode: dark;
+  --only-mode-because: "It is one lamp in a dark room, and by day nobody sees its light.";
+
+  --background: #1a120a;
+  --card: #2b1e0f;
+  --popover: #3a2912;
+  --ground: radial-gradient(56rem 34rem at 82% 0, #5a3f10, #5a3f1000);
+
+  --foreground: #ffeccb;
+  --muted-foreground: #d8c19b;
+
+  --border: #57411f;
+  --input: #bd9f6c;
+
+  --primary: #f2b84b;
+  --primary-foreground: #1c1408;
+  --ring: #ffeccb;
+
+  --destructive: #ffa9c2;
+  --warning: #ff9a58;
+  --success: #a5e08a;
+
+  --font-sans: "Hanken Grotesk", "Hanken Grotesk stand-in", system-ui, sans-serif;
+  --radius: 0.875rem;
+
+  --chart-1: #f5cd63;
+  --chart-2: #8fb8e8;
+  --weight-heading: 700;
+  --control: 2.5rem;
+  --text-control: 0.9375rem;
+  --shadow-overlay: 0 0 0 1px rgb(255 212 138 / 0.12), 0 24px 64px -8px rgb(0 0 0 / 0.7);
+  --duration: 260ms;
+  --ease: ease-out;
+}

@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { checkLook } from '../src/check-look.ts';
-import { openPage, serveFiles } from './open.ts';
+import { LOOKS, openPage, serveFiles } from './open.ts';
 
 test.beforeEach(({ context }) => serveFiles(context));
 
@@ -12,12 +12,41 @@ async function change(page: Page, declarations: string): Promise<void> {
   await page.addStyleTag({ content: `:root { ${declarations} }` });
 }
 
-for (const look of ['neutral', 'platform']) {
+for (const look of LOOKS) {
   test(`finds nothing wrong with the look ${look}`, async ({ page }) => {
     await openPage(page, look);
+    await expect(page.locator(`[name="look"][value="${look}"]`)).toBeChecked();
     expect(await checkLook(page)).toEqual([]);
   });
 }
+
+test('has only values and fonts in each look', async ({ page }) => {
+  // The sign-in page refuses any other rule.
+  for (const look of LOOKS) {
+    await openPage(page, look);
+    const others = await page.evaluate((file) => {
+      const sheet = [...document.styleSheets].find(({ href }) => href?.endsWith(file));
+      if (!sheet) return [`${file} is not on the page`];
+      return [...sheet.cssRules].flatMap((rule) => {
+        if (rule instanceof CSSFontFaceRule) return [];
+        if (!(rule instanceof CSSStyleRule) || rule.selectorText !== ':root') return [rule.cssText];
+        const properties = [...rule.style].filter((name) => !name.startsWith('--'));
+        return [...properties, ...[...rule.cssRules].map(({ cssText }) => cssText)];
+      });
+    }, `/looks/${look}.css`);
+    expect(others, look).toEqual([]);
+  }
+});
+
+test('hides the switch of a look with one mode, whatever someone chose before', async ({
+  page,
+  context,
+}) => {
+  await context.addCookies([{ name: 'vyoh-mode', value: 'light', url: 'https://ui.vyoh.gg' }]);
+  await openPage(page, 'lantern');
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+  await expect(page.locator('.ui-mode-switch')).toBeHidden();
+});
 
 test('names each of the 15 values that is missing', async ({ page }) => {
   const neutral = readFileSync(join(import.meta.dirname, '../looks/neutral.css'), 'utf8');
@@ -172,7 +201,7 @@ test('lays a see-through colour over what is under it', async ({ page }) => {
   expect(problems.join()).toContain('`--primary-foreground` on `--card` with `--primary` is');
 });
 
-test('measures the page at the worst spot of its ground', async ({ page }) => {
+test('measures the page at the worst spot of its ground, and puts it back', async ({ page }) => {
   // One thin line in #777, and the rest is black.
   const ground = 'linear-gradient(90deg, transparent 100px, #777 100px 102px, transparent 102px)';
   await changeDark(page, `--ground: ${ground}, none; --card: rgb(0 0 0 / 0); --popover: #000;`);
@@ -184,8 +213,19 @@ test('measures the page at the worst spot of its ground', async ({ page }) => {
     document.body.append(dialog);
     dialog.showModal();
   });
+  await page.addStyleTag({ content: 'html, body { height: 100%; } body { overflow: auto; }' });
+  await page.evaluate(() => window.scrollTo(0, 100));
+  const state = () =>
+    page.evaluate(() => [
+      window.scrollY,
+      document.adoptedStyleSheets.length,
+      document.querySelectorAll('body > [popover]').length,
+    ]);
+  const before = await state();
+  expect(before[0]).toBe(100);
 
   const problems = await checkLook(page);
+  expect(await state()).toEqual(before);
   for (const ground of ['background', 'card']) {
     expect(problems).toContain(
       `In dark, \`--foreground\` on \`--${ground}\` is 4.47 to 1 at the worst spot of \`--ground\`. Text needs 4.5.`,
