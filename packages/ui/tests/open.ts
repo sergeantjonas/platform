@@ -26,7 +26,7 @@ export async function openPage(page: Page, look = 'platform', site = 'ui.vyoh.gg
   await page.goto(`https://${site}/page/index.html?look=${look}`);
 }
 
-/** Opens the page of the small project, as one of its builds has it. */
+/** Opens the page of the small project, as one of its builds has it, and waits until it is drawn. */
 export async function openProject(
   page: Page,
   build: Build,
@@ -34,4 +34,6 @@ export async function openProject(
 ): Promise<void> {
   await serveFiles(page.context(), join(folderOfProject(), 'builds', build), changeStyles);
   await page.goto(`https://hello.vyoh.gg${path}`);
+  // React can draw it after the page has loaded, and until then a test looks at an empty one.
+  await page.locator('#root > *').first().waitFor({ state: 'attached' });
 }
