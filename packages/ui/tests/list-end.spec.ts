@@ -48,6 +48,15 @@ test('shows more at a click, keeps the focus, and says what came', async ({ page
   await expect(button(page, 'Show more')).toHaveCount(0);
 });
 
+test('keeps the focus after a click on the last page too', async ({ page }) => {
+  // Safari gives it to what is around the button, and the others to the button.
+  await open(page, true, { pages: 2 });
+  await button(page, 'Show more').click();
+  await expect(rows(page)).toHaveCount(20);
+  await expect(button(page, 'Show more')).toHaveCount(0);
+  await expect(page.locator('.ui-list-end')).toBeFocused();
+});
+
 test('says only the count of the rows that came last', async ({ page }) => {
   // Slow enough to be drawn as loading.
   await open(page, true, { wait: () => new Promise((done) => setTimeout(done, 300)) });
