@@ -215,7 +215,9 @@ test('tells when there is a new version, and leaves the reload to the visitor', 
   expect(reloads()).toBe(0);
 
   isNew = false;
-  await message.getByRole('button', { name: 'Reload' }).click();
+  // Waits for the new page to load, because the old one shows the data too.
+  const reload = message.getByRole('button', { name: 'Reload' });
+  await Promise.all([page.waitForEvent('load'), reload.click()]);
   await expect(running(page).getByText('Answering')).toBeVisible();
   expect(reloads()).toBe(1);
   await expect(message).toBeHidden();
