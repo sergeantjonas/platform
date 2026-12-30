@@ -34,7 +34,9 @@ const LIMITS = {
   security_opt: ['no-new-privileges'],
   mem_limit: MEMORY,
   memswap_limit: MEMORY,
-  cpus: 1,
+  // With one, ten requests at once wait for each other. One less than the servers
+  // have, so that one database cannot take them whole. See `docs/database.md`.
+  cpus: 3,
   pids_limit: 128,
 };
 

@@ -18,7 +18,7 @@ export type Database<Schema extends Record<string, unknown>> = NodePgDatabase<
 // Postgres has 20 places, and keeps 3 for its administrator. During a deploy the
 // old version and the check of the new one both take these and one for `/health`,
 // beside the nightly dump and a person who looks. So 6 would fit too, and that is
-// not faster: Postgres has one processor.
+// not faster.
 const CONNECTIONS = 5;
 
 // A server that stops waits for its requests, and gives up after 8 seconds. One

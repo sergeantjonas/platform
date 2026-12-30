@@ -49,6 +49,23 @@ Sharing would win with dozens of small projects, because there is then one conta
 
 Each instance gets a limit of 256 MB, with 32 MB for `shared_buffers` and at most 20 connections. With a limit of 128 MB, and the other settings as they come, filling a database with 566 MB and making its index ran out of memory. The container runs without root rights or extra Linux privileges, its own file system is read-only, and it starts again after a crash or a reboot. The exact image, these settings and the way the data is made are in one file, `packages/platform/src/lib/database.ts`, for the deployer and for `platform verify`, like those of the project's own container.
 
+It can use 3 processors, the same for every project. Both servers have four. The figures are of Engram's `/next-up`, on four cores of the laptop, with one processor for the app and three runs each (2026-12-30):
+
+| Processors | 10 at once: answers a second, 95% within | 100 at once: answers a second, middle answer |
+|---|---|---|
+| 1 | 267 to 462, 80 to 88 ms | 254 to 490, 200 to 393 ms |
+| 1.5 | 969 to 1001, 57 to 58 ms | 965 to 993, 99 to 101 ms |
+| 2 | 1324 to 1330, 37 to 46 ms | 1341 to 1369, 80 to 81 ms |
+| 3 | 1957 to 2054, 7 to 8 ms | 2021 to 2051, 48 ms |
+| 4 | 1985 to 2085, 7 to 8 ms | 2054 to 2108, 46 to 48 ms |
+
+- **Why so much more than the processors:** Docker counts the limit per 100 ms. The connections use it up together, and then all wait for the next 100.
+- **What it does not change:** one request at a time took 1.4 to 1.5 ms with each limit, and ten at once with a rest after them 18 to 20 ms. The limit only counts when the work goes on.
+- **What the others notice:** with a heavy query on all five connections of one project, a single request to another project took 4 ms, and 1.5 to 1.7 with a limit of 1 or 2. Beside two busy projects it took 3 to 7 ms with 2, 3 and 4 alike, and 1.5 to 1.8 with 1. With ten at once the others win too: 95% of the answers came within 11 to 19 ms, and within 57 to 73 when every database had 1 processor.
+- **Why not 4:** it was hardly faster for the project itself: 2 to 4% with a hundred at once, and nothing with ten. The others noticed the same with 3 and 4, so the one that is left is room for the rest of the server, and not a measured gain. A lower weight (`cpu_shares`) for the databases changed nothing for the quiet project in an earlier run, because its own database has the same weight.
+- **It also counts for the container that makes the data and for the nightly test of a backup.** What that test takes from the projects with 3 was not measured.
+- **A machine needs at least 3 processors,** because Docker refuses a container with a limit above what is there. GitHub's machines have four for a public repo, and two for a private one.
+
 Text is sorted by Postgres' own `C.UTF-8`, and not by the locale of the image. Otherwise a new base image could sort differently and break indexes. It puts capitals before small letters and accents last. A query that sorts for people asks for `collate "und-x-icu"`.
 
 ## How the server makes one
@@ -75,7 +92,7 @@ The deployer checks the commit and the label of an image before it does anything
 **`openDatabase(app, schema)`** returns a typed Drizzle `db`.
 
 - It opens at most 5 connections, and one more for `/health`, so a busy project does not look like one without a database.
-- **Why 5.** Of the 20 places, Postgres keeps 3 for its administrator, and every administrator who is signed in takes one of the other 17 as well. During a deploy the old version and the check of the new one can both have all of theirs, beside the nightly dump and a person who looks. That leaves room for 6 each and not for 7. The migration runs before the check, so it does not count. More is not faster on a Postgres with one processor: with a hundred requests at once, Engram's `/next-up` answered 211 to 299 a second with 5, 235 to 288 with 6, and 205 to 280 with 7. With ten at once that was 183 to 453, 186 to 238 and 178 to 248 (2026-12-29, on four cores of the laptop, three runs each). One request at a time took 1.8 to 2 ms with each.
+- **Why 5.** Of the 20 places, Postgres keeps 3 for its administrator, and every administrator who is signed in takes one of the other 17 as well. During a deploy the old version and the check of the new one can both have all of theirs, beside the nightly dump and a person who looks. That leaves room for 6 each and not for 7. The migration runs before the check, so it does not count. And 6 is not faster: with a hundred requests at once, Engram's `/next-up` answered 2003 to 2064 a second with 5 and 2017 to 2049 with 6. With ten at once that was 2030 to 2057 and 1994 to 2063 (2026-12-30, on four cores of the laptop, four runs each). One request at a time took 1.5 to 1.6 ms with both.
 - A query gets 5 seconds, after at most 2 of waiting for a connection. So a request with one query ends within the 8 seconds that a server takes to stop. A transaction can ask for more time for itself. One that waits for something else is ended after 5 seconds too, because it keeps its locks and a migration would wait for them.
 - Postgres itself keeps these limits, and nobody hears of that when the network is gone or Postgres hangs. A query then waited for 16 minutes. So after 4 seconds without an answer the server asks Postgres, over the connection of `/health`, whether it still works on that query, and again every second. When it does not, or says nothing, the connection ends and the query fails. In a container that lost its network, a transaction ended after 4.4 seconds, and a server that was stopped then ended cleanly after 4.8.
 - Two simpler ways fell short in the same trial. `keepAlive` ended only a query that was under way when the network went, and not one that was sent after that, or one to a Postgres that hangs. `query_timeout` took 11 seconds in a transaction, because the `rollback` waits as well, and it ends a query that its transaction gave more time. Asking costs less than 1 µs for a query.
@@ -162,7 +179,7 @@ With the round of a minute and the check of 30 seconds, a deploy that needs all 
 - **When the new version is refused after its migration ran,** the database keeps the change, and the old version goes on with it.
 - **`platform deploy <commit>` with an older commit** works the same way. Its `migrate.ts` finds newer migrations in the database and does nothing.
 - **The check container is told that it is a check,** through the variable `DEPLOY_CHECK`, which the code finds as `app.deployment.isCheck` (see the README of `@vyoh/server`). It runs beside the old version, on the real data. Work that starts by itself, such as sending notifications, does not start there, so two versions never do it at the same time. A fault in such work shows only after the swap. A project without a database gets the variable too, because it can have such work as well. The migration container and the check have the same limits as the project itself.
-- **A new minor version of Postgres** comes with a new deployer, and reaches a project at its next deploy. Its database is then away while the container is replaced, which was 1.3 seconds in a trial. Until updates arrive as pull requests, the owner raises the version by hand.
+- **A new minor version of Postgres** comes with a new deployer, and reaches a project at its next deploy. Its database is then away while the container is replaced, which was 1.3 seconds in a trial. Another limit on its memory or processors arrives in the same way. Both also arrive when the deployer repairs or restores the database before that. Until updates arrive as pull requests, the owner raises the version by hand.
 
 The pipeline does not hear why a deploy failed. A failed migration is known within seconds, and the run still waits its 10 minutes, as with a failed check.
 
