@@ -36,6 +36,7 @@ async function makeApp(options?: SignInOptions): Promise<Server> {
     api.post('/outside', handler);
     api.get('/outside', async (request) => userOf(request));
     api.get('/:part/list', handler);
+    api.get('/*', handler);
     api.post('/:part/list', handler);
   });
   await app.ready();
@@ -265,11 +266,11 @@ test('a project without a demo has none, also not from a time when it did', asyn
 
 test('an address under /api is closed when its route does not say who may use it', async () => {
   const app = await makeApp();
-  for (const path of ['/api/list', '/%61pi/list', '/api/list?a=1']) {
-    for (const method of ['GET', 'POST']) {
-      expect((await send(app, `${method} ${path}`, person('owner'))).statusCode).toBe(404);
-    }
+  const paths = ['/api/list', '/%61pi/list', '/api/list?a=1', '//api/list', '/%2Fapi/list'];
+  for (const path of [...paths, '/api', '/api/other', '//api/other']) {
+    expect((await send(app, `GET ${path}`, person('owner'))).statusCode, path).toBe(404);
   }
+  expect((await send(app, 'POST /api/list', person('owner'))).statusCode).toBe(404);
   expect((await send(app, 'GET /other/list')).statusCode).toBe(200);
 });
 

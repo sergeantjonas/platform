@@ -112,12 +112,12 @@ function refuse(
 
 const isApi = (url: string): boolean => url === '/api' || url.startsWith('/api/');
 
-/** As the router reads it, so `/%61pi` is `/api` too. */
+/** As a route can read it: `/%61pi` is `/api`, and so is `//api` for a wildcard. */
 function pathOf({ url }: FastifyRequest): string {
   const path = url.split('?', 1)[0] ?? '';
   try {
-    return decodeURIComponent(path);
+    return decodeURIComponent(path).replace(/^\/+/, '/');
   } catch {
-    return path;
+    return path.replace(/^\/+/, '/');
   }
 }
