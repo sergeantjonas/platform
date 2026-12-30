@@ -59,6 +59,7 @@ jobs:
           name: plain
           path: ${{ runner.temp }}/image.tar
           compression-level: 0
+          overwrite: true
           retention-days: 1
       - if: github.job == 'image'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -66,6 +67,7 @@ jobs:
           name: small
           path: ${{ runner.temp }}/image.tar.zst
           compression-level: 0
+          overwrite: true
           retention-days: 1
 
   # What pulling from the registry takes, with the image of an earlier merge.
@@ -125,6 +127,10 @@ jobs:
           path: ${{ runner.temp }}
       - working-directory: project
         run: |
+          if [ -e "$RUNNER_TEMP/image.tar" ]; then
+            time docker load --input "$RUNNER_TEMP/image.tar"
+            docker image rm "ui-page:$(git rev-parse HEAD)"
+          fi
           time docker load --input "$RUNNER_TEMP/image.tar.zst"
           id=$(docker image inspect --format '{{.Id}}' "ui-page:$(git rev-parse HEAD)")
           echo "$id, and it was $BUILT"
