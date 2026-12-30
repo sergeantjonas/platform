@@ -64,6 +64,92 @@ for (const { width, height } of sizes) {
   });
 }
 
+/**
+ * How thick the focus ring is in the middle of each side, in CSS pixels. Only what has a
+ * contrast of 3 to 1 counts, both with what is there without the focus and with what lies
+ * next to the ring on its inner side.
+ */
+async function ringOf(layer: Locator): Promise<number[]> {
+  const page = layer.page();
+  const take = async () => (await page.screenshot()).toString('base64');
+  await layer.evaluate((layer: HTMLElement) => {
+    layer.tabIndex = -1;
+    layer.focus();
+  });
+  await expect(layer).toBeFocused();
+  const focused = await take();
+  await layer.evaluate((layer: HTMLElement) => layer.blur());
+  const plain = await take();
+  return layer.evaluate(
+    async (layer, pictures) => {
+      const [focused, plain] = await Promise.all(
+        pictures.map(async (picture) => {
+          const bytes = Uint8Array.from(atob(picture), (letter) => letter.charCodeAt(0));
+          const image = await createImageBitmap(new Blob([bytes]));
+          const canvas = document.createElement('canvas');
+          canvas.width = image.width;
+          canvas.height = image.height;
+          const context = canvas.getContext('2d', { willReadFrequently: true });
+          context?.drawImage(image, 0, 0);
+          return context;
+        }),
+      );
+      const scale = (focused?.canvas.width ?? 0) / innerWidth;
+      const lightAt = (picture: typeof focused, x: number, y: number) => {
+        const { data } = picture?.getImageData(Math.round(x), Math.round(y), 1, 1) ?? {};
+        const [red = 0, green = 0, blue = 0] = [...(data ?? [])].map((value) => {
+          const share = value / 255;
+          return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+        });
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue + 0.05;
+      };
+      const isSeen = (a: number, b: number) => Math.max(a, b) / Math.min(a, b) >= 3;
+
+      const { top, right, bottom, left, width, height } = layer.getBoundingClientRect();
+      const sides = [
+        { x: left + width / 2, y: top, inX: 0, inY: 1 },
+        { x: right, y: top + height / 2, inX: -1, inY: 0 },
+        { x: left + width / 2, y: bottom, inX: 0, inY: -1 },
+        { x: left, y: top + height / 2, inX: 1, inY: 0 },
+      ];
+      return sides.map(({ x, y, inX, inY }) => {
+        // From 6 pixels outside to 6 inside, where the padding still is.
+        const steps = Array.from({ length: Math.round(12 * scale) }, (_, i) => i - 6 * scale);
+        const lights = steps.map((step) => {
+          const at = [x * scale + inX * step, y * scale + inY * step] as const;
+          return { focused: lightAt(focused, ...at), plain: lightAt(plain, ...at) };
+        });
+        const beside = lights.at(-1)?.plain ?? 0;
+        const seen = lights.filter(
+          ({ focused, plain }) => isSeen(focused, plain) && isSeen(focused, beside),
+        );
+        return seen.length / scale;
+      });
+    },
+    [focused, plain],
+  );
+}
+
+for (const look of ['platform', 'neutral'] as const) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`a dialog and a popover in it show their focus, look ${look} in ${colorScheme}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await openProject(page, look, { path: '/?layers' });
+      await button(page, 'Ask').press('Enter');
+      const dialog = page.getByRole('dialog');
+      // The ring is 2 thick, and its edge can fall between two pixels of the screen.
+      for (const side of await ringOf(dialog)) expect(side).toBeGreaterThan(1.5);
+
+      await button(page, 'Share in it').press('Enter');
+      const layer = popover(page, 'Share in it');
+      await isInWindow(layer);
+      for (const side of await ringOf(layer)) expect(side).toBeGreaterThan(1.5);
+    });
+  }
+}
+
 test.describe('a popover', () => {
   test('works with the keyboard and gives the focus back', async ({ page, browserName }) => {
     await open(page);
