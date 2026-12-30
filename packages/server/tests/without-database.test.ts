@@ -28,13 +28,14 @@ function run(code: string): string {
   });
 }
 
-test('a project without a database is not asked to install anything for one', () => {
+test('a project without a database or sign-in is not asked to install anything for them', () => {
   const { dependencies, peerDependencies, peerDependenciesMeta } = manifest;
   const needed = Object.keys(peerDependencies).filter((name) => !peerDependenciesMeta[name]);
 
   expect(needed).toEqual(['fastify']);
   expect(Object.keys(dependencies)).not.toContain('pg');
   expect(Object.keys(dependencies)).not.toContain('drizzle-orm');
+  expect(Object.keys(dependencies)).not.toContain('openid-client');
 });
 
 test('it runs without them, and its /health knows no other answer', () => {
@@ -51,7 +52,9 @@ test('it runs without them, and its /health knows no other answer', () => {
     });
     const { statusCode, body } = await app.inject('/health');
     const { repeat } = await import('@vyoh/server/jobs');
-    const missing = await import('@vyoh/server/database').catch(({ code }) => code);
+    const missing = [];
+    for (const part of ['database', 'sign-in'])
+      missing.push(await import('@vyoh/server/' + part).catch(({ code }) => code));
     console.log(JSON.stringify({ statusCode, body, answers, missing, repeat: typeof repeat }));
   `);
 
@@ -59,7 +62,7 @@ test('it runs without them, and its /health knows no other answer', () => {
     statusCode: 200,
     body: '{"status":"ok","commit":"abc","deployNumber":3}',
     answers: ['200'],
-    missing: 'ERR_MODULE_NOT_FOUND',
+    missing: ['ERR_MODULE_NOT_FOUND', 'ERR_MODULE_NOT_FOUND'],
     repeat: 'function',
   });
 });

@@ -25,10 +25,14 @@ export class Front {
   readonly #proxy: Server;
   /** The other sites that a browser asked for. */
   readonly elsewhere: string[] = [];
+  /** For a program that has to trust it. */
+  readonly certificate: Buffer;
 
   /** `project` answers for every name but that of Keycloak. */
   constructor(keycloak: Pick<Keycloak, 'port'>, project: RequestListener = aProject) {
-    const site = createServer(certificate(), (asked, answer) => {
+    const own = certificate();
+    this.certificate = own.cert;
+    const site = createServer(own, (asked, answer) => {
       if (`https://${asked.headers.host}` === ADDRESS) return passOn(keycloak.port, asked, answer);
       project(asked, answer);
     });
