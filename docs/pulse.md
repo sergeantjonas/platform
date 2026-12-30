@@ -246,12 +246,12 @@ Grafana sends no warnings, so there is no second message about the same thing.
 
 ## The console's first page
 
-It is live at `console.vyoh.gg`, since 2026-12-28 with what needs the owner, the servers and the projects, and since 2026-12-29 with graphs. Its code is in [`console`](https://github.com/sergeantjonas/console). It gets two views, and the second is not there yet.
+It is live at `console.vyoh.gg`, since 2026-12-28 with what needs the owner, the servers and the projects, since 2026-12-29 with graphs, and since 2026-12-30 with two views. Its code is in [`console`](https://github.com/sergeantjonas/console).
 
 | View | It answers | Status |
 |---|---|---|
 | **Overview** | How is everything now? | live |
-| **Timeline** | What happened when, and what else happened then? One line of time for everything, and a map of what still fits on each server | not built yet |
+| **Timeline** | What happened when, and what else happened then? One line of time for everything, and a map of what still fits on each server | live |
 
 **Overview,** from top to bottom:
 
@@ -262,7 +262,16 @@ It is live at `console.vyoh.gg`, since 2026-12-28 with what needs the owner, the
 - **The backups** of the last 14 nights, for each server.
 - **The jobs.** A row opens to its last results, and the backups and copies to seven nights with each database.
 
+**Timeline,** from top to bottom:
+
+- **What needs the owner,** as in Overview.
+- **Room and backups:** the disk of each server and its last 14 nights. They change slowly, so they have days of their own.
+- **One line of time** with the servers, the projects, the jobs and the sites below each other, so what happened together stands together. Each run of a job is a dot, a triangle for a restart that waits, or a cross when it failed. A row opens to the same as in Overview.
+- **The map,** which is closed until someone opens it. It divides the memory of a server by the limits of its containers, because these say what still fits. A container without a limit is named below it.
+
 Every project and server has a link to its page in Grafana.
+
+- **The view, the period and the moment stay** when the view changes. The view and the period are in the address. Without a view, the console opens with the one of last time in that browser, and the first time with Overview.
 
 - **All graphs share a day, a week or a month, and one moment.** A slider or a click chooses it, and the figures beside the graphs follow. Only the disk has days of its own.
 - **The height of a graph is the real limit,** so a quiet server looks quiet. A grey field is a time that nobody measured.
