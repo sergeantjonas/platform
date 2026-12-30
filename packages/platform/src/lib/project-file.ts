@@ -108,7 +108,13 @@ export const projectFileSchema = z.strictObject({
     .int(PARTS)
     .optional()
     .describe(
-      'In how many parts the pipeline runs the tests, side by side. It then has a job for each, and one for the image. Left out: one job checks everything.',
+      'In how many parts the pipeline runs the tests of Vitest, side by side. It then has a job for each, and one for the image. Left out: they are not divided.',
+    ),
+  pageParts: number(PARTS, 2, MOST_PARTS)
+    .int(PARTS)
+    .optional()
+    .describe(
+      'In how many parts the pipeline runs the page tests of Playwright, side by side. Each gets the image that one job built. Left out: they are not divided.',
     ),
 });
 

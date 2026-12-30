@@ -135,7 +135,7 @@ test('the digest comes from the step that uploads the image', () => {
 
 test('with tests in parts, the last job gives the uploaded image its tag', async () => {
   const usual = readFileSync(join(project.folder, PIPELINE), 'utf8');
-  project.write(PIPELINE, inParts(usual, 3));
+  project.write(PIPELINE, inParts(usual, { testParts: 3, pageParts: 4 }));
   commit = project.commit();
   const digest = digestOf('abc');
   const job = (network: NodeJS.ProcessEnv, [token, uploaded] = ['pass', digest]) =>
