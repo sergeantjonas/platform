@@ -1,5 +1,5 @@
-// A picture of each part, in each look, against the one that was approved. Only GitHub's
-// machines compare: a Mac draws letters and edges in another way.
+// A picture of each part, in two of the looks, against the one that was approved. Only
+// GitHub's machines compare: a Mac draws letters and edges in another way.
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';

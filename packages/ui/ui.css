@@ -123,6 +123,8 @@
 
   /* Not on a list to choose from, where Safari would draw the corner for it too. */
   textarea.ui-input {
+    /* A button can be a pill. This is higher, and would lose the letters in its corners. */
+    border-radius: min(var(--radius-control), var(--radius));
     resize: vertical;
   }
 

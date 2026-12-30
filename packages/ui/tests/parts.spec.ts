@@ -90,6 +90,17 @@ test('puts help and an error of a checkbox below each other', async ({ page }) =
   expect(below?.y).toBeGreaterThanOrEqual((hint?.y ?? 0) + (hint?.height ?? Infinity));
 });
 
+test('gives a text area the corner of a card when a button is a pill', async ({ page }) => {
+  await openPage(page, 'neutral');
+  await page.addStyleTag({ content: ':root { --radius-control: 99px; }' });
+  const area = page.getByLabel('One sentence about it');
+  await expect(area).toHaveCSS('border-radius', '10px');
+  await expect(page.getByLabel('Address')).toHaveCSS('border-radius', '99px');
+
+  await page.addStyleTag({ content: ':root { --radius-control: 4px; }' });
+  await expect(area).toHaveCSS('border-radius', '4px');
+});
+
 test('a dialog that is higher than the window scrolls, up to its buttons', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 400 });
   await page.emulateMedia({ reducedMotion: 'reduce' });

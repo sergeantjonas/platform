@@ -1,6 +1,6 @@
 # Design system
 
-**Status:** Done. Agreed on 2026-12-27, and its seven build steps were finished on 2026-12-29. The tokens, two looks, the parts as CSS and in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The package is on npm since 2026-12-28, and in the releases of the others from 0.7.1 on. The sign-in page uses its CSS. A new project starts with it since 0.8.0, and `hello` is the first one that runs on it. All its parts but the menu are there since 0.10.0. [`ui.vyoh.gg`](https://ui.vyoh.gg) shows each of them in every look.
+**Status:** Done. Agreed on 2026-12-27, and its seven build steps were finished on 2026-12-29. The tokens, eight looks, the parts as CSS and in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The package is on npm since 2026-12-28, and in the releases of the others from 0.7.1 on. The sign-in page uses its CSS. A new project starts with it since 0.8.0, and `hello` is the first one that runs on it. All its parts but the menu are there since 0.10.0. [`ui.vyoh.gg`](https://ui.vyoh.gg) shows each of them in every look.
 
 Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
 
@@ -44,7 +44,7 @@ A token is a CSS variable with a name for its job. There are two layers.
 
 ## A look
 
-A project has one look, in `src/web/look.css`. The file is the project's own. A visitor cannot choose another look, except on the public page of the design system.
+A project has one look, in `src/web/look.css`. The file is the project's own, also when it starts as a copy of a look in the package. A visitor cannot choose another look, except on the public page of the design system.
 
 **The floor,** which no look goes below:
 
@@ -78,6 +78,21 @@ The build of the project, the sign-in page and the check of a look all read it t
 5. Which fonts, and for what?
 6. What should it not look like?
 
+### A look in the package
+
+Besides neutral and the look of the platform's own pages, the package has six looks that a project can start from: Ebb, Nightjar, Lantern, Polder, Verso and Kitchen. The owner chose them on 2026-12-30. What each one is, and how to copy it, is in the [README of `@vyoh/ui`](../packages/ui/README.md#the-looks).
+
+**A project copies a look, and does not import it.** A release then cannot change how the project looks. The plugin for Vite and the copier of the sign-in page also read `src/web/look.css` itself. With an import, the page of a dark look is not held in dark, and the copier refuses the file. The copier does not take a copy of these six yet either: it refuses a stand-in font, and does not know all their fonts. That comes with the first project in one of them that uses the shared sign-in.
+
+A look in the package keeps to six rules:
+
+1. **It has only values in `:root`,** and its fonts. The copier of the sign-in page refuses any other rule. A test holds this one.
+2. **The heights in a ground are in heights of the window or in `rem`,** and not in shares of the page. On a long page a gradient would otherwise look flat, or a field in it would have no end. A width can be a share.
+3. **All colours of a ground are within the first window,** because the check takes a picture of one window and does not see what comes below it.
+4. **Cards are not see-through in a look with a ground.** The first column of a table that scrolls lies on the plain background, and would be a strip in another colour.
+5. **The colours of late and broken stay away from the button, the lines of a graph and the focus ring.** The check does not measure this.
+6. **Each font has a stand-in,** as wide and as high, so that text hardly moves when the font arrives. A font that is much wider in bold has one for thin and one for bold letters.
+
 ## The look of the platform's own pages
 
 Sign-in, the gate and the console share one look. The gate is the program that lets only the owner through to private projects. Its form is that of the trial "Ink": the font Hanken Grotesk, figures in JetBrains Mono, small corners, and little movement. Its colours for light are those of Catppuccin Latte, a theme for code editors. In dark, only the colours of the states and of the focus ring are Catppuccin's, from its Mocha. The ground is grey there, and the button has the same strong purple as in light.
@@ -100,6 +115,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `tailwind.css` | `tokens.css` and `ui.css`, and the names for Tailwind |
 | `looks/neutral.css` | the look that a project starts with |
 | `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licenses, and its brief beside it |
+| `looks/*.css` | six looks that a project can start from, with their fonts, licenses and briefs |
 | `icon`, `icon-button` | draws one of the icons, and a button with only an icon, in React |
 | `icons` | every icon of Lucide as one string, for pages with and without React. A build keeps only the ones that a page imports |
 | `vite` | the plugin: it puts `mode.js` in the page, holds the page in the mode of a look with only one, has the setting for Vite, and writes `/licenses.txt` with the licenses of all that is in the page |
@@ -207,7 +223,8 @@ The first version has only the look of the platform's own pages. A project adds 
 | The look file | the page tests of each project, in `verify`, like axe. `verify` fails when a project has a look file or uses `@vyoh/ui`, and its tests do not call this check | a missing value, a pair of colours below the floor in light or dark, also on the picture behind the page, a value for dark that does not come from `light-dark()`, and one mode without a reason. It measures in the browser, because some values are mixed there |
 | axe on every page, in light and dark | the page tests of each project, as it is now | errors in accessibility that axe can find |
 | Height on a phone, the keyboard, and no movement for who asked for none | the tests of `@vyoh/ui` | a shared part that breaks one of those |
-| Pictures of every part in all its states, in each look, light and dark, in the engine of Chrome with a mouse and in that of Safari with a finger | the pipeline of `platform` | a part that looks different, until someone approves the new picture |
+| The check of a look, on each look in the package, at the size of a phone and of a laptop | the tests of `@vyoh/ui` | a look in the package that goes below the floor |
+| Pictures of every part in all its states, in neutral and the look of the platform's own pages, light and dark, in the engine of Chrome with a mouse and in that of Safari with a finger | the pipeline of `platform` | a part that looks different, until someone approves the new picture |
 | Size of each part | the tests of `@vyoh/ui` | a part that grows over its limit |
 | Each part drawn on a server and taken over by a browser, in the engines of Chrome, Safari and Firefox | the tests of `@vyoh/ui` | a part that is another one on the server, which React repairs without a word |
 

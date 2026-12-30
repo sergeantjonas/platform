@@ -1,0 +1,73 @@
+/* The sea at dusk: by day the sky with the sun low, at night the water. */
+@font-face {
+  font-family: "Hanken Grotesk";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+}
+/* There until the font is, as wide and as high, so that no text moves. */
+@font-face {
+  font-family: "Hanken Grotesk stand-in";
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 100.5%;
+  ascent-override: 100%;
+  descent-override: 30.3%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Newsreader";
+  font-weight: 500;
+  font-display: swap;
+  src: url("fonts/newsreader-latin-500-normal.woff2") format("woff2");
+}
+/* There until the font is, as wide and as high, so that no text moves. */
+@font-face {
+  font-family: "Newsreader stand-in";
+  src: local("Times New Roman"), local("Liberation Serif");
+  size-adjust: 106.8%;
+  ascent-override: 68.8%;
+  descent-override: 24.8%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --background: light-dark(#ffdcc0, #07323d);
+  --card: light-dark(#fff5ea, #0c4552);
+  --popover: light-dark(#fffaf4, #104e5c);
+  /* In heights of the window: in shares of the page, a long one would look flat. All of it
+     within the first window, because the check of a look sees no further. */
+  --ground: linear-gradient(
+    light-dark(#ffe6c9, #0c4a58),
+    light-dark(#ffcdb4, #07323d) 60vh,
+    light-dark(#fbbcae, #052833) 100vh
+  );
+
+  --foreground: light-dark(#2b1230, #eafcff);
+  --muted-foreground: light-dark(#66394f, #a9d5dc);
+
+  --border: light-dark(#f0c3ab, #22616f);
+  --input: light-dark(#955c66, #6fb0bb);
+
+  --primary: light-dark(#0b5968, #ffa88a);
+  --primary-foreground: light-dark(#f2fdff, #2b1230);
+  --ring: light-dark(#0b5968, #eafcff);
+
+  --destructive: light-dark(#97112b, #ffaad2);
+  --warning: light-dark(#7a3d00, #ffe07a);
+  --success: light-dark(#1b5a35, #a4e6b8);
+
+  --font-sans: "Hanken Grotesk", "Hanken Grotesk stand-in", system-ui, sans-serif;
+  --radius: 1.25rem;
+
+  --chart-1: light-dark(#0b6b7c, #63d3dd);
+  --chart-2: light-dark(#8450c4, #7f9dfb);
+  --font-heading: "Newsreader", "Newsreader stand-in", serif;
+  --weight-heading: 500;
+  --radius-control: 99px;
+  --control: 2.625rem;
+  --text-control: 0.9375rem;
+  --shadow-overlay: 0 24px 60px -12px light-dark(rgb(98 32 56 / 0.35), rgb(0 18 24 / 0.7));
+  --duration: 340ms;
+  --ease: cubic-bezier(0.3, 0, 0.2, 1);
+  --enter: translateY(1.25rem);
+}

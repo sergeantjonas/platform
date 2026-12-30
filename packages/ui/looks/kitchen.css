@@ -1,0 +1,63 @@
+/* A table laid for dinner: cream, a blue rim, round plates, and letters to read from the stove. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2");
+}
+/* There until the font is, as wide and as high, so that text hardly moves. */
+@font-face {
+  font-family: "Bricolage Grotesque stand-in";
+  font-weight: 200 599;
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 104%;
+  ascent-override: 89.4%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Bricolage Grotesque stand-in";
+  font-weight: 600 800;
+  src: local("Arial Bold"), local("Liberation Sans Bold"), local("Roboto Bold");
+  size-adjust: 101.4%;
+  ascent-override: 91.7%;
+  descent-override: 26.6%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --background: light-dark(#ffe6c8, #2a0f08);
+  --card: light-dark(#fffaf0, #3d190f);
+  --popover: light-dark(#fffdf8, #4c2216);
+
+  --foreground: light-dark(#3b0d05, #ffeeda);
+  --muted-foreground: light-dark(#7a4030, #e3b89f);
+
+  --border: light-dark(#e9c39c, #6d3424);
+  --input: light-dark(#a0644c, #b97a62);
+
+  --primary: light-dark(#1f4fb5, #f7b32b);
+  --primary-foreground: light-dark(#fff6ea, #2a0f08);
+  --ring: light-dark(#3b0d05, #8db8ff);
+
+  --destructive: light-dark(#a3130f, #ffa3b4);
+  --warning: light-dark(#855000, #ff9450);
+  --success: light-dark(#2c6630, #a5d67a);
+
+  --font-sans: "Bricolage Grotesque", "Bricolage Grotesque stand-in", system-ui, sans-serif;
+  --radius: 1.5rem;
+
+  --chart-1: light-dark(#1f4fb5, #ffe08a);
+  --chart-2: light-dark(#cf5c08, #8db8ff);
+  --weight-heading: 800;
+  --weight-control: 700;
+  --radius-control: 99px;
+  --primary-hover: light-dark(#1a4298, #ffc557);
+  --primary-press: light-dark(#14357c, #ffd27a);
+  --icon-line: 2.75;
+  --control: 2.75rem;
+  --text-control: 1rem;
+  --shadow-overlay: 0 10px 0 -2px light-dark(#e2b18f, #1b0803);
+  --duration: 180ms;
+  --enter: scale(0.92);
+}

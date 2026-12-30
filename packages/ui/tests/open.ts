@@ -1,9 +1,14 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
 import { type Build, folderOfProject } from './project.ts';
 
 const PACKAGE = join(import.meta.dirname, '..');
+
+/** The name of every look in the package. */
+export const LOOKS = readdirSync(join(PACKAGE, 'looks'))
+  .filter((file) => file.endsWith('.css'))
+  .map((file) => file.replace('.css', ''));
 
 /** Answers every address with the files of a folder, so any site can be tried without a server. */
 export async function serveFiles(

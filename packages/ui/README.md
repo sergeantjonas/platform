@@ -9,6 +9,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `ui.css`                         | the parts, as classes                                                                 |
 | `looks/neutral.css`              | the look that a project starts with, and the list of the 15 values                    |
 | `looks/platform.css`             | the look of sign-in, the gate and the console, for the reasons in `looks/platform.md` |
+| `looks/*.css`                    | six more looks that a project can start from, each with its reasons beside it         |
 | `field`, `select`, `checkbox`    | what a form asks with, in React                                                       |
 | `form`                           | the hook that checks a form and sends it                                              |
 | `tooltip`, `popover`, `message`  | what appears above the page, in React                                                 |
@@ -694,6 +695,29 @@ The script stands in the head, without `defer`. A page that is only dark has `da
 
 A project that wants a part to look different writes a rule on its class. The classes here are in a layer (`@layer components`), so any rule outside a layer wins, and a class of Tailwind too.
 
+## The looks
+
+| Look       | Modes     | What it is                                                                       |
+| ---------- | --------- | -------------------------------------------------------------------------------- |
+| `neutral`  | both      | grey, with the font of the system. A project starts with it                      |
+| `platform` | both      | sign-in, the gate and the console. Not for another project                       |
+| `ebb`      | both      | the sea at dusk: slow and wide, with a serif for headings and buttons like pills |
+| `nightjar` | both      | letters of one width, square and close together, for lists and figures           |
+| `lantern`  | dark only | one lamp in a dark room, with amber buttons                                      |
+| `polder`   | both      | fields with straight edges behind white blocks, and one clear blue               |
+| `verso`    | both      | pink and burgundy, with letters as thick as on the back of a book                |
+| `kitchen`  | both      | cream and blue, round, with the largest text                                     |
+
+Each but `neutral` has a brief beside it, such as `looks/ebb.md`, with for whom it is and what it should not look like.
+
+**A project copies a look, and does not import it.** Copy the file to `src/web/look.css` and the brief to `docs/look.md`, and change both from there. A release then never changes how the project looks. An import would also hide `--only-mode` from the plugin, so a page in Lantern would not be held in dark. Only the fonts stay in the package, so change their addresses in the copy:
+
+```css
+src: url("@vyoh/ui/looks/fonts/hanken-grotesk-latin-wght-normal.woff2") format("woff2");
+```
+
+The rules for a new look in this folder are in [`docs/design-system.md`](https://github.com/sergeantjonas/platform/blob/main/docs/design-system.md#a-look-in-the-package).
+
 ## The check of a look
 
 A test opens a page that has the look, and asks what is wrong with it:
@@ -724,13 +748,13 @@ pnpm --filter @vyoh/ui run project  # opens the small project, with the parts in
 pnpm --filter @vyoh/ui run verify   # the tests, in the engines of Chrome, Safari and Firefox
 ```
 
-The small project is in `tests/project`. Before the tests, `tests/project.ts` copies it to a folder outside this repo, installs this package there as npm would send it, and builds its page with each look and once without the plugin. A second page in it is drawn by a server.
+The small project is in `tests/project`. Before the tests, `tests/project.ts` copies it to a folder outside this repo, installs this package there as npm would send it, and builds its page with the looks `platform` and `neutral`, with one that is only dark, and once without the plugin. A second page in it is drawn by a server.
 
 Playwright's engine of Safari does not have the styles that Safari on an iPhone brings along, such as a width and a height of 16 px for a radio button. A test adds that one. Look at a new part on a simulated iPhone as well.
 
 ### Pictures
 
-The pipeline takes a picture of each part and compares it with the one that was approved, in `tests/pictures`. One pixel that differs makes the job `ui pictures` red. A picture shows a part in all its states, in light and in dark. There is one for each look with a mouse, in the engine of Chrome, and one with a finger, in the engine of Safari. Two more show the classes on a page without React, Tailwind and a reset, as the sign-in page has them.
+The pipeline takes a picture of each part and compares it with the one that was approved, in `tests/pictures`. One pixel that differs makes the job `ui pictures` red. A picture shows a part in all its states, in light and in dark. For the looks `platform` and `neutral` there is one with a mouse, in the engine of Chrome, and one with a finger, in the engine of Safari. The other looks have only the check, because each would add 44 pictures. Two more show the classes on a page without React, Tailwind and a reset, as the sign-in page has them.
 
 When a part looks different:
 
@@ -761,7 +785,7 @@ React's strict mode is on there, which takes each part off the page once and put
 
 ### The rest
 
-The fonts in `looks/fonts` are from `@fontsource-variable/hanken-grotesk` and `@fontsource-variable/jetbrains-mono`, both 6.0.0, with only the Latin letters. Another letter, such as the Ł in a name, comes from a font of the system. Until Hanken Grotesk is there, Arial or Roboto stands in for it, set to its width and height, so that no text moves. Their licenses are beside them.
+The fonts in `looks/fonts` are from `@fontsource-variable/hanken-grotesk` and `@fontsource-variable/jetbrains-mono`, both 6.0.0, `@fontsource-variable/bricolage-grotesque` 5.3.2 and `@fontsource/newsreader` 6.0.2, with only the Latin letters. Of Newsreader there is one thickness, 500, because all of them together are 55 kB and not 25. Another letter, such as the Ł in a name, comes from a font of the system. Until a font is there, one of the system stands in for it, set to its width and height, so that text hardly moves. Only JetBrains Mono in `platform` has none. Their licenses are beside them.
 
 The build writes two files that are not in git, with `scripts/icons.ts`: `src/icons.ts`, from the version of `lucide-static` in `package.json`, and `LICENSE`, with the licenses of the icons and the fonts. `tests/icons.spec.ts` draws each icon beside the original, and fails when more than 16 of the 9,216 pixels differ. Lucide sometimes renames an icon. So before a release, run this after a build, from the root of the repo. It prints the names that are on npm and gone here, for the text of the release. With an error of `curl` it has compared nothing:
 

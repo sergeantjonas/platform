@@ -1,0 +1,62 @@
+/* A shelf of paperbacks: pink, burgundy, and letters as thick as on a spine. */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-weight: 200 800;
+  font-display: swap;
+  src: url("fonts/bricolage-grotesque-latin-wght-normal.woff2") format("woff2");
+}
+/* There until the font is, as wide and as high, so that text hardly moves. */
+@font-face {
+  font-family: "Bricolage Grotesque stand-in";
+  font-weight: 200 599;
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 104%;
+  ascent-override: 89.4%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Bricolage Grotesque stand-in";
+  font-weight: 600 800;
+  src: local("Arial Bold"), local("Liberation Sans Bold"), local("Roboto Bold");
+  size-adjust: 101.4%;
+  ascent-override: 91.7%;
+  descent-override: 26.6%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --background: light-dark(#ffd3e0, #2c0615);
+  --card: light-dark(#fff1f5, #430c22);
+  --popover: light-dark(#fff8fa, #56122e);
+
+  --foreground: light-dark(#4a0820, #ffe6ed);
+  --muted-foreground: light-dark(#7c3350, #eeaec2);
+
+  --border: light-dark(#8a2a4c, #a34668);
+  --input: light-dark(#8a2a4c, #c96f8f);
+
+  --primary: light-dark(#4a0820, #ff9dbb);
+  --primary-foreground: light-dark(#ffd9e4, #33071a);
+  --ring: light-dark(#1d3f8f, #9dc0ff);
+
+  --destructive: light-dark(#a3130f, #ff9a6b);
+  --warning: light-dark(#7a3f00, #ffe066);
+  --success: light-dark(#0a5c49, #82dcc0);
+
+  --font-sans: "Bricolage Grotesque", "Bricolage Grotesque stand-in", system-ui, sans-serif;
+  --radius: 0.25rem;
+
+  --brand: light-dark(#d11f68, #ff9dbb);
+  --chart-1: light-dark(#d11f68, #ff9dbb);
+  --chart-2: light-dark(#1d3f8f, #6f97ff);
+  --weight-heading: 700;
+  --weight-control: 650;
+  --radius-control: 99px;
+  --icon-line: 2.75;
+  --control: 2.5rem;
+  --text-control: 0.9375rem;
+  --shadow-overlay: 0 6px 0 light-dark(#8a2a4c, #1a020b);
+  --duration: 160ms;
+  --enter: translateX(-1rem);
+}

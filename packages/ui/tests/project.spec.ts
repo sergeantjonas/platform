@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page, test } from '@playwright/test';
-import { openPage, openProject, serveFiles } from './open.ts';
+import { LOOKS, openPage, openProject, serveFiles } from './open.ts';
 import { folderOfProject } from './project.ts';
 
 /** Finds a part of the package as the project would. */
@@ -35,7 +35,7 @@ test('has every part that the package promises', () => {
   const manifest = readFileSync(join(import.meta.dirname, '../package.json'), 'utf8');
   const parts = Object.keys(JSON.parse(manifest).exports).filter((part) => !part.includes('*'));
   expect(parts.length).toBeGreaterThan(8);
-  for (const part of [...parts, './looks/neutral.css', './looks/platform.css']) {
+  for (const part of [...parts, ...LOOKS.map((look) => `./looks/${look}.css`)]) {
     expect(find(part.slice(2))).toContain(folderOfProject());
   }
 });

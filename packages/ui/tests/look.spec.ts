@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type Page, test } from '@playwright/test';
 import { checkLook } from '../src/check-look.ts';
-import { openPage, serveFiles } from './open.ts';
+import { LOOKS, openPage, serveFiles } from './open.ts';
 
 test.beforeEach(({ context }) => serveFiles(context));
 
@@ -12,12 +12,41 @@ async function change(page: Page, declarations: string): Promise<void> {
   await page.addStyleTag({ content: `:root { ${declarations} }` });
 }
 
-for (const look of ['neutral', 'platform']) {
+for (const look of LOOKS) {
   test(`finds nothing wrong with the look ${look}`, async ({ page }) => {
     await openPage(page, look);
+    await expect(page.locator(`[name="look"][value="${look}"]`)).toBeChecked();
     expect(await checkLook(page)).toEqual([]);
   });
 }
+
+test('has only values and fonts in each look', async ({ page }) => {
+  // The sign-in page refuses any other rule.
+  for (const look of LOOKS) {
+    await openPage(page, look);
+    const others = await page.evaluate((file) => {
+      const sheet = [...document.styleSheets].find(({ href }) => href?.endsWith(file));
+      if (!sheet) return [`${file} is not on the page`];
+      return [...sheet.cssRules].flatMap((rule) => {
+        if (rule instanceof CSSFontFaceRule) return [];
+        if (!(rule instanceof CSSStyleRule) || rule.selectorText !== ':root') return [rule.cssText];
+        const properties = [...rule.style].filter((name) => !name.startsWith('--'));
+        return [...properties, ...[...rule.cssRules].map(({ cssText }) => cssText)];
+      });
+    }, `/looks/${look}.css`);
+    expect(others, look).toEqual([]);
+  }
+});
+
+test('hides the switch of a look with one mode, whatever someone chose before', async ({
+  page,
+  context,
+}) => {
+  await context.addCookies([{ name: 'vyoh-mode', value: 'light', url: 'https://ui.vyoh.gg' }]);
+  await openPage(page, 'lantern');
+  await expect(page.locator('html')).toHaveAttribute('data-mode', 'dark');
+  await expect(page.locator('.ui-mode-switch')).toBeHidden();
+});
 
 test('names each of the 15 values that is missing', async ({ page }) => {
   const neutral = readFileSync(join(import.meta.dirname, '../looks/neutral.css'), 'utf8');
