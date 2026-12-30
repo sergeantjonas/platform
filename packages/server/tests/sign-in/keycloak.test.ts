@@ -276,7 +276,9 @@ describe.each<Engine>(['chrome', 'safari'])('the page in the engine of %s', (eng
   });
 
   test('someone signs out, and looks around as a demo', async () => {
-    await signIn();
+    // The one before this ended the session at Keycloak too.
+    await signInAt(page, 'ann', `${NOTES}/auth/sign-in?to=/`);
+    await shows('who', 'ann Example, user');
     await click('Sign out');
     await shows('said', 'everywhere: true');
     await shows('who', 'nobody');
