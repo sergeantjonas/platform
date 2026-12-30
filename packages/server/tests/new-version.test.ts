@@ -81,7 +81,8 @@ async function build(name: string, commit?: string): Promise<Server> {
   const page = name.split('-')[0];
   writeFileSync(
     join(webRoot, 'index.html'),
-    `<!doctype html><title>${page}</title><script type="module" src="/assets/app.js"></script>`,
+    // With an icon in it, because Firefox otherwise asks for one at a moment of its own.
+    `<!doctype html><title>${page}</title><link rel="icon" href="data:," /><script type="module" src="/assets/app.js"></script>`,
   );
   vi.stubEnv('COMMIT', commit);
   const app = createServer({
