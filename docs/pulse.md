@@ -34,10 +34,10 @@ flowchart LR
 | What | Address | Who may in |
 |---|---|---|
 | pulse | `pulse.vyoh.gg` | senders and the console, each with a key of its own; the data of the status page is open |
-| console | `console.vyoh.gg` | the owner: with a password in nginx, and later through the gate |
+| console | `console.vyoh.gg` | the owner, through [the gate](sign-in.md#projects-only-for-the-owner) |
 | Grafana | `logs.vyoh.gg` | the same; the collectors write to the stores behind it with a key |
 
-**Two projects,** because nginx decides per address who may in. It takes every key away from a request to a project behind the password, so a sender could not reach pulse there. Pulse also has to go on when the console is down.
+**Two projects,** because nginx decides per address who may in. It takes every key away from a request to a project behind the gate, so a sender could not reach pulse there. Pulse also has to go on when the console is down.
 
 **Memory.** argus had 7.3 GB available on 2026-12-27. All of this together needs about 1.2 GB, added up from the trial and from what the same programs use on `vyoh`.
 
@@ -58,8 +58,8 @@ The list in `infra` stays one file. An entry can say `"server": "vyoh-argus"`, a
 What is different on argus:
 
 - **Its certificate** names each address on argus and is proven over port 80. argus cannot get one for `*.vyoh.gg`, because only `vyoh` can answer for that name. It is called `projects` there too, so the nginx entry can stay the same.
-- **Its password** in nginx is another one than on `vyoh`.
-- **By hand, once:** ports 80 and 443 in Hetzner's firewall, the two DNS records of `argus.vyoh.gg` for IPv4 and IPv6, and the password. **By hand, per address:** a DNS record at Namecheap that leads to `argus.vyoh.gg`, because `*.vyoh.gg` points to `vyoh`. After that the name in `servers/inventory.yaml`, and the setup once more. An address that goes takes the other way around, because one name that no longer leads to argus stops the renewal for all of them. So would an nginx entry of its own on port 80 for one of them, such as `logs.vyoh.gg`.
+- **Its gate** has a key for its sessions and an emergency password of its own.
+- **By hand, once:** ports 80 and 443 in Hetzner's firewall, the two DNS records of `argus.vyoh.gg` for IPv4 and IPv6, and the gate. **By hand, per address:** a DNS record at Namecheap that leads to `argus.vyoh.gg`, because `*.vyoh.gg` points to `vyoh`. After that the name in `servers/inventory.yaml`, and the setup once more. An address that goes takes the other way around, because one name that no longer leads to argus stops the renewal for all of them. So would an nginx entry of its own on port 80 for one of them, such as `logs.vyoh.gg`.
 - **The nightly backup** of its databases is tested on argus and sent to Backblaze only. argus has only the public key. So it still cannot open the copies that come from `vyoh`. Both servers send to the same bucket, each with a key of its own, because the names of projects are unique over both and `platform backup drill` reads one bucket.
 - Hetzner's own backups stay off. With the disk of argus, the logs, the numbers and the copies of more than 30 days old would be lost.
 
@@ -293,7 +293,7 @@ They run from a Compose file in `infra`, like Keycloak. The images are named and
 
 **VictoriaLogs and not Loki,** because argus refuses backup copies when less than 20 GB of disk is free. VictoriaLogs has a maximum size. Loki has none, and its documentation does not support storage on a plain disk for production. In the trial 300,000 lines took 4 MB in VictoriaLogs and 65 MB in Loki. The servers write about 80,000 lines a day. With a limit of 256 MB, VictoriaLogs was killed when those 300,000 came within 2 seconds. With 512 MB it used 258.
 
-- **The way in.** Both stores and Grafana listen on argus's loopback address only, where no container of a project can reach them. Nginx passes on two paths under `logs.vyoh.gg/write/`, for a collector with the key of its server, and `logs.vyoh.gg/read/numbers`, for pulse with a key of its own. Everything else there asks for the password.
+- **The way in.** Both stores and Grafana listen on argus's loopback address only, where no container of a project can reach them. Nginx passes on two paths under `logs.vyoh.gg/write/`, for a collector with the key of its server, and `logs.vyoh.gg/read/numbers`, for pulse with a key of its own. Everything else there is behind [the gate](sign-in.md#projects-only-for-the-owner).
 - **When argus is away,** the collector tries again without end. In the trial it lost nothing that way in 30 seconds, and 57 of 60 lines with three tries. Logs wait in the files of Docker, and the collector goes on in the newest one, so a container that wrote more than 10 MB meanwhile loses the oldest part. Numbers wait for at most 8 hours, and Prometheus is set to take them that late. The numbers per container, the room on the disk and the answer times of the sites have a gap then, because they come from pulse on argus itself. A collector that is restarted while argus is away loses the lines and numbers that waited.
 - **The numbers per container** are in the deployer's reports. Prometheus fetches them from pulse every minute, with a key. While a server is silent, pulse gives none for it, so an old number does not look like a new one. How long each site took to answer its last check comes along, as `vyoh_site_answer_seconds`. A site that is down has none.
 - **The collector reads the logs as files,** from the folder of Docker, and asks Docker itself only for the names. A filter lets nothing else through. The settings of every container are in that folder too, passwords included, so the collector is as sensitive as the deployer. It also uses the network of the server, or it would count only its own traffic.
@@ -442,7 +442,7 @@ Between steps 14 and 15, Engram and vyoh.gg move onto the platform. Step 14 need
 | `git.vyoh.gg`, a page that shows those copies | when something needs it |
 | Passing facts on to other projects | the first project that listens |
 | A field `signals` in the project file, and an outbox in `@vyoh/server` for projects that send facts | the second project on the platform that sends one, because Engram only has to keep its last result |
-| Changing the table of messages in the console: what is sent, with or without a mention, at which hours and with which text | after sign-in, as the first thing that the console can change. Pulse's database keeps only the rows that differ from the code, and the console shows which those are, with a way back and a message to try it. What pulse finds out itself can lose its mention and not its message, because other signals stay quiet then and count on it. Pulse checks a row when it is saved, and sends the text from the code when Discord refuses a changed one. After a restore, its message says that the rows are those of the copy. The change needs a key of its own at pulse, and waits for the gate because nginx then refuses changes that come from another site. The message of the deployer on `vyoh` and the mail from outside do not go through pulse, so they stay as they are |
+| Changing the table of messages in the console: what is sent, with or without a mention, at which hours and with which text | after sign-in, as the first thing that the console can change. Pulse's database keeps only the rows that differ from the code, and the console shows which those are, with a way back and a message to try it. What pulse finds out itself can lose its mention and not its message, because other signals stay quiet then and count on it. Pulse checks a row when it is saved, and sends the text from the code when Discord refuses a changed one. After a restore, its message says that the rows are those of the copy. The change needs a key of its own at pulse. Nginx already refuses changes that come from another site. The message of the deployer on `vyoh` and the mail from outside do not go through pulse, so they stay as they are |
 | Acting from the console: going back, releasing a hold | after sign-in |
 | The console keeps the record of what should be live, in the place of the `deploy` branches | after that |
 | `platform deploy` asks pulse how a deploy went, and stops waiting sooner | when the ten minutes become a nuisance |
