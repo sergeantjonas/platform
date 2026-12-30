@@ -40,7 +40,7 @@ export async function liveProject(
   const fault = await start(project, good, directory, { containers, databaseUrl, secrets });
   // Such as a port that another test has. Without this, a later deploy fails, and no
   // message names the port.
-  if (fault) throw new Error(`${project.name}: ${fault}`);
+  if (fault) throw new Error(`${project.name}: ${fault.reason}`);
   await writeFacts(directory, { lastGood: good, failed: [] });
   return { project, directory, good, broken: versionOf(project, 2, faults[1]) };
 }

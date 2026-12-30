@@ -352,6 +352,34 @@ The project installs `@tanstack/react-query` itself. `from` and `pagesOf` make o
 - **`pagesOf`** is for an answer with `items` and `next`. Its `data` is one list of all items. After a change nobody waits for it, because its pages are asked one after another.
 - **`report`** hears of a change that failed, of a first answer that did not come, and of every answer that breaks its contract. It does not hear of a refusal or of a change that the page itself stopped, because somebody meant that, nor of a refresh without an answer, because the page still shows the last one.
 
+### Who is signed in
+
+```tsx
+import { signIn, signOut, startDemo, useUser } from '@vyoh/server/sign-in/page';
+
+function Account() {
+  const user = useUser();
+  if (user === undefined) return null;
+  if (user === null) return <Button onClick={signIn}>Sign in</Button>;
+  return <Button onClick={leave}>Sign out, {user.name}</Button>;
+}
+
+async function leave() {
+  const { everywhere } = await signOut();
+  queryClient.clear();
+  if (!everywhere) tell('You are still signed in to the other projects.');
+}
+```
+
+For a project with sign-in on its server (see "With sign-in").
+
+- **`useUser()`** is `undefined` until the server has said who it is, and `null` for nobody. Every component shares one request. It is only for what the page shows: the server decides what someone may do.
+- **It looks again** when `ask` gets a 401, and when the tab comes to the front. So a session that ended shows by itself.
+- **`signIn()`** goes to `id.vyoh.gg` and comes back to the same address, at the same place on the page. For that place some component has to use `useUser`. What someone was writing is for the page to keep, in `sessionStorage` for example.
+- **`signOut()`** throws `Unreachable` when the project itself does not answer. The page then asks again who is there. What the page had asked for before is still in its memory, so clear that.
+- **`startDemo()`** begins an hour as the role `demo`, in a project with `demo: true`. While Keycloak is away it can throw `Refused` with a 409 for someone who was signed in before: call `signOut()` first.
+- **It needs React,** also for `signIn` and `signOut`. A page without it goes to `/auth/sign-in?to=…` with a link, and sends the `POST` to `/auth/sign-out` itself.
+
 ### Errors in the page
 
 ```tsx

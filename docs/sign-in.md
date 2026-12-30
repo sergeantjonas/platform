@@ -1,6 +1,6 @@
 # Sign-in
 
-**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 5 of the build steps at the end are done. The image with the sign-in page is in [`keycloak/`](../keycloak), and it runs on `vyoh` since 2026-12-29, at `id.vyoh.gg`. The gate is in [`gate/`](../gate), and runs on both servers since 2026-12-30. Every project for `me` is behind it, and so is Grafana. No project signs people in by itself yet: that starts with step 6.
+**Status:** Agreed on 2026-12-27, and being built. Steps 1 to 6 of the build steps at the end are done. The image with the sign-in page is in [`keycloak/`](../keycloak), and it runs on `vyoh` since 2026-12-29, at `id.vyoh.gg`. The gate is in [`gate/`](../gate), and runs on both servers since 2026-12-30. Every project for `me` is behind it, and so is Grafana. The part for a project that signs people in by itself is built since the same day, and no project uses it yet: the deployer has to register one first, which is step 7.
 
 One account works in every project, on both servers, and each project decides what a person may do there. Keycloak handles the accounts at `id.vyoh.gg`. A project only for the owner gets sign-in without any code. A project that has to know who someone is says `signIn: true` and uses `@vyoh/server/sign-in`.
 
@@ -128,7 +128,7 @@ It adds these addresses, in every project the same:
 - When it does not answer within a second, they stay signed in, and the project asks nobody for ten seconds. Without these limits a page waited 11 seconds.
 - When the last answer is more than 24 hours old, only a new one counts. The project waits three seconds for it, and without one it treats the visitor as not signed in. It keeps the session, so they are in again as soon as Keycloak answers. Without this rule someone who was removed could go on for as long as Keycloak is kept busy.
 - Two pages may ask at the same moment with the same key for a new session, so the settings leave Keycloak's rule off that such a key works once.
-- Someone stays signed in for 30 days without a visit, and for 90 days at most. Keycloak keeps these limits. In the trial the project's own cookie had a fixed end after 30 days, so moving that end is not tried.
+- Someone stays signed in for 30 days without a visit, and for 90 days at most. Keycloak keeps these limits. The project's own cookie ends after 30 days, and each hourly check moves that end.
 
 **Signing out** ends the session at Keycloak too, and the other projects follow within the hour. When Keycloak does not answer then, the page says that the other projects are still signed in.
 
@@ -136,7 +136,7 @@ It adds these addresses, in every project the same:
 
 **Other sites under `vyoh.gg`** count as the same site for a browser, so it sends the cookie along with a request from there. The shared code therefore refuses a request that changes something unless the browser says that it comes from the project's own page. For an old browser it looks at the address of that page. This holds for a request that carries a session, so another project's program, which sends none, is not in the way. A WebSocket starts as a request that only reads, so the first project with one needs this check there too.
 
-**In the page,** `@vyoh/server/sign-in/page` has `useUser()`, `signIn()` and `signOut()`. `signIn()` remembers how far the page was scrolled. What someone was writing is for the project to keep, as the trial did with two lines.
+**In the page,** `@vyoh/server/sign-in/page` has `useUser()`, `signIn()`, `signOut()` and `startDemo()`. `signIn()` remembers how far the page was scrolled. What someone was writing is for the project to keep, as the trial did with two lines.
 
 **On the laptop and in tests** there is no Keycloak. `/auth/sign-in` then shows a small page with a button for each role, and a test asks for a session with one line. An image does not have that page, and refuses to start without its secrets. `platform verify` starts the image with secrets that it makes for the run, and the tests make their own sessions with them. The real sign-in is tested once, in this repo's pipeline, with Keycloak and a small project.
 
@@ -275,7 +275,15 @@ Each step fits one session. What goes to the server or to `infra` waits for a ye
    - **`nginx/check-gate`** in `infra` looks from outside whether everything is closed, with 89 requests. It is for after every change to nginx or the gate.
    - **After more than an hour** both gates renewed the owner's session, without a new sign-in.
    - **Light and dark** hold in Safari. In a private window each tab has cookies of its own, so a choice for light or dark only holds in the same tab.
-6. **`@vyoh/server/sign-in`,** with the part for the page. Done when its tests cover, against a real Keycloak: a session that ended, a role that was taken away, and an outage of ten seconds, for a session that was just confirmed and for one of two days old. They also cover a session made without the second secret, a request from another site and one from a program, a demo that writes, a route without a rule, and the eight addresses to return to.
+6. **`@vyoh/server/sign-in`,** with the part for the page. Done on 2026-12-30, and in the first release after that. Done when its tests cover, against a real Keycloak: a session that ended, a role that was taken away, and an outage of ten seconds, for a session that was just confirmed and for one of two days old. They also cover a session made without the second secret, a request from another site and one from a program, a demo that writes, a route without a rule, and the eight addresses to return to.
+
+   - **In an outage** a page waits 1.0 seconds when the last answer is an hour old, and 3.0 when it is two days old, and the next one waits for nothing. Who was just confirmed notices nothing. The session of two days old counts as nobody, keeps its cookie, and is in again by itself.
+   - **The session** is 1.1 kB. Its end moves: each hourly check makes it 30 days again.
+   - **A registration that is gone** at Keycloak, or has another secret, counts as no answer. So it signs nobody out within the day.
+   - **The project does not ask Keycloak for its addresses,** as the gate does not. They are written out, so the hourly check is one question within its second, and a start of the project needs nothing.
+   - **Back on the page** after signing in, the place is the same within 20 pixels, also when the content comes later. Tried in the engines of Chrome and Safari.
+   - **A project without it** has no new dependency. `openid-client` and `react` are optional, and a test runs the server without them.
+   - **The tests** are in `packages/server/tests/sign-in`. The project in them runs as on the server, finds Keycloak at `https://id.vyoh.gg`, and takes under a minute with Keycloak's start.
 7. **The deployer registers projects.** The label, the two secrets and the comparing every round. The deployer on argus refuses a version with `signIn` and says why, until a project there needs it. Done when the tests cover a first deploy while Keycloak is away, a lost secret, a changed address, a restored Keycloak without the registration, and a deployer that is stopped in between. The new deployer goes to both servers.
 8. **`@vyoh/platform`, the template and `create`.** The field, the label, the page for the laptop, also in Safari's engine without https, sessions for tests, and the image test. Then the packages are released. Done when this repo's pipeline makes and checks a project with sign-in, and one without it installs nothing new. A command fetches the look of a project, puts the checked copy in `keycloak/looks/` and opens the change. Done when also a trial project shows its own look at sign-in.
 9. **The proof.** Two throwaway projects with `signIn` on the server. Done when signing out in one reaches the other within the hour, and Keycloak and its database are stopped and killed while someone is signed in. Keycloak goes from the previous version to the newest, and back with a dump.

@@ -1,5 +1,6 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { DATABASE, DATABASE_IMAGE } from '../../packages/platform/src/lib/database.ts';
 import {
   checkNameOf,
@@ -28,9 +29,9 @@ import { migrate } from './migrate.ts';
 import {
   areComplete,
   containersIn,
+  type Fault,
   faultInNeeds,
   inTheWayOf,
-  isMain,
   migrationLimitsIn,
   newInNeeds,
   secretsIn,
@@ -39,7 +40,7 @@ import {
 } from './needs.ts';
 import { forgetSecrets, keepSecrets, keptSecrets, type OpenSecrets } from './secrets.ts';
 import { endLeftovers } from './swap.ts';
-import { ANSWER_MS, answers, waitForAnswer, waitForCheck, watch } from './watch.ts';
+import { answerNow, waitForAnswer, waitForCheck, watch } from './watch.ts';
 
 export type Project = {
   name: string;
@@ -198,13 +199,14 @@ export async function repairDatabase(job: Job): Promise<void> {
 
 /**
  * Starts a version again after its database was away. What Docker noted about it
- * until then says nothing: that it is unhealthy, or that it crashed and waits.
+ * until then says nothing: that it is unhealthy, or that it crashed and waits. That
+ * also goes for a container without the database, which can need one that has it.
  */
 async function startAgain({ project }: Job, { deployNumber }: Version): Promise<void> {
   const containers = await containersOf(project.name);
   // One that never started was cut off in its swap, and that is finished first.
   const started = containers.filter(
-    (one) => one.deployNumber === deployNumber && one.status !== 'created' && usesDatabase(one),
+    (one) => one.deployNumber === deployNumber && one.status !== 'created',
   );
   if (started.length > 0) await docker(['restart', ...started.map((one) => one.id)]);
 }
@@ -258,7 +260,7 @@ export async function deploy(
   const { missing, labels } = await pull(job, wanted.image);
   if (missing !== undefined) return notYet(`pull ${wanted.deployNumber}`, missing);
   // Not before its labels are right: a wrong image must not touch any data.
-  let fault = faultIn(labels, wanted);
+  let fault: Fault | string | undefined = faultIn(labels, wanted);
   if (fault) return fail(job, wanted, fault, checkNameOf(project));
   const tooNew = newInNeeds(labels);
   if (tooNew) return notYet(`run ${wanted.deployNumber}`, tooNew);
@@ -458,7 +460,7 @@ async function dumpAndMigrate(
 }
 
 /** Tries a version beside the running one. Returns what is wrong with it, if anything. */
-async function check(job: Job, version: Version, given: Given): Promise<string | undefined> {
+async function check(job: Job, version: Version, given: Given): Promise<Fault | undefined> {
   const { project, directory } = job;
   job.log(`checking ${version.deployNumber}`);
   const fault = await startCheck(project, version, directory, given);
@@ -475,11 +477,21 @@ async function swapAndWatch(job: Job, version: Version, given: Given): Promise<O
   const { image, commit, deployNumber } = version;
   job.log(`swapping to ${deployNumber}`);
   const before = await containersOf(job.project.name);
-  const main = before.find((one) => one.deployNumber === deployNumber && isMain(one.service));
-  const restarts = main?.restarts ?? 0;
-  await makeWay(job, deployNumber, inTheWayOf(Object.keys(given.containers), before));
-  let fault = await start(job.project, version, job.directory, given);
-  fault ??= await watchWithDatabase(job, version, restarts, given.databaseUrl !== undefined);
+  const own = before.filter((one) => one.deployNumber === deployNumber);
+  const restarts = Object.fromEntries(own.map((one) => [one.service, one.restarts]));
+  let fault: Fault | undefined;
+  try {
+    await makeWay(job, deployNumber, inTheWayOf(Object.keys(given.containers), before));
+    fault = await start(job.project, version, job.directory, given);
+  } catch (error) {
+    // With a single one there is nothing to mix. Either version goes on, or the next
+    // round finishes this swap.
+    const names = [...Object.keys(given.containers), ...before.map(({ service }) => service)];
+    const hasSeveral = new Set(names).size > 1;
+    if (hasSeveral && error instanceof DockerRefused) await undoSwap(job, deployNumber);
+    throw error;
+  }
+  fault ??= await watchWithDatabase(job, version, given.containers, restarts);
   if (fault) return fail(job, version, fault, job.project.name);
 
   await record(job, version, 'live');
@@ -501,16 +513,44 @@ async function swapAndWatch(job: Job, version: Version, given: Given): Promise<O
 }
 
 /**
+ * Brings the last good version back whole after Docker refused to make the next one,
+ * because it has no room for example. By then it can have removed some of the old
+ * containers and not others, and the next round may find no room either.
+ */
+async function undoSwap(job: Job, deployNumber: number): Promise<void> {
+  if (!job.facts.lastGood) return;
+  const isNext = (one: Container) => one.deployNumber === deployNumber;
+  try {
+    // Compose only stops an old one after it made the one that takes its place. Docker
+    // can still be stopping it, so then none of the old ones is left as it is.
+    if ((await containersOf(job.project.name)).some(isNext)) await noteStoppedToSwap(job);
+    await settle(job);
+    // Compose does not wait for the others when Docker refuses one, so they can appear
+    // after the first look, mostly within a second. The next round would go on with them,
+    // without a check. The last good version runs by now, so this holds up nobody.
+    await sleep(1_000);
+    const late = (await containersOf(job.project.name)).filter(isNext);
+    if (late.length > 0) await docker(['rm', '--force', ...late.map((one) => one.id)]);
+  } catch (error) {
+    // The next round tries again, and why Docker refused says more.
+    job.log((error as Error).message);
+  }
+}
+
+async function noteStoppedToSwap({ directory, facts }: Job): Promise<void> {
+  if (!facts.lastGood || facts.stoppedToSwap) return;
+  facts.stoppedToSwap = true;
+  await writeFacts(directory, facts);
+}
+
+/**
  * Stops and removes what the next version cannot start beside. That goes in two steps, and
  * after the first it would look as if someone had stopped the project by hand. So it is
  * noted before, and a call that finds the note brings the last good version back whole.
  */
 async function makeWay(job: Job, deployNumber: number, containers: Container[]): Promise<void> {
   if (containers.length === 0) return;
-  if (job.facts.lastGood && !job.facts.stoppedToSwap) {
-    job.facts.stoppedToSwap = true;
-    await writeFacts(job.directory, job.facts);
-  }
+  await noteStoppedToSwap(job);
   job.log(`making way for ${deployNumber}`);
   const ids = containers.map((one) => one.id);
   await docker(['stop', ...ids]);
@@ -518,31 +558,34 @@ async function makeWay(job: Job, deployNumber: number, containers: Container[]):
 }
 
 /**
- * Watches a version, and once more when it was its database that went away.
+ * Watches a version, and once more when it was its database that went away. That only
+ * explains what is wrong with a container that uses it.
  * Returns what broke, if anything did. The second time that counts against the
  * version, because its own work may be what stops the database.
  */
 async function watchWithDatabase(
   job: Job,
   version: Version,
-  restarts: number,
-  hasDatabase: boolean,
-): Promise<string | undefined> {
+  containers: Given['containers'],
+  restarts: Record<string, number>,
+): Promise<Fault | undefined> {
   job.log(`watching ${version.deployNumber}`);
-  const fault = await watch(job.project, version, restarts);
-  if (!fault || !hasDatabase || (await databaseAnswers(job.project))) return fault;
+  const fault = await watch(job.project, version, containers, restarts);
+  const needsIt = fault?.containers.some((name) => containers[name]?.database);
+  if (!fault || !needsIt || (await databaseAnswers(job.project))) return fault;
 
-  job.log(`${fault}, and its database does not answer`);
+  const { reason } = fault;
+  job.log(`${reason}, and its database does not answer`);
   if (underWayOf(job, version).databaseWentAway) {
     // For the version that comes back.
     await repairDatabase(job).catch((error) => job.log(error.message));
-    return `${fault}, and its database went away for the second time`;
+    return { ...fault, reason: `${reason}, and its database went away for the second time` };
   }
   // Before the repair: when that fails, the next call goes on from here.
   await noteUnderWay(job, version, { databaseWentAway: true });
   await repairDatabase(job);
   await startAgain(job, version);
-  return watchWithDatabase(job, version, 0, hasDatabase);
+  return watchWithDatabase(job, version, containers, {});
 }
 
 /**
@@ -568,13 +611,17 @@ async function record(
 async function fail(
   job: Job,
   version: Version,
-  reason: string,
+  fault: Fault | string,
   composeProject: string,
 ): Promise<Outcome> {
   const { deployNumber } = version;
+  const { reason, containers: names } =
+    typeof fault === 'string' ? { reason: fault, containers: undefined } : fault;
   job.log(`${deployNumber} failed: ${reason}`);
   const containers = await containersOf(composeProject);
-  const broken = containers.find((one) => one.deployNumber === deployNumber);
+  const broken = containers.filter(
+    (one) => one.deployNumber === deployNumber && (names?.includes(one.service) ?? true),
+  );
   try {
     await saveEvidence(join(job.directory, `failed-${deployNumber}.txt`), reason, broken);
   } catch (error) {
@@ -623,22 +670,25 @@ export async function settle(job: Job): Promise<void> {
     if (!facts.restoring) await forgetStop(job);
     if (!facts.down) return;
     // It can have needed longer than anyone waited for it.
-    if (await answers(project.port, ANSWER_MS)) await noteBack(job, lastGood);
-    else await noteDown(job, lastGood, 'it does not answer');
+    const [any] = own as [Container];
+    const silent = withoutPort(project, any) ?? (await answerNow(containersIn(project, any)));
+    if (silent) await noteDown(job, lastGood, silent);
+    else await noteBack(job, lastGood);
     return;
   }
 
-  const back = stopped ? 'starting' : 'going back to';
-  log(`${outdated ? 'giving the new password of its database to' : back} ${lastGood.deployNumber}`);
-  const fault = await bringBack(job, lastGood, others, cutOff ? own : []).catch(String);
+  const how = stopped ? 'starting' : 'going back to';
+  log(`${outdated ? 'giving the new password of its database to' : how} ${lastGood.deployNumber}`);
+  const back = await bringBack(job, lastGood, others, cutOff ? own : []).catch(String);
+  const isBack = typeof back !== 'string';
   // What the note was about is gone by now. Kept any longer, a version that is slow to
   // answer would be started again in every round.
-  if (!fault && cutOff) {
+  if (isBack && cutOff) {
     facts.stoppedToSwap = undefined;
     await writeFacts(directory, facts);
   }
-  if (fault || !(await waitForAnswer(project))) {
-    const why = fault ?? 'it does not answer';
+  const why = isBack ? await waitForAnswer(back) : back;
+  if (why) {
     await noteDown(job, lastGood, why);
     throw new Error(`The site is down. ${lastGood.deployNumber} did not come back: ${why}`);
   }
@@ -673,14 +723,14 @@ async function forgetStop({ directory, facts }: Job): Promise<void> {
 
 /**
  * Starts the last good version in the place of others, and of its `own` containers that
- * cannot stay. Returns why it could not, if so.
+ * cannot stay. Returns its containers, or why it could not.
  */
 async function bringBack(
   job: Job,
   lastGood: Version,
   others: Container[],
   own: Container[],
-): Promise<string | undefined> {
+): Promise<Given['containers'] | string> {
   const findIt = async () => {
     // A cleanup can have removed it.
     const { missing, labels } = await pull(job, lastGood.image);
@@ -702,5 +752,5 @@ async function bringBack(
     const failed = await containersOf(job.project.name);
     if (failed.length > 0) await docker(['rm', '--force', ...failed.map((one) => one.id)]);
   }
-  return fault;
+  return fault?.reason ?? given.containers;
 }

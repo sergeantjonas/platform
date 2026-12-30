@@ -5,7 +5,7 @@ import { PORT, service } from '../../packages/platform/src/lib/service.ts';
 import type { Project, Version } from './deploy.ts';
 import { containersOf, DEPLOY_NUMBER_LABEL, DockerRefused, docker } from './docker.ts';
 import { PRIVATE, replaceFile } from './files.ts';
-import { whichOf } from './needs.ts';
+import { type Fault, whichOf } from './needs.ts';
 import type { Secrets } from './secrets.ts';
 
 type Service = { environment: Record<string, string>; [part: string]: unknown };
@@ -139,7 +139,7 @@ export async function start(
   version: Version,
   directory: string,
   given: Given,
-): Promise<string | undefined> {
+): Promise<Fault | undefined> {
   const file = fileOf(project.name, project, version, given, (port) => ({
     ports: [`127.0.0.1:${port}:${PORT}`],
     // Back after a crash or a reboot, unless the deployer stopped it.
@@ -176,7 +176,7 @@ async function up(
   file: ComposeFile,
   { deployNumber }: Version,
   secrets: Secrets = {},
-): Promise<string | undefined> {
+): Promise<Fault | undefined> {
   try {
     await composeUp(path, file, undefined, secrets);
     return undefined;
@@ -187,6 +187,7 @@ async function up(
     // Docker did not get as far as starting it: there is no room, or no free
     // network. That is not the version's fault.
     if (!tried) throw error;
-    return `${whichOf(tried.service)} could not start: ${tried.error}`;
+    const reason = `${whichOf(tried.service)} could not start: ${tried.error}`;
+    return { reason, containers: [tried.service] };
   }
 }

@@ -19,6 +19,9 @@ export const isMain = (name: string) => name === APP || name === WEB;
 /** What to call a container in a message about its version. */
 export const whichOf = (name: string) => (name === APP ? 'it' : name);
 
+/** What is wrong with a version, and in which of its containers. */
+export type Fault = { reason: string; containers: string[] };
+
 /** Returns what is wrong with what an image asks for, if anything. */
 export function faultInNeeds(labels: Labels): string | undefined {
   const { needs, fault } = read(labels);
