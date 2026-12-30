@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { FastifyReply } from 'fastify';
 import { removeCookie, SESSION, setCookie } from './cookies.ts';
 import type { Confirmed, Keycloak } from './keycloak.ts';
@@ -21,12 +22,20 @@ const ASK_NOBODY = 10 * SECOND;
 const LASTS = 30 * DAY;
 const DEMO_LASTS = HOUR;
 
-type OfPerson = Confirmed & { checked: number };
+type OfPerson = Confirmed & {
+  /** The same through every check, so that a session can be known by it. */
+  nr: string;
+  checked: number;
+};
 type OfDemo = { user: User & { role: 'demo' }; until: number };
 export type Session = OfPerson | OfDemo;
 
+/** What Keycloak confirmed during a request, for the cookie of its answer. */
+export type Renewed = OfPerson;
+
 /** `away`: there is a session, and only Keycloak can say whether it still counts. */
 export type Found = User | null | 'away';
+type Look = { found: Found; renewed?: Renewed };
 
 const DEMO: OfDemo['user'] = { id: 'demo', name: 'Demo', role: 'demo' };
 
@@ -38,6 +47,8 @@ export class Sessions {
   #askNobodyUntil = 0;
   /** Of the pages that ask at the same moment, one does it for all. */
   readonly #asking = new Map<string, ReturnType<Keycloak['askAgain']>>();
+  /** Those that signed out, by their number, with the time after which Keycloak says it. */
+  readonly #ended = new Map<string, number>();
 
   constructor(seal: Seal, keycloak: () => Keycloak | undefined, hasDemo: boolean) {
     this.#seal = seal;
@@ -50,30 +61,29 @@ export class Sessions {
   }
 
   /** Whose session this is. Once an hour that takes a question to Keycloak. */
-  async find(sealed: string, reply: FastifyReply): Promise<Found> {
+  async find(sealed: string, reply: FastifyReply): Promise<Look> {
     const session = this.open(sealed);
     if (session && 'until' in session) {
-      if (this.#hasDemo && Date.now() < session.until) return session.user;
-    } else if (session) {
+      if (this.#hasDemo && Date.now() < session.until) return { found: session.user };
+    } else if (session && !this.#ended.has(session.nr)) {
       return this.#check(session, reply);
     }
     removeCookie(reply, SESSION);
-    return null;
+    return { found: null };
   }
 
-  async #check(session: OfPerson, reply: FastifyReply): Promise<Found> {
+  async #check(session: OfPerson, reply: FastifyReply): Promise<Look> {
     const age = Date.now() - session.checked;
-    if (age < CHECK_EVERY) return session.user;
+    if (age < CHECK_EVERY) return { found: session.user };
     const isOld = age > AT_MOST;
     const answer = await this.#ask(session.refresh, isOld ? WAIT_WHEN_OLD_S : WAIT_S);
     // The cookie stays, so they are in again once Keycloak answers.
-    if (answer === 'away') return isOld ? 'away' : session.user;
+    if (answer === 'away' || answer === 'unclear') return { found: isOld ? 'away' : session.user };
     if (answer === 'no') {
       removeCookie(reply, SESSION);
-      return null;
+      return { found: null };
     }
-    this.start(answer, reply);
-    return answer.user;
+    return { found: answer.user, renewed: { ...answer, nr: session.nr, checked: Date.now() } };
   }
 
   async #ask(refresh: string, seconds: number): ReturnType<Keycloak['askAgain']> {
@@ -89,10 +99,22 @@ export class Sessions {
     return answer;
   }
 
-  /** Also after each check, which moves the end of the cookie. */
   start(confirmed: Confirmed, reply: FastifyReply): void {
-    const session: OfPerson = { ...confirmed, checked: Date.now() };
+    this.renew({ ...confirmed, nr: randomUUID(), checked: Date.now() }, reply);
+  }
+
+  /** Right before the answer leaves. This also moves the end of the cookie. */
+  renew(session: Renewed, reply: FastifyReply): void {
+    // They signed out while the answer was made, and would be in again with it.
+    if (this.#ended.has(session.nr)) return;
     setCookie(reply, SESSION, this.#seal.close(SESSION, session), LASTS);
+  }
+
+  /** Until then nothing of it counts any more, also not a copy of the cookie. */
+  end({ nr }: OfPerson): void {
+    const now = Date.now();
+    for (const [old, until] of this.#ended) if (until < now) this.#ended.delete(old);
+    this.#ended.set(nr, now + AT_MOST);
   }
 
   startDemo(reply: FastifyReply): void {

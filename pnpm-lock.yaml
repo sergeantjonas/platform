@@ -233,16 +233,6 @@ importers:
         specifier: 3.2.1
         version: 3.2.1
 
-  monitoring: {}
-
-  monitoring/collector: {}
-
-  monitoring/filter: {}
-
-  monitoring/grafana: {}
-
-  monitoring/numbers: {}
-
   packages/create:
     dependencies:
       jsonc-parser:

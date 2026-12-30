@@ -77,22 +77,22 @@ export const addresses =
     app.post('/auth/sign-out', async (request, reply) => {
       const session = sessions.open(readCookies(request).get(SESSION) ?? '');
       removeCookie(reply, SESSION);
-      const refresh = session && 'refresh' in session ? session.refresh : undefined;
+      if (!session || 'until' in session) return { everywhere: true };
+      sessions.end(session);
       // False when Keycloak did not hear of it, and the other projects go on.
-      const everywhere = refresh === undefined || ((await keycloak()?.signOut(refresh)) ?? false);
-      return { everywhere };
+      return { everywhere: (await keycloak()?.signOut(session.refresh)) ?? false };
     });
 
     app.get('/auth/me', { config: { allow: 'anyone' } }, async ({ user }) => ({ user }));
 
     if (!hasDemo) return;
     app.post('/auth/demo', async (request, reply) => {
-      const session = sessions.open(readCookies(request).get(SESSION) ?? '');
-      // It would take the place of their session, which then goes on at Keycloak unseen.
-      if (session && 'refresh' in session) {
-        const found = await sessions.find(readCookies(request).get(SESSION) ?? '', reply);
-        if (found !== null && found !== 'away')
-          throw new Refusal(409, 'You are signed in already.');
+      const sealed = readCookies(request).get(SESSION) ?? '';
+      const session = sessions.open(sealed);
+      // It would take the place of their session, which then goes on at Keycloak unseen. That
+      // is also so when Keycloak does not answer, because they are in again once it does.
+      if (session && 'refresh' in session && (await sessions.find(sealed, reply)).found !== null) {
+        throw new Refusal(409, 'You are signed in already. Sign out first.');
       }
       sessions.startDemo(reply);
       return reply.code(204).send();

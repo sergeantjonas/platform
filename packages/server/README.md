@@ -222,22 +222,22 @@ People sign in with their account at `id.vyoh.gg`, and stay signed in for 30 day
 **It is not ready for a project on the server yet.** The deployer does not register one until step 7 of that document.
 
 - **Call `addSignIn` once, right after `createServer`.** In a plugin it throws, because its rules would hold for that plugin only.
-- **Every route under `/api` says who may use it,** in `config`: `allow: 'anyone'`, `'signed-in'` or `'owner'`. The server does not start when one says nothing. A route elsewhere may say it too. Nobody gets a 401, and somebody else than the owner a 403.
+- **Every route under `/api` says who may use it,** in `config`: `allow: 'anyone'`, `'signed-in'` or `'owner'`. The server does not start when one says nothing. A route elsewhere may say it too. Nobody gets a 401, and somebody else than the owner a 403. A route such as `/*` or `/:part/list` without it gives a 404 for an address under `/api`.
 - **`userOf(request)`** gives the `id`, the `name` and the `role`: `owner`, `user` or `demo`. On a route for `anyone` it refuses who is not signed in, and `request.user` is `null` there. Store the `id`, which never changes. A name can change, and two people can have the same.
 - **Keycloak knows only who the owner is.** What each `user` may do is in the project's own database.
 - **A route without `allow` that only reads does not look at the session,** so `request.user` is `null` there for everyone, and `userOf` gives a 500.
 
-| Address                      | What it does                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------- |
-| `GET /auth/sign-in?to=/page` | goes to `id.vyoh.gg`, and comes back to that page of the project                                  |
-| `GET /auth/callback`         | where the browser comes back                                                                      |
-| `POST /auth/sign-out`        | ends the session here and at Keycloak. `{ "everywhere": false }` when Keycloak did not hear of it |
-| `POST /auth/demo`            | an hour of the role `demo`, only with `demo: true`. A 409 for who is signed in                    |
-| `GET /auth/me`               | `{ "user": { "id", "name", "role" } }`, or `{ "user": null }`                                     |
+| Address                      | What it does                                                                                                        |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `GET /auth/sign-in?to=/page` | goes to `id.vyoh.gg`, and comes back to that page of the project                                                    |
+| `GET /auth/callback`         | where the browser comes back                                                                                        |
+| `POST /auth/sign-out`        | ends the session here and at Keycloak. `{ "everywhere": false }` when Keycloak did not hear of it                   |
+| `POST /auth/demo`            | an hour of the role `demo`, only with `demo: true`. A 409 for who is signed in, also while Keycloak does not answer |
+| `GET /auth/me`               | `{ "user": { "id", "name", "role" } }`, or `{ "user": null }`                                                       |
 
-- **A demo changes nothing.** Every request of one gets a 403, but `GET`, `HEAD`, `OPTIONS` and an error of the page for the log. This also holds on a route for `anyone` or without `allow`. It does see each route for `signed-in`. So the handler looks at the role when a visitor may not see everything.
-- **The session is in a cookie** that only the project can read and make, and nowhere on the server. Once an hour the project asks Keycloak whether it still counts, with the first request after that hour. So signing out elsewhere, a role that was taken away and a removed account arrive within the hour. A copy of the cookie also works for that long after signing out.
-- **When Keycloak does not answer,** a page waits a second, and then nobody waits for the next ten. Who was confirmed in the last 24 hours stays in. Anyone else counts as not signed in until it answers, and keeps the cookie.
+- **A demo changes nothing.** Every request of one gets a 403, but `GET`, `HEAD`, `OPTIONS`, signing out, and an error of the page for the log. This also holds on a route for `anyone` or without `allow`. It does see each route for `signed-in`. So the handler looks at the role when a visitor may not see everything.
+- **The session is in a cookie** that only the project can read and make, and nowhere on the server. Once an hour the project asks Keycloak whether it still counts, with the first request after that hour. So signing out elsewhere, a role that was taken away and a removed account arrive within the hour. After signing out, a copy of the cookie is worth nothing. After a restart of the server it can work until that check.
+- **When Keycloak does not answer,** a page waits a second, or three when the last answer is more than 24 hours old. Then nobody waits for the next ten. Who was confirmed in the last 24 hours stays in. Anyone else counts as not signed in until it answers, and keeps the cookie.
 - **A change with a session has to come from the page itself,** and the browser has to say so. This is stricter than the rule under "Routes": a program that sends a session and does not say where it comes from gets a 403. On a route with `fromOtherSites`, the session of a request from elsewhere does not count.
 - **A WebSocket is not covered.** It begins with a `GET`, so the route has to look at `Origin` itself, and refuse a demo that writes.
 
