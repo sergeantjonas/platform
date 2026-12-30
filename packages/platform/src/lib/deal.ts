@@ -3,7 +3,7 @@
 // ui-page the first then took 350 seconds and the last 36, and dealt out like this they
 // take 143 to 160. It is a reporter, because Playwright lets those choose the tests.
 
-import type { FullConfig, Reporter, Suite, TestCase } from '@playwright/test/reporter';
+import type { FullConfig, FullProject, Reporter, Suite, TestCase } from '@playwright/test/reporter';
 
 type Choice = Parameters<NonNullable<Reporter['preprocess']>>[0];
 /** Tests that have to stay together. */
@@ -43,18 +43,18 @@ export default class Deal implements Reporter {
  * in every share, and refuses a change in them.
  */
 function runsForOthers({ projects }: FullConfig, suite: Suite): Set<string> {
-  const withTests = suite.suites.filter((project) => project.allTests().length > 0);
   const found = new Set<string>();
-  const addOthersOf = (name: string): void => {
-    for (const { dependencies, teardown } of projects.filter((one) => one.name === name)) {
-      for (const other of teardown === undefined ? dependencies : [...dependencies, teardown]) {
-        if (found.has(other)) continue;
-        found.add(other);
-        addOthersOf(other);
-      }
+  const addOthersOf = ({ dependencies, teardown }: FullProject): void => {
+    for (const other of teardown === undefined ? dependencies : [...dependencies, teardown]) {
+      if (found.has(other)) continue;
+      found.add(other);
+      projects.filter(({ name }) => name === other).forEach(addOthersOf);
     }
   };
-  for (const { title } of withTests) addOthersOf(title);
+  for (const one of suite.suites) {
+    const project = one.project();
+    if (project !== undefined && one.allTests().length > 0) addOthersOf(project);
+  }
   return found;
 }
 

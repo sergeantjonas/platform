@@ -43,6 +43,7 @@ writeFileSync(
        { name: 'after', testMatch: '*.teardown.ts' },
        // Has no tests, so nothing is prepared for it, and \`desktop\` is one like the others.
        { name: 'none', testMatch: 'none', dependencies: ['desktop'] },
+       { name: 'phone', testMatch: 'none', dependencies: ['desktop'] },
        { name: 'phone', dependencies: ['before'] },
        { name: 'desktop' },
        ...(process.env.UNNAMED === undefined ? [] : [{}]),
