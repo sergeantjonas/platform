@@ -8,7 +8,7 @@ import { standInForKeycloak } from './stand-ins.ts';
 
 const SECRETS = { 'gate-vyoh': 'a-secret-of-gate-vyoh', 'gate-argus': 'a-secret-of-gate-argus' };
 const mine = (name: string, server = 'vyoh') => ({
-  ...entryOf(name, server === 'vyoh' ? 2140 : 2142),
+  ...entryOf(name, server === 'vyoh' ? 2130 : 2132),
   audience: 'me' as const,
   server,
 });
@@ -34,7 +34,7 @@ describe.concurrent('the gates and the deployer', () => {
     const { expect, onTestFinished } = context;
     const { keycloak, deployer } = await start('gates-hang', context);
     keycloak.state = 'hangs';
-    const project = { ...entryOf('behind-gate', 2141), audience: 'me' as const };
+    const project = { ...entryOf('behind-gate', 2131), audience: 'me' as const };
     removeAfterwards(project, onTestFinished);
     await publish(project, 'none');
     writeList(deployer.repos, [project]);
@@ -72,7 +72,7 @@ describe.concurrent('the gates and the deployer', () => {
     keycloak.hangsAtWrite = undefined;
     // The list changed meanwhile, and the copy that it starts with is the old one.
     const logs = { address: 'logs.example.com' };
-    const more = { ...mine('more', 'vyoh-argus'), port: 2143 };
+    const more = { ...mine('more', 'vyoh-argus'), port: 2133 };
     writeList(deployer.repos, [here, there, more]);
     const before = writes();
     await deployer.start();

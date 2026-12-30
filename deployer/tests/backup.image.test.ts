@@ -586,7 +586,8 @@ test('what pulse did not take goes again as it was, until it has it or refuses i
   const triedAt: number[] = [];
   /** How long pulse waits for the next one, at each try. */
   const left: number[] = [];
-  const HOUR = 60 * 60 * 1000;
+  const MINUTE = 60 * 1000;
+  const HOUR = 60 * MINUTE;
   // Far from the start of a night, which would come in between.
   const at = new Date(Date.now() + 12 * HOUR).toISOString().slice(11, 16);
   let takes = 0;
@@ -624,10 +625,11 @@ test('what pulse did not take goes again as it was, until it has it or refuses i
   pulse.isAway = false;
   await expect.poll(() => pulse.facts.length).toBe(1);
   expect(pulse.facts[0]?.fact.id).toBe(tried[0]);
+  const waiting = async () => JSON.parse(await readFile(notePath, 'utf8')).fact;
+  await expect.poll(waiting).toBeUndefined();
   const count = tried.length;
   await sleep(150);
   expect(tried).toHaveLength(count);
-  expect(JSON.parse(await readFile(notePath, 'utf8')).fact).toBeUndefined();
 
   pulse.refuses = 'gg.vyoh.backups';
   const tomorrow = Date.now() + 24 * 60 * 60 * 1000;
@@ -644,7 +646,8 @@ test('what pulse did not take goes again as it was, until it has it or refuses i
   takes = 18 * HOUR;
   vi.setSystemTime(Date.now() + 24 * HOUR);
   await expect.poll(() => said.join()).toContain('pulse does not take it: 400 without a reason');
-  expect(left).toContain(3 * HOUR);
+  // Not to the millisecond: `poll` moves the fake clock on at every look.
+  expect(left.map((ms) => Math.round(ms / MINUTE))).toContain(3 * 60);
   stop.abort();
   await nights;
 });
