@@ -2,6 +2,7 @@
 //
 //   pnpm --filter <part> run build
 
+import { removeOldImages } from '../packages/platform/src/lib/old-images.ts';
 import { readImage, uploadName } from './lib/image.ts';
 import { read, run, script } from './lib/run.ts';
 
@@ -25,4 +26,5 @@ script(() => {
   console.log(`\nImage ${image.tag}, ${Math.round(Number(size) / 1e6)} MB, for ${platform}`);
   // A pull request never uploads. Asking here shows a fault before the merge.
   if (process.env.CI) console.log(`Can be uploaded to ${uploadName(image)}`);
+  removeOldImages(image.name, image.tag);
 });

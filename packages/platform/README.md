@@ -115,7 +115,7 @@ pnpm platform compress <folder>         # writes the compressed copies of a buil
 5. `copies`, in a project that took over a contract: see below
 6. `migrations`, in a project with a database: see below
 7. `api`: the tests that Vitest finds, or those of each package
-8. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package, or with [its own](#a-dockerfile-of-its-own)
+8. `build`: the image, with the [`Dockerfile`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/Dockerfile) of this package, or with [its own](#a-dockerfile-of-its-own). It then removes the images of earlier commits of this project that got their tag more than 24 hours ago and that no container uses.
 9. `page`: the tests that Playwright finds, against that image. It runs with the project's own limits, and otherwise with the settings the server uses, from [`src/lib/service.ts`](https://github.com/sergeantjonas/platform/blob/main/packages/platform/src/lib/service.ts). When the project has a database, it first starts an empty one as the server has it, and runs the image's own `src/server/migrate.ts` on it. With several containers all of them run, and each has to turn healthy, say in `/health` which version it is, and stop cleanly. The tests get the address of `web` in `BASE_URL`, and in `CONTAINERS` the `id` and `url` of each by its name, as JSON. With the `id` a test can run something in a container, such as a script that fills the database: `docker exec <id> node seed.js`.
 
 The tools are the project's own, so it lists them in its `devDependencies`. The image build runs the project's `build` script, which is `vite build && platform compress dist/web`.

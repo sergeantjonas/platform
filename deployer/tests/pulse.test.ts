@@ -297,6 +297,9 @@ test('the one that watches pulse hears every answer, also without a report', asy
   expect(answers.at(-1)).toMatch(/^pulse does not take it: 502/);
 });
 
+/** With the volume that `registry:3` makes for each container. */
+const remove = (name: string) => docker(['rm', '--force', '--volumes', name]);
+
 /** Starts a container as Compose would, and Docker starts it again when it stops. */
 function runAs(
   project: string,
@@ -305,7 +308,7 @@ function runAs(
   more: string[] = [],
 ) {
   onTestFinished(async () => {
-    await docker(['rm', '--force', project]);
+    await remove(project);
   });
   const label = (name: string, value: string) => ['--label', `com.docker.compose.${name}=${value}`];
   const labels = [...label('project', project), ...label('service', 'app'), ...more];
@@ -365,12 +368,12 @@ test('tells of a container that keeps stopping, and when that is over', async (c
   await start()(say);
   expect(its()).toHaveLength(1);
 
-  await docker(['rm', '--force', project]);
+  await remove(project);
   await runAs(project, 'sleep 600', context);
   await tell(say);
   expect(its().map(({ data }) => data.outcome)).toEqual(['failed', 'ok']);
   // It says nothing any more about one that is gone.
-  await docker(['rm', '--force', project]);
+  await remove(project);
   await tell(say);
   expect(await readFile(join(stateDirectory, 'containers.json'), 'utf8')).not.toContain(project);
 });
