@@ -417,7 +417,13 @@ describe('when Keycloak is away', () => {
       status: 200,
       cookie: undefined,
     });
-    await settings.change('PUT', `/clients/${id}`, { ...registration, id });
+    await settings.change('DELETE', `/clients/${id}`);
+    const another = await startProject('notes');
+    expect(await ask('/api/owner', old(session), { app: another })).toMatchObject({
+      status: 200,
+      cookie: undefined,
+    });
+    await settings.change('POST', '/clients', { ...registration, id });
   });
 
   test('someone on their way gets a page that says so, and the demo works', async () => {

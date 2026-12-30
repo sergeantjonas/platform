@@ -94,8 +94,9 @@ export class Keycloak {
       return readTokens(tokens);
     } catch (error) {
       if (!isNo(error)) {
-        this.#away(error);
-        return isAboutSession(error) ? 'unclear' : 'away';
+        if (!isAboutSession(error)) return this.#away(error);
+        this.#log.warn(describe(error), 'Keycloak does not say whether a session is still there');
+        return 'unclear';
       }
       this.#heard();
       return 'no';
