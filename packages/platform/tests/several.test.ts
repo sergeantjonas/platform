@@ -189,13 +189,52 @@ test(
   MINUTES,
 );
 
+test(
+  'each share of the page tests gets the image that was built',
+  () => {
+    const settings = readFileSync(join(project.folder, 'platform.jsonc'), 'utf8');
+    project.write('platform.jsonc', settings.replace('{', '{ "pageParts": 2,'));
+    const spec = (name: string) =>
+      `import { test } from '@playwright/test';\ntest('${name}', () => console.log('ran ${name}'));\n`;
+    project.write('tests/image.spec.ts', spec('a'));
+    project.write('tests/other.spec.ts', spec('b'));
+    project.commit();
+    const built = verify('--part', 'image');
+    expect(built).toMatchObject({ status: 0 });
+    expect(built.output).not.toContain('Page tests');
+
+    const image = `${NAME}:${project.head()}`;
+    const id = project.must('docker', 'image', 'inspect', '--format', '{{.Id}}', image);
+    const file = join(project.folder, '../image.tar.zst');
+    expect(project.run('platform', 'save', file)).toMatchObject({ status: 0 });
+    project.must('docker', 'image', 'rm', image);
+    expect(project.run('platform', 'load', file, id)).toMatchObject({ status: 0 });
+    expect(project.run('platform', 'load', file, 'sha256:other')).toEqual({
+      status: 1,
+      output: expect.stringContaining('and the one that was built is sha256:other'),
+    });
+
+    const ran = ['page:1/2', 'page:2/2'].map((part) => {
+      // What Playwright leaves behind is a new file here, and each share has a job of its own.
+      project.git('clean', '--quiet', '--force', '-d');
+      return verify('--part', part);
+    });
+    expect(
+      ran.map(({ status, output }) => (status === 0 ? output.match(/ran \w/g) : output)),
+    ).toEqual([['ran a'], ['ran b']]);
+  },
+  4 * MINUTES,
+);
+
 test('a project with tests in parts gets another pipeline', () => {
   const file = readFileSync(join(project.folder, 'platform.jsonc'), 'utf8');
   project.run('platform', 'update');
   project.write('platform.jsonc', file.replace('{', '{ "testParts": 4,'));
   expect(verify('setup')).toEqual({
     status: 1,
-    output: expect.stringContaining('pipeline.yml is not the one of that version with 4 parts'),
+    output: expect.stringContaining(
+      'pipeline.yml is not the one of that version with "testParts": 4',
+    ),
   });
   expect(project.run('platform', 'update')).toMatchObject({ status: 0 });
   expect(verify('setup')).toMatchObject({ status: 0 });

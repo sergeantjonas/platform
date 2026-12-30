@@ -18,8 +18,11 @@ export function setup(): void {
     ({ library, version, wanted }) => `${library} is ${version}, and has to be ${wanted}`,
   );
   if (!hasPipeline(project)) {
-    const parts = project.testParts === undefined ? '' : ` with ${project.testParts} parts`;
-    wrong.unshift(`${PIPELINE} is not the one of that version${parts}`);
+    const parts = (['testParts', 'pageParts'] as const)
+      .filter((field) => project[field] !== undefined)
+      .map((field) => `"${field}": ${project[field]}`);
+    const having = parts.length > 0 ? ` with ${parts.join(' and ')}` : '';
+    wrong.unshift(`${PIPELINE} is not the one of that version${having}`);
   }
   const version = `@vyoh/platform ${readVersion()}`;
   if (wrong.length > 0) {

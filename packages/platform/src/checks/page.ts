@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { browsersOfProject, installBrowsers } from '../lib/browsers.ts';
 import { databaseUrl, MIGRATION_FILE, MIGRATION_MINUTES, SERVICE } from '../lib/database.ts';
@@ -15,10 +15,11 @@ import { HEALTHY_WITHIN_SECONDS, PORT, service } from '../lib/service.ts';
 
 const CGROUP = '/sys/fs/cgroup';
 const DEPLOY_NUMBER = 1;
+const DEAL = join(import.meta.dirname, `../lib/deal${extname(import.meta.filename)}`);
 
 type Running = { name: string; id: string; url: string; memory: number };
 
-export async function page(): Promise<void> {
+export async function page(share?: string): Promise<void> {
   needDocker();
   const project = readProject();
   if (read('docker', ['image', 'inspect', '--format', '{{.Id}}', project.image]) === undefined) {
@@ -77,7 +78,7 @@ export async function page(): Promise<void> {
     if (hasSeveral) await needThisVersion(running, project.commit);
 
     try {
-      run('playwright', ['test'], {
+      run('playwright', ['test', ...onlyShare(share)], {
         BASE_URL: web?.url,
         EXPECTED_COMMIT: project.commit,
         EXPECTED_DEPLOY_NUMBER: String(DEPLOY_NUMBER),
@@ -101,6 +102,10 @@ export async function page(): Promise<void> {
     process.off('SIGTERM', interrupted);
   }
 }
+
+/** Our reporter picks the tests. Playwright then leaves out those of the project's settings. */
+const onlyShare = (share: string | undefined) =>
+  share === undefined ? [] : [`--shard=${share}`, `--reporter=list,${DEAL}`];
 
 /**
  * As on the server. The containers of a project find each other by name in its normal

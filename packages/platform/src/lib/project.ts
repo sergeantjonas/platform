@@ -21,6 +21,8 @@ export type Project = {
   examples: Record<string, string>;
   /** In how many parts its pipeline runs the tests, if not in one. */
   testParts: number | undefined;
+  /** In how many parts it runs the page tests, if not in one. */
+  pageParts: number | undefined;
   /** One sentence about it, from package.json. */
   description: string;
   nodeVersion: string;
@@ -62,6 +64,7 @@ export function readProject(): Project {
     secrets: Object.keys(file.secrets ?? {}),
     examples: examplesIn(file),
     testParts: file.testParts,
+    pageParts: file.pageParts,
     description: String(manifest.description ?? ''),
     nodeVersion,
     commit,

@@ -62,14 +62,16 @@ When `pnpm-workspace.yaml` has `packages`, `verify` runs the script `typecheck` 
 
 ### Tests in parts
 
-A project whose checks take long can run them side by side on GitHub. `"testParts": 3` gives it a pipeline with a job for each third of the tests, one for the image, and one for everything else. Run `pnpm platform update` after a change of that number. On a laptop `pnpm verify` stays the same.
+A project whose checks take long can run them side by side on GitHub. `"testParts": 3` gives it a pipeline with a job for each third of the tests, one for the image, and one for everything else. `"pageParts": 4` does that for the page tests, with a job for each quarter. A project can have one of the two or both, each from 2 to 10. Run `pnpm platform update` after a change of such a number. On a laptop `pnpm verify` stays the same.
 
 - **`verify` is the job that the merge rule asks for,** as in the usual pipeline. It fails unless every job of a pull request passed.
 - **Each share goes to Vitest** as `--shard=1/3`. In a repo with several packages every `test` script gets it at its end, so that has to be `vitest run`, or end with it. Any other command gets it too, and most do not know it. A package without tests is refused, as in one go.
-- **After a merge** the image is uploaded as soon as it is tested, with only the tag `unchecked`. The next upload moves that tag. The image gets the tag of its commit once every job passed, and only then can it be deployed.
+- **The page tests are dealt out one by one,** in the place of Playwright's own pieces, which put all tests of the slowest browser together. Tests that a loop makes go to the shares in turn. A file or a `describe` whose tests run in order stays whole, so with one long file `fullyParallel` has to be on, as in the template. In a share the output is that of `list`, and not of the `reporter` in the settings.
+- **Every share of the page tests gets the one image that was built,** as a file, and refuses it when its id differs. After a merge that is also the image that is uploaded.
+- **After a merge** the image is uploaded with only the tag `unchecked`, as soon as it is built, and without `pageParts` as soon as it is tested. The next upload moves that tag. The image gets the tag of its commit once every job passed, and only then can it be deployed.
 - **Two jobs can write images,** `upload` and `main`, and both run only after a merge. Only `deploy` has the deploy key.
 
-Every job installs the project again, so this only pays for a project with slow tests or a large image.
+Every job installs the project again, so this only pays for a project with slow tests or a large image. A share of the page tests starts about two minutes after the pipeline, because it waits for the image and then installs the browsers. Leave the number of workers as it is: Playwright takes 2 on GitHub's machine for a public repo, and with 3 or 4 the tests of `ui-page` ran out of their time (2026-12-30).
 
 ## The commands
 
@@ -86,8 +88,11 @@ pnpm platform database reset            # starts that database over
 pnpm platform verify                    # every check a change has to pass
 pnpm platform verify build page         # only these checks, in their own order
 pnpm platform verify --part 1/3         # what one job of a pipeline in parts checks
+pnpm platform verify --part page:1/4    # the same, for a share of the page tests
 pnpm platform push                      # uploads the image that verify built
 pnpm platform push --unchecked          # the same, while other jobs still check the commit
+pnpm platform save <file>               # writes that image to a file, for another job
+pnpm platform load <file> <id>          # reads it there, and refuses another image
 pnpm platform tag                       # gives that image the tag of the commit
 pnpm platform deploy                    # brings the checked-out commit live
 pnpm platform deploy <commit>           # goes back to a commit, and holds the next merges
@@ -130,7 +135,7 @@ pnpm platform update
 
 pnpm first installs them, and then the command writes what the new version decides in the project's own files:
 
-- `.github/workflows/pipeline.yml`. It is the same in every project, except for those with [`testParts`](#tests-in-parts), so a change of your own in it is gone.
+- `.github/workflows/pipeline.yml`. It is the same in every project, except for those with [`testParts` or `pageParts`](#tests-in-parts), so a change of your own in it is gone.
 - `drizzle-orm` and `drizzle-kit` in `package.json`, and the lockfile, in a project with a database that uses them. Both get the version that the installed `@vyoh/server` works with.
 - `contract.json`, when the project has a contract, and the types of the contracts that it took over.
 

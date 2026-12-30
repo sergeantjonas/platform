@@ -11,6 +11,8 @@ const commands: Record<string, () => Promise<(args: string[]) => void | Promise<
   database: async () => (await import('./database.ts')).database,
   verify: async () => (await import('./verify.ts')).verify,
   push: async () => (await import('./push.ts')).push,
+  save: async () => (await import('./save.ts')).save,
+  load: async () => (await import('./load.ts')).load,
   tag: async () => (await import('./tag.ts')).tag,
   deploy: async () => (await import('./deploy.ts')).deploy,
   backup: async () => (await import('./backup.ts')).backup,
@@ -28,9 +30,11 @@ pnpm platform database run <command>    runs a command with the project's databa
 pnpm platform database reset            starts that database over
 pnpm platform verify                    every check a change has to pass
 pnpm platform verify build page         only these checks, in their own order
-pnpm platform verify --part <part>      one job of a pipeline with testParts
+pnpm platform verify --part <part>      one job of a pipeline in parts
 pnpm platform push                      uploads the image that verify built
 pnpm platform push --unchecked          the same, while other jobs still check the commit
+pnpm platform save <file>               writes that image to a file, for another job
+pnpm platform load <file> <id>          reads it there, and refuses another image
 pnpm platform tag                       gives that image the tag of the commit
 pnpm platform deploy                    brings the checked-out commit live
 pnpm platform deploy <commit>           goes back to a commit, and holds the next merges

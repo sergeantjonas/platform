@@ -17,7 +17,7 @@ type Check = {
   name: string;
   title: string;
   /** The job that has it, in a pipeline that checks in parts. */
-  part: 'checks' | 'tests' | 'image';
+  part: 'checks' | 'tests' | 'image' | 'page';
   run: (share?: string) => void | Promise<void>;
   /** Why this project does not have it, or `undefined` when it does. */
   leftOut?: (project: Project) => string | undefined;
@@ -44,7 +44,7 @@ const all: Check[] = [
   { part: 'checks', name: 'migrations', title: 'Migrations', run: migrations, leftOut: noDatabase },
   { part: 'tests', name: 'api', title: 'API tests', run: api },
   { part: 'image', name: 'build', title: 'Build of the page and the image', run: build },
-  { part: 'image', name: 'page', title: 'Page tests against the image', run: page },
+  { part: 'page', name: 'page', title: 'Page tests against the image', run: page },
 ];
 
 /**
@@ -54,7 +54,9 @@ const all: Check[] = [
 export async function verify(args: string[]): Promise<void> {
   const part = args[0] === '--part' ? readPart(args[1]) : undefined;
   if (args[0] === '--part' && (part === undefined || args.length > 2)) {
-    throw new WrongUse('After --part comes checks, image, or a share of the tests, such as 1/3.');
+    throw new WrongUse(
+      'After --part comes checks, image, a share of the tests, such as 1/3, or one of the page tests, such as page:1/3.',
+    );
   }
   const wanted = part === undefined ? args : [];
   const unknown = wanted.filter((name) => !all.some((check) => check.name === name));
@@ -68,7 +70,9 @@ export async function verify(args: string[]): Promise<void> {
     const reason = wanted.includes(name) ? leftOut?.(project) : undefined;
     if (reason !== undefined) throw new CheckFailed(`${reason}, so there is no ${name} to check.`);
   }
-  const checks = all.filter((check) => check.leftOut?.(project) === undefined && isIn(check, part));
+  const checks = all.filter(
+    (check) => check.leftOut?.(project) === undefined && isIn(check, part, project),
+  );
   const share = typeof part === 'object' ? part.share : undefined;
 
   const started = Date.now();
@@ -87,8 +91,13 @@ export async function verify(args: string[]): Promise<void> {
   console.log(`\nAll checks passed in ${seconds(started)}.`);
 }
 
-function isIn(check: Check, part: Part | undefined): boolean {
-  return part === undefined || check.part === (typeof part === 'object' ? 'tests' : part);
+function isIn({ part: own }: Check, part: Part | undefined, project: Project): boolean {
+  if (part === undefined) return true;
+  if (typeof part === 'object') return own === part.of;
+  // What is not divided has no job of its own.
+  if (own === 'tests' && project.testParts === undefined) return part === 'checks';
+  if (own === 'page' && project.pageParts === undefined) return part === 'image';
+  return own === part;
 }
 
 function seconds(since: number): string {
