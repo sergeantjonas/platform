@@ -1,7 +1,13 @@
 import { type ParseError, parse, printParseErrorCode } from 'jsonc-parser';
 import * as z from 'zod';
 import { PROJECT_FILE } from './clone.ts';
-import { DATABASE, SERVICE } from './database.ts';
+import {
+  DATABASE,
+  DATABASE_MEMORY,
+  LEAST_DATABASE_MEMORY,
+  MOST_DATABASE_MEMORY,
+  SERVICE,
+} from './database.ts';
 import { APP, CONTAINER_NAME, MOST, USUAL } from './needs.ts';
 import { CheckFailed } from './run.ts';
 import { SECRET_NAME } from './secrets.ts';
@@ -19,6 +25,7 @@ const text = (rule: string, pattern: RegExp) =>
 const number = (rule: string, least: number, most: number) =>
   z.number(rule).min(least, rule).max(most, rule);
 const MEMORY = `a whole number of MB from 64 to ${MOST.memory}`;
+const DATABASE_MB = `a whole number of MB from ${LEAST_DATABASE_MEMORY} to ${MOST_DATABASE_MEMORY}`;
 const CORES = `a number of cores from 0.25 to ${MOST.cpus}`;
 // Each part is a machine that installs everything again.
 const MOST_PARTS = 10;
@@ -88,6 +95,12 @@ export const projectFileSchema = z.strictObject({
     .enum([DATABASE], `"${DATABASE}", or left out for a project without a database`)
     .optional()
     .describe('The database it gets, with the major version. Left out: none.'),
+  databaseMemory: number(DATABASE_MB, LEAST_DATABASE_MEMORY, MOST_DATABASE_MEMORY)
+    .int(DATABASE_MB)
+    .optional()
+    .describe(
+      `The memory its database gets, in MB. A change restarts the database at the next deploy. Left out: ${DATABASE_MEMORY}.`,
+    ),
   memory,
   cpus,
   secrets: z
@@ -119,6 +132,13 @@ export const projectFileSchema = z.strictObject({
 });
 
 export type ProjectFile = z.infer<typeof projectFileSchema>;
+
+/** Apart from the rules above, like `mistakesInContainers`. */
+function mistakesInDatabase(file: unknown): string[] {
+  if (!isObject(file) || file.databaseMemory === undefined || file.database !== undefined)
+    return [];
+  return ['"databaseMemory" is there, and the project asks for no database.'];
+}
 
 /**
  * Where the containers do not fit each other, or the rest of the file. Apart from the
@@ -183,6 +203,7 @@ export function parseProjectFile(content: string): ProjectFile {
   const result = projectFileSchema.safeParse(file, { reportInput: true });
   const mistakes = [
     ...(result.error?.issues ?? []).flatMap(describe),
+    ...mistakesInDatabase(file),
     ...mistakesInContainers(file),
   ];
   if (result.success && mistakes.length === 0) return result.data;

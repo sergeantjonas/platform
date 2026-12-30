@@ -13,6 +13,7 @@ Every project has a `platform.jsonc` in its root:
   "address": "notes.vyoh.gg",
   "audience": "users", // or "me", for a personal tool
   "database": "postgres-18", // left out: no database
+  "databaseMemory": 512, // in MB, from 256 to 2048; left out: 256. A change restarts it at the next deploy
   "memory": 512, // in MB, at most 2048; left out: 256
   "cpus": 1.5, // at most 4; left out: 1
   "secrets": { "API_KEY": "example" } // see "Secrets"

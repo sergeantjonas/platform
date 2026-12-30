@@ -31,8 +31,8 @@ test('several containers can be read, each with its own start', () => {
   const containers = { web, api: { ...app, start: 'node api.ts' } };
   const text = JSON.stringify({ format: 1, containers, databaseMemory: 1024 });
   expect(readNeeds(text, true).needs).toEqual({ containers, databaseMemory: 1024 });
-  const written = readNeeds(writeNeeds(needsOf(containers)), true).needs;
-  expect(written).toEqual({ containers, databaseMemory: 256 });
+  const written = readNeeds(writeNeeds(needsOf(containers, 1024)), true).needs;
+  expect(written).toEqual({ containers, databaseMemory: 1024 });
 });
 
 test('a migration has the limits of the largest container with the database', () => {
@@ -58,6 +58,11 @@ test.each([
   [label({ secrets: 'API_KEY' }), 'has a wrong name of a secret for app'],
   [label({ start: ' ' }), 'has an empty start for app'],
   [label({}, { databaseMemory: '1g' }), 'has "1g" MB for the database'],
+  [label({}, { databaseMemory: 128 }), 'has 128 MB for the database, where it can be 256 to 2048'],
+  [
+    label({}, { databaseMemory: 4096 }),
+    'has 4096 MB for the database, where it can be 256 to 2048',
+  ],
   [label({ signIn: true }), 'has the unknown field "signIn" for app'],
   [label({}, { signIn: true }), 'has the unknown field "signIn"'],
   [label({ database: false }), 'gives its database to no container'],

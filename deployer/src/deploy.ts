@@ -1,7 +1,11 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { DATABASE, DATABASE_IMAGE } from '../../packages/platform/src/lib/database.ts';
+import {
+  DATABASE,
+  DATABASE_IMAGE,
+  DATABASE_MEMORY,
+} from '../../packages/platform/src/lib/database.ts';
 import {
   checkNameOf,
   type Given,
@@ -11,7 +15,14 @@ import {
   startCheck,
   takeDown,
 } from './compose.ts';
-import { databaseAnswers, databaseUrlIn, prepareDatabase, stateOfDatabase } from './database.ts';
+import {
+  databaseAnswers,
+  databaseContainersOf,
+  databaseUrlIn,
+  memoryOfDatabase,
+  prepareDatabase,
+  stateOfDatabase,
+} from './database.ts';
 import {
   type Container,
   containersOf,
@@ -29,18 +40,18 @@ import { migrate } from './migrate.ts';
 import {
   areComplete,
   containersIn,
+  databaseMemoryIn,
   type Fault,
   faultInNeeds,
   inTheWayOf,
   migrationLimitsIn,
-  newInNeeds,
   secretsIn,
   usesDatabase,
   withoutPort,
 } from './needs.ts';
 import { forgetSecrets, keepSecrets, keptSecrets, type OpenSecrets } from './secrets.ts';
 import { endLeftovers } from './swap.ts';
-import { answerNow, waitForAnswer, waitForCheck, watch } from './watch.ts';
+import { answerNow, SILENCE_MS, waitForAnswer, waitForCheck, watch } from './watch.ts';
 
 export type Project = {
   name: string;
@@ -68,8 +79,8 @@ export type Outcome = {
     | 'live'
     | 'already live'
     /**
-     * An image cannot be pulled, it asks for what this deployer cannot do yet, a port
-     * or a secret is missing, or a table is in use. The next call tries again.
+     * An image cannot be pulled, a port or a secret is missing, or a table is in use. The
+     * next call tries again.
      */
     | 'not yet'
     /** It broke, and will not be tried again. */
@@ -141,14 +152,18 @@ export async function resume(project: Project, options: Options): Promise<Resume
   // A restore that was cut off can still be swapping, and must not find the project there.
   if (facts.restoring || facts.stoppedToRestore) await endLeftovers(project);
   const { trouble } = job;
+  let lost: Error | undefined;
   try {
     await settle(job);
   } catch (error) {
-    const lost = error as Error;
+    lost = error as Error;
     job.log(lost.message);
-    return { facts, lost, trouble };
   }
-  return { facts, trouble };
+  if (!trouble) {
+    await giveMemoryBack(job);
+    if (facts.databaseWasAway) await startSilentAgain(job);
+  }
+  return { facts, ...(lost && { lost }), trouble };
 }
 
 /**
@@ -181,7 +196,9 @@ async function lookAfterDatabase(
   try {
     job.log('looking after its database');
     const wentAway = unfinished !== undefined && uses && !(await databaseAnswers(project));
-    await repairDatabase(job);
+    // One that waits for a new password is replaced later on.
+    if (!unfinished && uses && url && !outdated) await noteDatabaseAway(job, true);
+    await repairDatabase(job, current ?? lastGood);
     if (wentAway) await startAgain(job, unfinished);
     return undefined;
   } catch (error) {
@@ -190,11 +207,116 @@ async function lookAfterDatabase(
   }
 }
 
-/** Makes the database that is there run, and throws when it does not. */
-export async function repairDatabase(job: Job): Promise<void> {
+/**
+ * Makes the database that is there run, with the memory that this version asks for, or
+ * what it has when that is not known. Throws when it does not run.
+ */
+export async function repairDatabase(job: Job, version: Version | null): Promise<void> {
   const { missing } = await pull(job, DATABASE_IMAGE);
-  const fault = missing ?? (await prepareDatabase(job.project, job.directory, false));
+  const asked = version && (await databaseMemoryFor(version));
+  // Without a limit Docker says zero.
+  const memory = asked || (await memoryOfDatabase(job.project)) || DATABASE_MEMORY;
+  const settings = { make: false, memory };
+  const fault = missing ?? (await prepareDatabase(job.project, job.directory, settings));
   if (fault) throw new Error(fault);
+}
+
+/** Or `undefined` when its image is not here, or when it uses no database. */
+async function databaseMemoryFor({ image }: Version): Promise<number | undefined> {
+  const labels = await labelsOf(image);
+  return labels?.database ? databaseMemoryIn(labels) : undefined;
+}
+
+/**
+ * Does something that can replace the container of the database while visitors use the
+ * last good version. When that answered before and does not get over it, it starts again.
+ * That is noted before, so the next call finishes it when this one is cut off or fails.
+ */
+export async function withLiveVersion<Result>(
+  job: Job,
+  work: () => Promise<Result>,
+): Promise<Result> {
+  const { project, facts } = job;
+  if (!facts.databaseWasAway) {
+    const [any] = await containersOfLastGood(job);
+    const ports = any && portsOf(project, any);
+    if (!ports || (await answerNow(ports)) !== undefined) return work();
+  }
+  const idsOf = async () => (await databaseContainersOf(project)).map(({ id }) => id).join(' ');
+  const before = await idsOf();
+  const wasAway = facts.databaseWasAway;
+  await noteDatabaseAway(job, true);
+  const result = await work();
+  if (wasAway || (await idsOf()) !== before) await startSilentAgain(job);
+  else await noteDatabaseAway(job, undefined);
+  return result;
+}
+
+async function noteDatabaseAway({ directory, facts }: Job, away: true | undefined): Promise<void> {
+  if (facts.databaseWasAway === away) return;
+  facts.databaseWasAway = away;
+  await writeFacts(directory, facts);
+}
+
+const containersOfLastGood = async ({ project, facts }: Job) =>
+  (await containersOf(project.name)).filter(
+    ({ deployNumber }) => deployNumber === facts.lastGood?.deployNumber,
+  );
+
+/** Or `undefined` when they are not known, which is no reason to stop a deploy. */
+function portsOf(project: Project, container: Container): Given['containers'] | undefined {
+  try {
+    return containersIn(project, container);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Starts the last good version again when it does not answer soon after its database was away. */
+async function startSilentAgain(job: Job): Promise<void> {
+  const { project, facts, log } = job;
+  const own = await containersOfLastGood(job);
+  const user = own.find(usesDatabase);
+  const ports = user && portsOf(project, user);
+  // Someone stopped it by hand, or the deployer did for a restore.
+  const isStopped = own.some(({ status }) => status === 'exited');
+  if (facts.lastGood && ports && !isStopped) {
+    const silent = await waitForAnswer(ports, SILENCE_MS);
+    if (silent !== undefined) {
+      log(`starting ${facts.lastGood.deployNumber} again after its database was away: ${silent}`);
+      await startAgain(job, facts.lastGood);
+    }
+  }
+  await noteDatabaseAway(job, undefined);
+}
+
+/**
+ * Whether the database has other memory than the last good version asks for. A version
+ * that failed can have asked for less, and then the one that visitors use is short of it.
+ */
+async function hasOtherMemory({ project, facts }: Job): Promise<boolean> {
+  const wanted = facts.lastGood && (await databaseMemoryFor(facts.lastGood));
+  const now = await memoryOfDatabase(project);
+  return Boolean(wanted && now && wanted !== now);
+}
+
+/** Gives the database the memory of the last good version again, after another failed. */
+async function giveMemoryBack(job: Job): Promise<void> {
+  const { directory, facts, log } = job;
+  if (!facts.otherMemory) return;
+  try {
+    // By hand, and then it stays so until the next deploy.
+    if ((await databaseContainersOf(job.project)).some((one) => one.status === 'exited')) return;
+    if (await hasOtherMemory(job)) {
+      log('giving the database the memory that it had');
+      await withLiveVersion(job, () => repairDatabase(job, facts.lastGood));
+    }
+    facts.otherMemory = undefined;
+    await writeFacts(directory, facts);
+  } catch (error) {
+    // The next round tries again, and the site must not wait for it.
+    log((error as Error).message);
+  }
 }
 
 /**
@@ -262,8 +384,6 @@ export async function deploy(
   // Not before its labels are right: a wrong image must not touch any data.
   let fault: Fault | string | undefined = faultIn(labels, wanted);
   if (fault) return fail(job, wanted, fault, checkNameOf(project));
-  const tooNew = newInNeeds(labels);
-  if (tooNew) return notYet(`run ${wanted.deployNumber}`, tooNew);
   // Before its migration, so the data never waits for a port or a value in its new form.
   const portless = withoutPort(project, labels);
   if (portless) {
@@ -280,7 +400,12 @@ export async function deploy(
     const { missing } = await pull(job, DATABASE_IMAGE);
     if (missing !== undefined) return notYet('pull its database', missing);
     job.log(`preparing the database for ${wanted.deployNumber}`);
-    fault = await prepareDatabase(project, directory, true);
+    if (facts.otherMemory) {
+      facts.otherMemory = undefined;
+      await writeFacts(directory, facts);
+    }
+    const settings = { make: true, memory: databaseMemoryIn(labels) };
+    fault = await withLiveVersion(job, () => prepareDatabase(project, directory, settings));
     if (fault) return fail(job, wanted, fault, checkNameOf(project));
     job.trouble = undefined;
     const limits = migrationLimitsIn(labels);
@@ -578,12 +703,14 @@ async function watchWithDatabase(
   job.log(`${reason}, and its database does not answer`);
   if (underWayOf(job, version).databaseWentAway) {
     // For the version that comes back.
-    await repairDatabase(job).catch((error) => job.log(error.message));
+    await repairDatabase(job, job.facts.lastGood ?? version).catch((error) =>
+      job.log(error.message),
+    );
     return { ...fault, reason: `${reason}, and its database went away for the second time` };
   }
   // Before the repair: when that fails, the next call goes on from here.
   await noteUnderWay(job, version, { databaseWentAway: true });
-  await repairDatabase(job);
+  await repairDatabase(job, version);
   await startAgain(job, version);
   return watchWithDatabase(job, version, containers, {});
 }
@@ -619,6 +746,7 @@ async function fail(
     typeof fault === 'string' ? { reason: fault, containers: undefined } : fault;
   job.log(`${deployNumber} failed: ${reason}`);
   const containers = await containersOf(composeProject);
+  const otherMemory = await hasOtherMemory(job);
   const broken = containers.filter(
     (one) => one.deployNumber === deployNumber && (names?.includes(one.service) ?? true),
   );
@@ -632,10 +760,13 @@ async function fail(
   // Before anything changes, so it is not watched again after a reboot from here on.
   job.facts.failed.push(deployNumber);
   job.facts.underWay = undefined;
+  if (otherMemory) job.facts.otherMemory = true;
   await writeFacts(job.directory, job.facts);
 
   if (composeProject !== job.project.name) await takeDown(composeProject);
   await settle(job);
+  // Not before the site is back, which matters more than a moment without its database.
+  await giveMemoryBack(job);
   await forgetOtherSecrets(job);
   return outcome(job, 'failed', reason);
 }

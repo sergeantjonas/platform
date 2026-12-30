@@ -63,6 +63,27 @@ if (FAULT === 'needs its database to run') {
   }, 500);
 }
 
+if (FAULT === 'never gets its database back') hold();
+
+/** Is broken for good once its database closes a connection. */
+function hold() {
+  const { hostname: host, port } = new URL(DATABASE_URL);
+  const socket = connect({ host, port: Number(port) });
+  // Postgres itself closes one that does not sign in, after a minute.
+  let isOld = false;
+  const renewed = setTimeout(() => {
+    isOld = true;
+    socket.destroy();
+    hold();
+  }, 20_000);
+  socket.on('error', () => {});
+  socket.on('end', () => socket.destroy());
+  socket.on('close', () => {
+    clearTimeout(renewed);
+    if (!isOld) broken = true;
+  });
+}
+
 setTimeout(() => {
   if (FAULT === 'crashes') {
     console.error('crashing');

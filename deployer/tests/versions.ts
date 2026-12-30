@@ -38,6 +38,9 @@ const FAULTS = [
   'several, and all with a database',
   'none, with limits, with a database',
   'none, with more memory for it, with a database',
+  'turns unhealthy, with more memory for it, with a database',
+  'never gets its database back, with a database',
+  'finds a table in use, with more memory for it, with a database',
   'none, with a secret',
   'turns unhealthy, with a secret',
   'none, with a secret, with a database',
@@ -185,6 +188,16 @@ const NEEDS: Partial<Record<Fault, object>> = {
     databaseMemory: 256,
   },
   'none, with more memory for it, with a database': {
+    format: 1,
+    containers: { app: { ...app, database: true } },
+    databaseMemory: 1024,
+  },
+  'finds a table in use, with more memory for it, with a database': {
+    format: 1,
+    containers: { app: { ...app, database: true } },
+    databaseMemory: 1024,
+  },
+  'turns unhealthy, with more memory for it, with a database': {
     format: 1,
     containers: { app: { ...app, database: true } },
     databaseMemory: 1024,

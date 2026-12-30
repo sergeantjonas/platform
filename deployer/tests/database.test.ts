@@ -2,7 +2,12 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, type TestContext, test } from 'vitest';
 import { DATABASE_IMAGE } from '../../packages/platform/src/lib/database.ts';
-import { databaseContainersOf, databaseUrlIn, prepareDatabase } from '../src/database.ts';
+import {
+  databaseContainersOf,
+  databaseUrlIn,
+  memoryOfDatabase,
+  prepareDatabase,
+} from '../src/database.ts';
 import { deploy, type Project, resume, type Version } from '../src/deploy.ts';
 import { containersOf, docker } from '../src/docker.ts';
 import { readFacts } from '../src/files.ts';
@@ -98,7 +103,7 @@ describe.concurrent('the database of a project', () => {
     const faults: [Fault, Fault] = ['none', 'turns unhealthy, with a database'];
     const live = await liveProject('making-2162', 2162, context, faults);
     const { project, directory, broken } = live;
-    await prepareDatabase(project, directory, true);
+    await prepareDatabase(project, directory, { make: true, memory: 256 });
     await docker([
       'compose',
       '--project-name',
@@ -166,6 +171,105 @@ describe.concurrent('the database of a project', () => {
       expect(statuses.sort().join(' ')).toBe(state);
       await isFinished();
     }
+  });
+
+  test('gets the memory of a version at its deploy, and keeps it in the rounds after', async (context) => {
+    const { expect } = context;
+    const more = 'none, with more memory for it, with a database';
+    const faults: [Fault, Fault] = ['none, with a database', more];
+    const live = await liveProject('memory', 2238, context, faults);
+    const { project, good, broken: larger } = live;
+    await query(project, 'create table kept as select 42 as value');
+    const [before] = await databaseContainersOf(project);
+    expect(await deploy(project, good, quiet)).toMatchObject({ result: 'already live' });
+    expect((await databaseContainersOf(project))[0]?.id).toBe(before?.id);
+    expect(await memoryOfDatabase(project)).toBe(256);
+
+    expect(await deploy(project, larger, quiet)).toEqual({ result: 'live', running: 2 });
+    expect(await memoryOfDatabase(project)).toBe(1024);
+    expect(await query(project, 'show shared_buffers')).toBe('128MB');
+    expect(await query(project, 'select value from kept')).toBe('42');
+    expect(await ask(project.port)).toBe(2);
+    const [after] = await databaseContainersOf(project);
+    expect(await deploy(project, larger, quiet)).toMatchObject({ result: 'already live' });
+    expect((await databaseContainersOf(project))[0]?.id).toBe(after?.id);
+  });
+
+  test('gets its memory back when the version fails, also after a kill', async (context) => {
+    const { expect } = context;
+    const more = 'turns unhealthy, with more memory for it, with a database';
+    // It only answers again when it is started again.
+    const faults: [Fault, Fault] = ['never gets its database back, with a database', more];
+    const live = await liveProject('memory-back', 2239, context, faults);
+    const { project, directory, broken } = live;
+    await expect.poll(() => ask(project.port), { timeout: 10_000 }).toBe(1);
+    const isBack = async () => {
+      expect(await memoryOfDatabase(project)).toBe(256);
+      expect(await query(project, 'show shared_buffers')).toBe('32MB');
+      expect(await stateOf(project.name)).toBe('1:running');
+      await expect.poll(() => ask(project.port), { timeout: 10_000 }).toBe(1);
+      const { otherMemory, databaseWasAway } = await readFacts(directory);
+      expect({ otherMemory, databaseWasAway }).toEqual({});
+    };
+
+    // Between the replacement of the database and that of the live version.
+    await killAt('checking 2', /^2:running$/, project, broken);
+    expect(await memoryOfDatabase(project)).toBe(1024);
+    expect(await ask(project.port)).toBe(1);
+
+    const said: string[] = [];
+    const log = (message: string) => said.push(message);
+    expect(await deploy(project, broken, { ...folders, log })).toMatchObject({
+      result: 'failed',
+      running: 1,
+    });
+    expect(said).toContainEqual(expect.stringMatching(/^starting 1 again after its database/));
+    await isBack();
+
+    // Before the database is replaced, and once its next container is there.
+    const memory = async () => String(await memoryOfDatabase(project));
+    for (const [index, halfway] of [/^1024$/, /^256$/].entries()) {
+      const next = { ...broken, deployNumber: index + 3 };
+      await killAt('giving the database the memory', halfway, project, next, memory);
+      expect((await readFacts(directory)).otherMemory).toBe(true);
+      expect((await resume(project, quiet)).lost).toBeUndefined();
+      await isBack();
+    }
+  });
+
+  test('that is gone comes back, and a version that someone stopped does not', async (context) => {
+    const { expect } = context;
+    const faults: [Fault, Fault] = [
+      'never gets its database back, with a database',
+      'finds a table in use, with more memory for it, with a database',
+    ];
+    const live = await liveProject('gone', 2240, context, faults);
+    const { project, broken: waiting } = live;
+    await expect.poll(() => ask(project.port), { timeout: 10_000 }).toBe(1);
+    const remove = async () => {
+      const [database] = await databaseContainersOf(project);
+      await docker(['rm', '--force', database?.id ?? '']);
+    };
+
+    // A version that waits for a table keeps the memory that it asked for.
+    await query(project, 'create table busy ()');
+    const { result } = await deploy(project, waiting, quiet);
+    expect(result).toBe('not yet');
+    const [between] = await databaseContainersOf(project);
+    expect(await memoryOfDatabase(project)).toBe(1024);
+    expect((await deploy(project, waiting, quiet)).result).toBe('not yet');
+    expect((await databaseContainersOf(project))[0]?.id).toBe(between?.id);
+
+    await remove();
+    expect((await resume(project, quiet)).lost).toBeUndefined();
+    expect(await memoryOfDatabase(project)).toBe(256);
+    await expect.poll(() => ask(project.port), { timeout: 10_000 }).toBe(1);
+
+    await docker(['compose', '--project-name', project.name, 'stop']);
+    await remove();
+    expect((await resume(project, quiet)).lost).toBeUndefined();
+    expect(await stateOfDatabase(project)).toBe('database:running');
+    expect(await stateOf(project.name)).toBe('1:exited');
   });
 
   test('is left alone when someone stopped it, until the next deploy', async (context) => {

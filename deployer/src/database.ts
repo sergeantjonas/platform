@@ -31,11 +31,14 @@ const ANSWER_MS = 5_000;
  * It can be stopped at any point, and the next call finishes it. It makes new
  * data only with `make`, and never for a project that had a database before: a
  * project must not silently go on with an empty one.
+ *
+ * With other settings than it runs with, such as its memory in MB, its container is
+ * replaced. It is then away for a moment.
  */
 export async function prepareDatabase(
   project: Project,
   directory: string,
-  make: boolean,
+  { make, memory }: { make: boolean; memory: number },
 ): Promise<string | undefined> {
   const deadline = performance.now() + READY_MS;
   const saved = await readPassword(directory);
@@ -48,7 +51,7 @@ export async function prepareDatabase(
   const password = saved ?? randomBytes(32).toString('hex');
   if (!saved) await replaceFile(join(directory, PASSWORD), password, PRIVATE);
   await removeCutOff(await databaseContainersOf(project));
-  await startDatabase(project, directory, deadline);
+  await startDatabase(project, directory, memory, deadline);
   await letIn(project, password, deadline);
   return undefined;
 }
@@ -86,6 +89,14 @@ export async function databaseAnswers(project: Project): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/** How much memory it has now, in MB, or `undefined` when it is not there. */
+export async function memoryOfDatabase(project: Project): Promise<number | undefined> {
+  const [container] = await databaseContainersOf(project);
+  if (!container) return undefined;
+  const format = ['--format', '{{.HostConfig.Memory}}'];
+  return Number(await docker(['container', 'inspect', ...format, container.id])) / 1024 ** 2;
 }
 
 /** The container that the database runs in. */
@@ -165,11 +176,16 @@ async function removeCutOff(containers: Container[]): Promise<void> {
 }
 
 /** Does nothing when it already runs with these settings. */
-async function startDatabase(project: Project, directory: string, deadline: number) {
+async function startDatabase(
+  project: Project,
+  directory: string,
+  memory: number,
+  deadline: number,
+) {
   const name = databaseNameOf(project);
   const file = {
     name,
-    services: { [SERVICE]: { ...databaseService(name), restart: 'unless-stopped' } },
+    services: { [SERVICE]: { ...databaseService(name, memory), restart: 'unless-stopped' } },
     // Internal: no way out to the internet.
     networks: { default: { name, internal: true } },
     volumes: { [name]: { external: true } },

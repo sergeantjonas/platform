@@ -25,15 +25,16 @@ export const DATABASE_IMAGE =
 const FOLDER = '/var/lib/postgresql';
 /** In MB, for a project that asks for nothing else. */
 export const DATABASE_MEMORY = 256;
-const MEMORY = `${DATABASE_MEMORY}m`;
+/** With 128, filling a database ran out of memory. See `docs/database.md`. */
+export const LEAST_DATABASE_MEMORY = DATABASE_MEMORY;
+/** As much as one container of a project. */
+export const MOST_DATABASE_MEMORY = 2048;
 
 /** What the container that makes the data and the one that runs it have in common. */
 const LIMITS = {
   user: 'postgres',
   cap_drop: ['ALL'],
   security_opt: ['no-new-privileges'],
-  mem_limit: MEMORY,
-  memswap_limit: MEMORY,
   // With one, ten requests at once wait for each other. One less than the servers
   // have, so that one database cannot take them whole. See `docs/database.md`.
   cpus: 3,
@@ -43,16 +44,20 @@ const LIMITS = {
 /** The database, as Compose describes it. Containers on its network find it by this name. */
 export const SERVICE = 'database';
 
-export function databaseService(volume: string) {
+export function databaseService(volume: string, memory = DATABASE_MEMORY) {
   return {
     ...LIMITS,
+    mem_limit: `${memory}m`,
+    memswap_limit: `${memory}m`,
     image: DATABASE_IMAGE,
     // Not the image's own start: that makes the data itself when there is none,
     // and leaves it half made when it is cut off.
     entrypoint: ['postgres', '-D', `${FOLDER}/${MAJOR}/docker`],
-    command: ['listen_addresses=*', 'shared_buffers=32MB', 'max_connections=20'].flatMap(
-      (setting) => ['-c', setting],
-    ),
+    command: [
+      'listen_addresses=*',
+      `shared_buffers=${Math.floor(memory / 8)}MB`,
+      'max_connections=20',
+    ].flatMap((setting) => ['-c', setting]),
     read_only: true,
     // 70 is the user postgres in this image.
     tmpfs: ['/tmp', '/var/run/postgresql:uid=70,gid=70'],
@@ -61,11 +66,15 @@ export function databaseService(volume: string) {
   };
 }
 
-/** The same limits for `docker run`, with the volume and without a network. */
+/**
+ * The same limits for `docker run`, with the volume and without a network. What it does
+ * needs no more memory than the least, whatever the project asks for.
+ */
 export function makerArguments(volume: string): string[] {
+  const memory = `${DATABASE_MEMORY}m`;
   return [
     ...['--user', LIMITS.user, '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges'],
-    ...['--memory', MEMORY, '--memory-swap', MEMORY, '--cpus', String(LIMITS.cpus)],
+    ...['--memory', memory, '--memory-swap', memory, '--cpus', String(LIMITS.cpus)],
     ...['--pids-limit', String(LIMITS.pids_limit), '--network', 'none'],
     ...['--volume', `${volume}:${FOLDER}`, '--entrypoint', 'sh'],
   ];

@@ -92,7 +92,10 @@ test('a project with secrets is tested with its examples, and its migration with
   timeout: 5 * MINUTES,
 }, () => {
   const file = readFileSync(join(project.folder, 'platform.jsonc'), 'utf8');
-  const more = { memory: 320, cpus: 1.5, secrets: { API_KEY: EXAMPLE } };
+  const more = {
+    ...{ memory: 320, cpus: 1.5, databaseMemory: 512 },
+    secrets: { API_KEY: EXAMPLE },
+  };
   project.write('platform.jsonc', file.replace('{', `{ ${JSON.stringify(more).slice(1, -1)},`));
   // The template asks for nothing of this, so the parts that look at it are added.
   const app = readFileSync(join(project.folder, 'src/server/app.ts'), 'utf8');
@@ -131,7 +134,7 @@ test('the app knows that its secrets are examples', async () => {
   expect(JSON.parse(docker('image', 'inspect', '--format', label, image))).toEqual({
     format: 1,
     containers: { app: { memory: 320, cpus: 1.5, database: true, secrets: ['API_KEY'] } },
-    databaseMemory: 256,
+    databaseMemory: 512,
   });
   project.git('reset', '--quiet', '--hard', 'HEAD~1');
 });

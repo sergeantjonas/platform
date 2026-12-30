@@ -33,15 +33,9 @@ export function faultInNeeds(labels: Labels): string | undefined {
   return `its image has ${names.join(' and ')}, and the address needs one called ${WEB} or ${APP}`;
 }
 
-/**
- * Returns what an image asks for that this deployer cannot do yet, if anything.
- * That is no fault of the version, so it waits for a newer deployer.
- */
-export function newInNeeds(labels: Labels): string | undefined {
-  const { databaseMemory = DATABASE_MEMORY } = read(labels).needs ?? {};
-  if (databaseMemory === DATABASE_MEMORY) return undefined;
-  return `its image asks for ${databaseMemory} MB for its database, and this deployer gives ${DATABASE_MEMORY}`;
-}
+/** How much memory a version wants for its database, in MB. */
+export const databaseMemoryIn = (labels: Labels): number =>
+  read(labels).needs?.databaseMemory ?? DATABASE_MEMORY;
 
 /** What a version asks for. Throws when its image cannot say it. */
 function needsIn(labels: Labels): Needs {

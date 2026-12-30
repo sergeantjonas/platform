@@ -60,7 +60,7 @@ export function readProject(): Project {
     address,
     audience,
     database,
-    needs: needsOf(containersIn(file)),
+    needs: needsOf(containersIn(file), file.databaseMemory),
     secrets: Object.keys(file.secrets ?? {}),
     examples: examplesIn(file),
     testParts: file.testParts,

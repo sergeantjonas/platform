@@ -33,7 +33,7 @@ gh workflow run updates.yml --field early=monthly # also the lockfile, made from
 
 The last job, `report`, tells [pulse](https://github.com/sergeantjonas/pulse) how each run went, and by when the next one has to be heard: 8:17 in the morning, from Monday to Friday. Pulse tells it on Discord, between 9 and 21 h. What starts the bot is in [`docs/updates.md`](../docs/updates.md#what-starts-it).
 
-- **It failed:** the message names the jobs. GitHub also mailed. When the cause is gone, repeat the run on GitHub or start one by hand, as above. The message then changes to "Solved".
+- **It failed:** the message names the jobs. GitHub also mailed. When the cause is gone, repeat the run on GitHub or start one by hand, as above. The message then changes to "The update bot works again".
 - **It did not run:** start it by hand, and look at the runs of that morning. When there was none, look why the timer did not start it, with the command in the README of `infra`. With `Bad credentials` the token is over. A run that was stopped, or that ran out of time, counts as none.
 - **Only the job `report` is red:** pulse did not take it three times in a row. The log says why. When it does not know the key, make a new one. This keeps it at GitHub and shows only the hash, which goes in `src/server/lists.ts` of the pulse repo, as that of `update-bot`:
 

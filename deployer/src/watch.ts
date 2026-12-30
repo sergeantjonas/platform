@@ -11,7 +11,7 @@ const WATCH_MS = 60_000;
 const START_MS = HEALTHY_WITHIN_SECONDS * 1000;
 // Docker's own check needs 10 to 24 seconds to call a version unhealthy, which
 // is too long for one that visitors are already using.
-const SILENCE_MS = 5_000;
+export const SILENCE_MS = 5_000;
 const ANSWER_MS = 2_000;
 
 /** The containers of a version, by name, each with its port on the server. */
@@ -148,8 +148,11 @@ function faultOf(
 }
 
 /** Waits until all of them answer. Returns which do not, if any. */
-export async function waitForAnswer(containers: Ports): Promise<string | undefined> {
-  const deadline = performance.now() + START_MS;
+export async function waitForAnswer(
+  containers: Ports,
+  limit = START_MS,
+): Promise<string | undefined> {
+  const deadline = performance.now() + limit;
   let silent: string | undefined;
   do {
     silent = await answerNow(containers);
