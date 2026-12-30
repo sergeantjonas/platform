@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { build } from 'vite';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { readImage } from '../../../../images/lib/image.ts';
 import { backAt, type Engine, fillIn, launch } from '../../../../keycloak/tests/browser.ts';
@@ -45,6 +46,7 @@ const startProject = (name: keyof typeof secrets) =>
   startApp('sign-in/app.ts', {
     ...secrets[name],
     PROJECT: name,
+    WEB_ROOT: join(folder, 'page'),
     NODE_ENV: 'production',
     NODE_USE_ENV_PROXY: '1',
     HTTPS_PROXY: proxy,
@@ -52,6 +54,12 @@ const startProject = (name: keyof typeof secrets) =>
   });
 
 beforeAll(async () => {
+  await build({
+    root: join(import.meta.dirname, 'page'),
+    configFile: false,
+    logLevel: 'warn',
+    build: { outDir: join(folder, 'page'), emptyOutDir: true },
+  });
   const { tag } = readImage('keycloak');
   await keycloak.makeDatabase();
   await keycloak.start(tag);
@@ -158,6 +166,80 @@ describe.each<Engine>(['chrome', 'safari'])('in the engine of %s', (engine) => {
     expect(await statusOf(post)).toBe(200);
     await page.goto('https://books.vyoh.gg/');
     expect(await statusOf(post)).toBe(403);
+  });
+});
+
+describe.each<Engine>(['chrome', 'safari'])('the page in the engine of %s', (engine) => {
+  let browser: Browser;
+  let context: BrowserContext;
+  let page: Page;
+  beforeAll(async () => {
+    browser = await launch(engine, proxy);
+    context = await newContext(browser);
+    page = await context.newPage();
+    return () => browser.close();
+  });
+  const click = (name: string) => page.getByRole('button', { name, exact: true }).click();
+  const shows = (id: 'who' | 'said', text: string) =>
+    page.locator(`#${id}`).getByText(text, { exact: true }).waitFor();
+  const signIn = async () => {
+    await page.goto(`${NOTES}/auth/sign-in?to=/`);
+    await shows('who', 'ann Example, user');
+  };
+
+  test('someone comes back to the same place on it', async () => {
+    await page.goto(`${NOTES}/list?a=1#n`);
+    await shows('who', 'nobody');
+    await page.getByText('Note 79').waitFor();
+    await page.evaluate(() => window.scrollTo(0, 2_345));
+    await click('Sign in');
+    await fillIn(page, { username: 'ann', password: 'chosen' });
+    await backAt(page, 'notes');
+    await shows('who', 'ann Example, user');
+    expect(page.url()).toBe(`${NOTES}/list?a=1#n`);
+    const isBack = async () => Math.abs((await page.evaluate(() => scrollY)) - 2_345) <= 20;
+    await until(isBack, 10);
+    // Only once: the next visit begins at the top.
+    await page.goto(`${NOTES}/`);
+    await page.goto(`${NOTES}/list?a=1#n`);
+    await page.getByText('Note 79').waitFor();
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+  });
+
+  test('it hears that the session is gone, from an answer or when it comes to the front', async () => {
+    await context.clearCookies({ name: SESSION });
+    await click('Ask');
+    await shows('said', 'Refused');
+    await shows('who', 'nobody');
+
+    await signIn();
+    await context.clearCookies({ name: SESSION });
+    await page.evaluate(() => {
+      const now = Date.now();
+      Date.now = () => now + 60_000;
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    await shows('who', 'nobody');
+  });
+
+  test('a first question without an answer is asked again', async () => {
+    await signIn();
+    await page.route('**/auth/me', (route) => route.abort(), { times: 1 });
+    await page.reload();
+    await shows('who', 'waiting');
+    await shows('who', 'ann Example, user');
+  });
+
+  test('someone signs out, and looks around as a demo', async () => {
+    await click('Sign out');
+    await shows('said', 'everywhere: true');
+    await shows('who', 'nobody');
+    await click('Look around');
+    await shows('who', 'Demo, demo');
+    await click('Ask');
+    await shows('said', 'yes');
+    await click('Sign out');
+    await shows('who', 'nobody');
   });
 });
 
@@ -330,6 +412,8 @@ describe('when Keycloak is away', () => {
   test('someone on their way gets a page that says so, and the demo works', async () => {
     const browser = await launch('chrome', proxy);
     try {
+      const inside = await (await newContext(browser)).newPage();
+      await signInAt(inside, 'jonas');
       const page = await (await newContext(browser)).newPage();
       await page.goto(`${NOTES}/auth/sign-in?to=/list`);
       const start = new URL(page.url()).searchParams;
@@ -353,16 +437,13 @@ describe('when Keycloak is away', () => {
         return (await answer.json()).role;
       });
       expect(role).toBe('demo');
+
+      await inside.getByRole('button', { name: 'Sign out' }).click();
+      await inside.getByText('everywhere: false').waitFor();
+      await inside.getByText('nobody').waitFor();
     } finally {
       await browser.close();
     }
-
-    const signedOut = await ask('/auth/sign-out', session, { method: 'POST' });
-    expect(signedOut).toMatchObject({
-      status: 200,
-      body: { everywhere: false },
-      cookie: { value: '', seconds: 0 },
-    });
   });
 });
 

@@ -5,6 +5,7 @@ import { addSignIn, userOf } from '@vyoh/server/sign-in';
 const app = createServer({
   name: process.env.PROJECT ?? 'notes',
   toJsonSchema: (schema) => schema,
+  webRoot: process.env.WEB_ROOT ?? '',
 });
 addSignIn(app, { demo: true });
 app.register(async (api: Server) => {
@@ -12,8 +13,5 @@ app.register(async (api: Server) => {
   api.get('/api/notes', { config: { allow: 'signed-in' } }, async (request) => userOf(request));
   api.post('/api/notes', { config: { allow: 'signed-in' } }, async (request) => userOf(request));
   api.get('/api/owner', { config: { allow: 'owner' } }, async (request) => userOf(request));
-  api.get('/*', async (_request, reply) =>
-    reply.type('text/html').send('<!doctype html><link rel="icon" href="data:,"><h1>Notes</h1>'),
-  );
 });
 await start(app);
