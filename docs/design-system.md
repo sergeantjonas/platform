@@ -1,6 +1,6 @@
 # Design system
 
-**Status:** Done. Agreed on 2026-12-27, and its seven build steps were finished on 2026-12-29. The tokens, eight looks, the parts as CSS and in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The package is on npm since 2026-12-28, and in the releases of the others from 0.7.1 on. The sign-in page uses its CSS. A new project starts with it since 0.8.0, and `hello` is the first one that runs on it. All its parts but the menu are there since 0.10.0. [`ui.vyoh.gg`](https://ui.vyoh.gg) shows each of them in every look.
+**Status:** Done. Agreed on 2026-12-27, and its seven build steps were finished on 2026-12-29. The tokens, ten looks, the parts as CSS and in React, the plugin for Vite and the check of a look are in [`packages/ui`](../packages/ui), and the pipeline guards how the parts look and how large they are. The package is on npm since 2026-12-28, and in the releases of the others from 0.7.1 on. The sign-in page uses its CSS. A new project starts with it since 0.8.0, and `hello` is the first one that runs on it. All its parts but the menu are there since 0.10.0. [`ui.vyoh.gg`](https://ui.vyoh.gg) shows each of them in every look.
 
 Projects share how a button, a field or a dialog behaves, and each project has a look of its own, in light and in dark. A look is one small file of plain CSS. The shared parts are a package, `@vyoh/ui`, which every project gets updates of. The sign-in page of Keycloak uses the same files without React, and takes on the look of the project that someone comes from.
 
@@ -69,7 +69,7 @@ A project has one look, in `src/web/look.css`. The file is the project's own, al
 
 The build of the project, the sign-in page and the check of a look all read it there. The check measures only that mode, and fails when the page is not held in it. A look whose background is the same in light and dark has one mode too, and fails until it says so. Engram will be such a look.
 
-**A new project starts with a look that `create` asks for:** neutral when nobody chooses, or one of the six in the package. The brief in `docs/look.md` is answered before the first screen. With neutral it is empty, and any other look brings its own answers, to change to those of the project. These are its questions:
+**A new project starts with a look that `create` asks for:** neutral when nobody chooses, or one of the eight in the package. The brief in `docs/look.md` is answered before the first screen. With neutral it is empty, and any other look brings its own answers, to change to those of the project. These are its questions:
 
 1. For whom is it, and where do they use it?
 2. Which three words describe the feeling?
@@ -80,9 +80,9 @@ The build of the project, the sign-in page and the check of a look all read it t
 
 ### A look in the package
 
-Besides neutral and the look of the platform's own pages, the package has six looks that a project can start from: Ebb, Nightjar, Lantern, Polder, Verso and Kitchen. The owner chose them on 2026-12-30. `pnpm create @vyoh` offers them beside neutral, and not the look of the platform. What each one is, and how to copy it by hand, is in the [README of `@vyoh/ui`](../packages/ui/README.md#the-looks).
+Besides neutral and the look of the platform's own pages, the package has eight looks that a project can start from: Ebb, Nightjar, Lantern, Polder, Verso, Kitchen, Sounding and Slate. The owner chose them on 2026-12-30. The last two are for pages with many numbers, for daily use. `pnpm create @vyoh` offers them beside neutral, and not the look of the platform. What each one is, and how to copy it by hand, is in the [README of `@vyoh/ui`](../packages/ui/README.md#the-looks).
 
-**A project copies a look, and does not import it.** A release then cannot change how the project looks. The plugin for Vite and the copier of the sign-in page also read `src/web/look.css` itself. With an import, the page of a dark look is not held in dark, and the copier refuses the file. The copier does not take a copy of these six yet either: it refuses a stand-in font, and does not know all their fonts. That comes with the first project in one of them that uses the shared sign-in.
+**A project copies a look, and does not import it.** A release then cannot change how the project looks. The plugin for Vite and the copier of the sign-in page also read `src/web/look.css` itself. With an import, the page of a dark look is not held in dark, and the copier refuses the file. The copier does not take a copy of these eight yet either: it refuses a stand-in font, and does not know all their fonts. That comes with the first project in one of them that uses the shared sign-in.
 
 A look in the package keeps to six rules:
 
@@ -91,7 +91,7 @@ A look in the package keeps to six rules:
 3. **All colours of a ground are within the first window,** because the check takes a picture of one window and does not see what comes below it.
 4. **Cards are not see-through in a look with a ground.** The first column of a table that scrolls lies on the plain background, and would be a strip in another colour.
 5. **The colours of late and broken stay away from the button, the lines of a graph and the focus ring.** The check does not measure this.
-6. **Each font has a stand-in,** as wide and as high, so that text hardly moves when the font arrives. A font that is much wider in bold has one for thin and one for bold letters.
+6. **Each font has a stand-in,** as wide and as high, so that text hardly moves when the font arrives. A font that is much wider in bold has one for thin and one for bold letters. JetBrains Mono needs none where only figures have it, as in Platform and Sounding.
 
 ## The look of the platform's own pages
 
@@ -115,7 +115,7 @@ Late and broken have to stand out on these pages, so the accent stays away from 
 | `tailwind.css` | `tokens.css` and `ui.css`, and the names for Tailwind |
 | `looks/neutral.css` | the look of a project when nobody chooses |
 | `looks/platform.css` | the look of the platform's own pages, with its two fonts and their licenses, and its brief beside it |
-| `looks/*.css` | six looks that a project can start from, with their fonts, licenses and briefs |
+| `looks/*.css` | eight looks that a project can start from, with their fonts, licenses and briefs |
 | `icon`, `icon-button` | draws one of the icons, and a button with only an icon, in React |
 | `icons` | every icon of Lucide as one string, for pages with and without React. A build keeps only the ones that a page imports |
 | `vite` | the plugin: it puts `mode.js` in the page, holds the page in the mode of a look with only one, has the setting for Vite, and writes `/licenses.txt` with the licenses of all that is in the page |

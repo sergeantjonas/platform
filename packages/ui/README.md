@@ -9,7 +9,7 @@ What the projects on `vyoh.gg` share of how they look: the names of the colours 
 | `ui.css`                         | the parts, as classes                                                                 |
 | `looks/neutral.css`              | the look of a project when nobody chooses, and the list of the 15 values              |
 | `looks/platform.css`             | the look of sign-in, the gate and the console, for the reasons in `looks/platform.md` |
-| `looks/*.css`                    | six more looks that a project can start from, each with its reasons beside it         |
+| `looks/*.css`                    | eight more looks that a project can start from, each with its reasons beside it       |
 | `field`, `select`, `checkbox`    | what a form asks with, in React                                                       |
 | `form`                           | the hook that checks a form and sends it                                              |
 | `tooltip`, `popover`, `message`  | what appears above the page, in React                                                 |
@@ -707,6 +707,12 @@ A project that wants a part to look different writes a rule on its class. The cl
 | `polder`   | both      | fields with straight edges behind white blocks, and one clear blue               |
 | `verso`    | both      | pink and burgundy, with letters as thick as on the back of a book                |
 | `kitchen`  | both      | cream and blue, round, with the largest text                                     |
+| `sounding` | both      | a sea chart, with narrow letters and columns that line up                        |
+| `slate`    | both      | layers of stone, half dark by day too, with pale cards                           |
+
+`sounding` and `slate` are for pages with many numbers, for daily use.
+
+**A bar that stays in view** needs a card of its own in a look with a `--ground`. On the plain background it is a box in another colour.
 
 Each but `neutral` has a brief beside it, such as `looks/ebb.md`, with for whom it is and what it should not look like.
 
@@ -785,7 +791,7 @@ React's strict mode is on there, which takes each part off the page once and put
 
 ### The rest
 
-The fonts in `looks/fonts` are from `@fontsource-variable/hanken-grotesk` and `@fontsource-variable/jetbrains-mono`, both 6.0.0, `@fontsource-variable/bricolage-grotesque` 5.3.2 and `@fontsource/newsreader` 6.0.2, with only the Latin letters. Of Newsreader there is one thickness, 500, because all of them together are 55 kB and not 25. Another letter, such as the Ł in a name, comes from a font of the system. Until a font is there, one of the system stands in for it, set to its width and height, so that text hardly moves. Only JetBrains Mono in `platform` has none. Their licenses are beside them.
+The fonts in `looks/fonts` are from `@fontsource-variable/hanken-grotesk` and `@fontsource-variable/jetbrains-mono`, both 6.0.0, `@fontsource-variable/bricolage-grotesque` 5.3.2, `@fontsource-variable/archivo` 5.3.1, `@fontsource-variable/archivo-narrow` 6.0.1 and `@fontsource/newsreader` 6.0.2, with only the Latin letters. Of Newsreader there is one thickness, 500, because all of them together are 55 kB and not 25. Another letter, such as the Ł in a name, comes from a font of the system. Until a font is there, one of the system stands in for it, set to its width and height, so that text hardly moves. Only JetBrains Mono in `platform` and `sounding`, for figures, has none. Their licenses are beside them.
 
 The build writes two files that are not in git, with `scripts/icons.ts`: `src/icons.ts`, from the version of `lucide-static` in `package.json`, and `LICENSE`, with the licenses of the icons and the fonts. `tests/icons.spec.ts` draws each icon beside the original, and fails when more than 16 of the 9,216 pixels differ. Lucide sometimes renames an icon. So before a release, run this after a build, from the root of the repo. It prints the names that are on npm and gone here, for the text of the release. With an error of `curl` it has compared nothing:
 

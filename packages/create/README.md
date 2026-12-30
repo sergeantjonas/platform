@@ -39,7 +39,7 @@ pnpm config set --location=global --json minimumReleaseAgeExclude '["@vyoh/*"]'
 
 ## The look
 
-A project starts with one of seven looks: `neutral`, `ebb`, `nightjar`, `lantern`, `polder`, `verso` or `kitchen`. What each one is, is in the [README of `@vyoh/ui`](https://github.com/sergeantjonas/platform/blob/main/packages/ui/README.md#the-looks). `platform` is not offered, because it belongs to sign-in, the gate and the console.
+A project starts with one of nine looks: `neutral`, `ebb`, `nightjar`, `lantern`, `polder`, `verso`, `kitchen`, `sounding` or `slate`. What each one is, is in the [README of `@vyoh/ui`](https://github.com/sergeantjonas/platform/blob/main/packages/ui/README.md#the-looks). `platform` is not offered, because it belongs to sign-in, the gate and the console.
 
 The look is in `src/web/look.css`, and `docs/look.md` has six questions about it, to answer before the first screen. With `neutral` they have no answers yet. Any other look comes with its own answers, to change to those of the project. Both files are the project's own from then on, and only the fonts stay in `@vyoh/ui`. `lantern` is only dark, so its project has no switch for light and dark, and no test of one.
 

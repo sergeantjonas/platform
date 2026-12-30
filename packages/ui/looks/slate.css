@@ -1,0 +1,61 @@
+/* A slate wall in the rain: a ground of half dark, layers of stone, and light plates on it. */
+@font-face {
+  font-family: "Archivo";
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("fonts/archivo-latin-wght-normal.woff2") format("woff2");
+}
+/* There until the font is, as wide and as high, so that no text moves. */
+@font-face {
+  font-family: "Archivo stand-in";
+  font-weight: 100 599;
+  src: local("Arial"), local("Liberation Sans"), local("Roboto");
+  size-adjust: 97.6%;
+  ascent-override: 90.0%;
+  descent-override: 21.5%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Archivo stand-in";
+  font-weight: 600 900;
+  src: local("Arial Bold"), local("Liberation Sans Bold"), local("Roboto Bold");
+  size-adjust: 102.1%;
+  ascent-override: 86.0%;
+  descent-override: 20.6%;
+  line-gap-override: 0%;
+}
+
+:root {
+  --background: light-dark(#bdc6c9, #1a2226);
+  --card: light-dark(#eff1ef, #283338);
+  --popover: light-dark(#fafbfa, #35434a);
+  --foreground: light-dark(#12181b, #eef2f1);
+  --muted-foreground: light-dark(#334047, #b3bfc3);
+  --border: light-dark(#cfd5d6, #3b4a51);
+  --input: light-dark(#55636a, #86969d);
+  --primary: light-dark(#2b4a14, #b2d884);
+  --primary-foreground: light-dark(#fbfdee, #14220b);
+  --ring: light-dark(#12181b, #f0f4e4);
+  --destructive: light-dark(#7f0718, #ffa8a2);
+  --warning: light-dark(#573400, #f7c35c);
+  --success: light-dark(#18442a, #93d8a4);
+  --chart-1: light-dark(#12566f, #63bfd9);
+  --chart-2: light-dark(#7c44c3, #a679ed);
+  /* In fixed sizes, and all colours within the first window, because the check of a look sees no
+     further. */
+  --ground: linear-gradient(
+    174deg,
+    light-dark(#cbd2d4, #222c31) 0 5rem,
+    light-dark(#c1c9cc, #1d262a) 5rem 9rem,
+    light-dark(#b7c0c4, #182024) 9rem 15rem,
+    light-dark(#c2cacd, #1f282d) 15rem 18rem,
+    light-dark(#bdc6c9, #1a2226) 18rem
+  );
+  --font-sans: "Archivo", "Archivo stand-in", system-ui, sans-serif;
+  --radius: 0.5rem;
+  --control: 2.375rem;
+  --weight-heading: 800;
+  --weight-control: 600;
+  --duration: 140ms;
+  --icon-line: 2.5;
+}

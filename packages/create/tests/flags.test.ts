@@ -35,7 +35,7 @@ test('a project starts with the look that is asked, and with the neutral one oth
   expect(lookOf(rest)).toBe('neutral');
   expect(lookOf({ ...rest, look: 'lantern' })).toBe('lantern');
   expect(failureOf(() => readFlags(['--look', 'platform']))).toBe(
-    '"look" is "platform". It has to be one of "neutral", "ebb", "nightjar", "lantern", "polder", "verso", "kitchen".',
+    '"look" is "platform". It has to be one of "neutral", "ebb", "nightjar", "lantern", "polder", "verso", "kitchen", "sounding", "slate".',
   );
 });
 
