@@ -33,7 +33,8 @@ function databaseAnswers() {
 async function apiIsOurs() {
   if (FAULT !== 'asks the api') return true;
   try {
-    const signal = AbortSignal.timeout(1_000);
+    // Within the three seconds that Docker gives a health check.
+    const signal = AbortSignal.timeout(2_500);
     const answer = await fetch('http://api:3000/health', { signal });
     const { deployNumber } = await answer.json();
     if (deployNumber === Number(DEPLOY_NUMBER)) return true;

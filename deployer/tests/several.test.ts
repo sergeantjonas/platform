@@ -24,6 +24,8 @@ async function partsOf(composeProject: string): Promise<string> {
   return containers.split('\n').sort().join(' ');
 }
 
+/** `web` asks `api` first, and a busy machine can need more than a second for the two. */
+const PATIENCE_MS = 3_000;
 const LIVE_2 = 'api:2:running web:2:running';
 const quiet = { ...folders, log: () => {} };
 
@@ -199,7 +201,7 @@ describe.concurrent('a project with several containers', () => {
     const live = await liveProject('checked', 2113, context, [...faults], {}, { api: 2114 });
     const { project, directory, good, broken } = live;
     const before = await appsOf(project);
-    const visitors = [visit(2113), visit(2114)];
+    const visitors = [visit(2113, PATIENCE_MS), visit(2114, PATIENCE_MS)];
     const { outcome, said } = await deployAndListen(project, broken);
     // The new `web` was healthy only because it asked the new `api`, which says its number.
     const reason = 'api was not healthy within 30 seconds';
@@ -279,7 +281,7 @@ describe.concurrent('a project with several containers', () => {
     const live = await liveProject('shares', 2121, context, [fault, fault], {}, { api: 2122 });
     const { project, broken: next } = live;
     await expect.poll(() => ask(2121), { timeout: 20_000 }).toBe(1);
-    const visitor = visit(2121);
+    const visitor = visit(2121, PATIENCE_MS);
     let unanswered: number | undefined;
     const log = (message: string) => {
       if (message === 'swapping to 2') unanswered = visitor.unanswered();
@@ -309,7 +311,7 @@ describe.concurrent('a project with several containers', () => {
     const { project, broken: next } = live;
     const isCheck = step.startsWith('checking');
     const look = () => partsOf(isCheck ? `${project.name}_check` : project.name);
-    await killAt(step, halfway, project, next, look);
+    await killAt(step, halfway, project, next, look, {}, true);
     // Before it knows which version is wanted, two versions are not mixed any more.
     const resumed = await resume(project, quiet);
     expect(await partsOf(project.name)).toBe(isCheck ? 'api:1:running web:1:running' : LIVE_2);

@@ -4,13 +4,13 @@ import { get } from 'node:http';
 type Visit = { at: number; deployNumber?: number | null };
 
 /** Visits a project every 50 ms, whether or not the visits before got an answer. */
-export function visit(port: number) {
+export function visit(port: number, limit?: number) {
   const visits: Visit[] = [];
   const pending = new Set<Promise<void>>();
   const go = () => {
     const visit: Visit = { at: performance.now() };
     visits.push(visit);
-    const answer = ask(port).then((deployNumber) => {
+    const answer = ask(port, limit).then((deployNumber) => {
       visit.deployNumber = deployNumber;
       pending.delete(answer);
     });
@@ -52,9 +52,9 @@ function secondsBetween(from: Visit | undefined, to: Visit | undefined): number 
 }
 
 /** The deploy number that answered, or `null` without a good answer. */
-export function ask(port: number): Promise<number | null> {
+export function ask(port: number, limit = 1_000): Promise<number | null> {
   return new Promise((resolve) => {
-    const signal = AbortSignal.timeout(1_000);
+    const signal = AbortSignal.timeout(limit);
     const options = { host: '127.0.0.1', port, path: '/health', agent: false, signal };
     const request = get(options, async (response) => {
       const chunks = await response.toArray().catch(() => []);

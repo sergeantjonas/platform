@@ -113,6 +113,10 @@ export async function killAt(
   version: Version | undefined,
   lookElsewhere?: () => Promise<string>,
   secrets: Secrets = {},
+  // What the project's own containers do can be over before Docker's answer is here. So
+  // the deployer is held still while Docker is asked. Elsewhere, such as in a database, the
+  // states last, and holding it would use up the deployer's own time limits.
+  isHeld = lookElsewhere === undefined,
 ) {
   const script = join(import.meta.dirname, 'deploy-once.ts');
   const input = JSON.stringify({ project, version, folders, secrets });
@@ -138,10 +142,6 @@ export async function killAt(
   };
   const composeProject = step.startsWith('checking') ? `${project.name}_check` : project.name;
   const look = lookElsewhere ?? (() => stateOf(composeProject));
-  // What the project's own containers do can be over before Docker's answer is here. So
-  // the deployer is held still while Docker is asked. Elsewhere, such as in a database, the
-  // states last, and holding it would use up the deployer's own time limits.
-  const isHeld = lookElsewhere === undefined;
   try {
     for (;;) {
       if (child.exitCode !== null) throw new Error(`It ended before "${step}":\n${output}`);
