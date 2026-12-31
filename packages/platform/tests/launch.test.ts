@@ -560,8 +560,6 @@ function name(containers: object): void {
   git('.', 'commit', '--quiet', '--all', '--message', 'feat: several containers');
 }
 
-// The command itself refuses such a project, for as long as the server cannot run one.
-// `several.test.ts` has that, and here is what comes after it.
 test('two runs put a project with several containers online, with a port for each', async () => {
   name(SEVERAL);
   state.inUse.ports.push(2102);

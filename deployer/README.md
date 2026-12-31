@@ -109,7 +109,6 @@ A version can have more than one container, all from the same image and each wit
 - **What broke** is in the reason, with every container that did not answer at that moment: `api crashed, and web does not answer`. One can be silent because it waits for another, so `failed-<number>.txt` has the log of each that the reason names.
 - **When the database goes away in the watch,** that is only forgiven when one of the containers in that reason uses it. All of them start again then, because one without the database can need one that has it.
 - **When Docker cannot make one of them in the swap,** for example because the disk is full, the deployer brings back all of the last good version right away, and the next round tries again. When there is no room for that one either, the site is down until there is. By then Docker can have removed some of the old containers already. So a site can be away for some seconds in every round for as long as that lasts, but only when the check before it did find room.
-- **They cannot go online yet.** `pnpm platform deploy` and `launch` refuse a project with several containers until the servers run a deployer that does all of this.
 - **An older deployer** lets such a version wait. When one is live already, it cannot bring that back, so do not go back to one then.
 
 ## Secrets
