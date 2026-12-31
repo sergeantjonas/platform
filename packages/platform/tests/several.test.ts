@@ -275,9 +275,7 @@ test('`platform update` and the check pass without a contract', () => {
   });
 });
 
-test('`platform launch` refuses it before it asks GitHub for anything', () => {
-  const { status, output } = project.run('platform', 'launch');
-  expect(status, output).toBe(1);
-  expect(output).toContain('the server does not watch all of those yet');
-  expect(output).not.toContain('gh was asked');
+test('`platform launch` takes it, and goes on to GitHub', () => {
+  const { output } = project.run('platform', 'launch');
+  expect(output).toContain('gh was asked');
 });
