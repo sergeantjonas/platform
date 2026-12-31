@@ -1,6 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { deployCommit } from './deploy.ts';
-import { SEVERAL } from './lib/clone.ts';
 import { short } from './lib/deploy-branch.ts';
 import {
   type Api,
@@ -72,8 +71,6 @@ export async function launch(args: string[]): Promise<void> {
     throw new WrongUse(`There is no server "${server}". There are: ${SERVERS.join(', ')}.`);
   }
   const project = readProject();
-  // Before the repo and the entry on the list are made, because `deploy` would refuse it.
-  if (Object.keys(project.needs.containers).length > 1) throw new CheckFailed(SEVERAL);
   const world = {
     signIn: readSignIn(),
     api,

@@ -1,6 +1,6 @@
 import schema from '@vyoh/platform/project.schema.json' with { type: 'json' };
 import { expect, test } from 'vitest';
-import { hasSeveral, parseSite } from '../src/lib/clone.ts';
+import { parseSite } from '../src/lib/clone.ts';
 import { parseProjectFile } from '../src/lib/project-file.ts';
 
 const good = {
@@ -134,8 +134,6 @@ const several = {
 
 test('a project can name its containers', () => {
   expect(parseProjectFile(JSON.stringify(several))).toEqual(several);
-  expect(hasSeveral(`// two\n${JSON.stringify(several)}`)).toBe(true);
-  expect(hasSeveral(JSON.stringify(good))).toBe(false);
 });
 
 const { web, api } = several.containers;
