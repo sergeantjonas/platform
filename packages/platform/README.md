@@ -45,7 +45,7 @@ A project with more than one program names each of them. `memory`, `cpus` and th
 - **`start`** is a program with its arguments. No shell reads it, so signs such as `&&` and `$` are refused.
 - **All of them run from one image,** each on port 3000, where it answers `/health` with the commit and the deploy number.
 - **Every secret is named by at least one container.** The code of every container finds `EXAMPLE_SECRETS`, also when it has no secret itself.
-- **A project that is live with one container** first gets `ports` in the place of `port` in its entry on the server's list, with a port for each. Without them the new version waits, and `deploy` only says that it did not appear.
+- **A project that is live with one container** first gets `ports` in the place of `port` in its entry on the server's list, with a port for each. `web` keeps the port that the project has now. Without them the new version waits, and `deploy` only says that it did not appear.
 
 ### A Dockerfile of its own
 

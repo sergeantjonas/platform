@@ -276,6 +276,8 @@ test('`platform update` and the check pass without a contract', () => {
 });
 
 test('`platform launch` takes it, and goes on to GitHub', () => {
-  const { output } = project.run('platform', 'launch');
+  const { status, output } = project.run('platform', 'launch');
+  expect(status, output).toBe(1);
   expect(output).toContain('gh was asked');
+  expect(output).toContain('gh cannot sign in');
 });
