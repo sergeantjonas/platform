@@ -102,6 +102,8 @@ export type Container = Labels & {
   status: 'created' | 'running' | 'paused' | 'restarting' | 'removing' | 'exited' | 'dead';
   health: 'starting' | 'healthy' | 'unhealthy' | 'none';
   restarts: number;
+  /** How much it may use at most, in MB, or zero without a limit. */
+  memory: number;
   /** Why it could not start, or empty. */
   error: string;
 };
@@ -146,6 +148,7 @@ export async function containersOf(
     status: container.State.Status,
     health: container.State.Health?.Status ?? 'none',
     restarts: container.RestartCount,
+    memory: container.HostConfig.Memory / 1024 ** 2,
     error: container.State.Error,
   }));
 }
