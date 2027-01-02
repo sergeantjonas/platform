@@ -5,6 +5,7 @@ import { afterAll, expect, test } from 'vitest';
 import { DATABASE, MIGRATION_FILE } from '../../platform/src/lib/database.ts';
 import { parseProjectFile } from '../../platform/src/lib/project-file.ts';
 import type { Answers } from '../src/answers.ts';
+import { COLOURS, SIGNS } from '../src/icon.ts';
 import { hasOneMode, LOOKS, type Look } from '../src/looks.ts';
 import { publishedPackages, writeTemplate } from '../src/template.ts';
 import { answers } from './answers.ts';
@@ -18,8 +19,9 @@ const copied = (Object.keys(LOOKS) as Look[])
   .map((look) => ({ look, ...write({ look }) }));
 
 function write(other: Partial<Answers>) {
-  const project = mkdtempSync(join(tmpdir(), 'template-'));
-  afterAll(() => rmSync(project, { recursive: true }));
+  const neighbours = mkdtempSync(join(tmpdir(), 'template-'));
+  afterAll(() => rmSync(neighbours, { recursive: true }));
+  const project = join(neighbours, 'project');
   writeTemplate(
     project,
     { ...answers, ...other },
@@ -28,6 +30,7 @@ function write(other: Partial<Answers>) {
       '@vyoh/server': 'file:./vyoh-server-2.tgz',
       '@vyoh/ui': 'file:./vyoh-ui-3.tgz',
     },
+    neighbours,
   );
   return {
     read: (path: string) => readFileSync(join(project, path), 'utf8'),
@@ -72,6 +75,13 @@ test('nothing of the template is left', () => {
       );
     }
   }
+});
+
+test('a project has the letter of its own name as its icon', () => {
+  const svg = read('public/favicon.svg');
+  expect(svg).toContain(`d="${SIGNS.r}"`);
+  expect(svg).toContain(`fill="${COLOURS[9]?.square}"`);
+  expect(files).toContain('public/apple-touch-icon.png');
 });
 
 test('a project without a database has nothing of one', () => {

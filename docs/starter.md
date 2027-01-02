@@ -39,7 +39,8 @@ contract.json                        what other projects may use, written by a c
 package.json
 pnpm-workspace.yaml                  pnpm's settings only
 tsconfig files, biome.json           extend the platform's settings; server, page and tools apart
-vite.config.ts, index.html, public/
+vite.config.ts, index.html
+public/                              the icon: for the tab, and for the home screen of a phone
 vitest.config.ts, playwright.config.ts
 README.md, AGENTS.md
 .github/workflows/pipeline.yml       managed: rewritten by the starter, not edited
@@ -56,6 +57,8 @@ A project with a database has more files, which are in [`database.md`](database.
 Three things that the page does with the server are in `@vyoh/server/page`, so that a fix reaches every project: the reload of an old tab after a deploy, asking the server and checking its answer, and telling it about errors in the page. The client of TanStack Query is in `@vyoh/server/query`, since vyoh.gg, Engram and the template each had other rules for how long an answer is fresh and when to ask again. It has no hooks of its own.
 
 The router asks for what a page needs once the mouse is on its link, and leaves it to that client how long the answer is good. It goes back to the same place on a page. `src/web/instead.tsx` has what it shows in the place of a page: one that breaks, one that is not there, and one that takes longer than a second.
+
+The icon is the first letter of the name, in one of twelve colours that follows from the name and differs from that of a project beside it with the same letter. It is the project's own, so a release never changes it.
 
 The look file is the project's own. It starts neutral, or as a copy of one of the eight looks of `@vyoh/ui` that `create` offers. The questions in `docs/look.md` are answered before the first screen, and a copied look brings its own answers to start from. The button comes from `@vyoh/ui`, and so do the styles that every look builds on (see [`design-system.md`](design-system.md)).
 

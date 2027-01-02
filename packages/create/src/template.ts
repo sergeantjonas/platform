@@ -2,6 +2,7 @@ import { isUtf8 } from 'node:buffer';
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, extname, join, relative } from 'node:path';
 import type { Answers } from './answers.ts';
+import { chooseColour, writeIcon } from './icon.ts';
 import { hasOneMode, MANIFEST, readLook } from './looks.ts';
 
 /** Where a project gets the three packages from, as its package.json says it. */
@@ -37,8 +38,16 @@ export function publishedPackages(): Packages {
   return { '@vyoh/platform': version, '@vyoh/server': version, '@vyoh/ui': version };
 }
 
-/** Writes the files of the template into a folder, with the answers filled in. */
-export function writeTemplate(folder: string, answers: Answers, packages: Packages): void {
+/**
+ * Writes the files of the template into a folder, with the answers filled in. The icon
+ * gets another colour than that of a project in the folder `neighbours` with the same letter.
+ */
+export function writeTemplate(
+  folder: string,
+  answers: Answers,
+  packages: Packages,
+  neighbours: string,
+): void {
   const look = readLook(answers.look);
   // Nothing comes back for neutral, which has both modes.
   const oneMode = hasOneMode(look['src/web/look.css'] ?? '');
@@ -57,6 +66,8 @@ export function writeTemplate(folder: string, answers: Answers, packages: Packag
     if (path === 'package.json') writeFileSync(to, manifest(`${content}`, answers, packages));
     else writeFileSync(to, isUtf8(content) ? fill(path, `${content}`, answers, marks) : content);
   }
+  // Over the icon of the template itself.
+  writeIcon(folder, answers.name, chooseColour(answers.name, neighbours));
 }
 
 function manifest(text: string, answers: Answers, packages: Packages): string {

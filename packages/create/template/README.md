@@ -97,6 +97,7 @@ how to release the hold.
 | `src/contract/`  | the shape of what the API answers, shared by server and page |
 | `src/server/`    | the API                                                      |
 | `src/web/`       | the page, with its look in `look.css`                        |
+| `public/`        | its icon, for the tab and for the home screen of a phone     |
 | `docs/look.md`   | what the look is for, to settle before the first screen      |
 | `tests/`         | API tests (`*.test.ts`), page and image tests (`*.spec.ts`)  |
 | `.github/`       | the pipeline, the same in every project                      |
