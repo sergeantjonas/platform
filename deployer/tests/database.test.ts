@@ -195,6 +195,31 @@ describe.concurrent('the database of a project', () => {
     expect((await databaseContainersOf(project))[0]?.id).toBe(after?.id);
   });
 
+  test('tells its memory also while its container is replaced', async (context) => {
+    const { expect } = context;
+    const { project, directory } = await liveProject('memory-asked', 2241, context, WITH_DATABASE);
+    const answers = new Set<number | undefined>();
+    let isDone = false;
+    // Many at once, because the old container goes within a few hundredths of a second.
+    const asking = Array.from({ length: 10 }, async () => {
+      while (!isDone) answers.add(await memoryOfDatabase(project));
+    });
+    const replacing = async () => {
+      try {
+        for (const memory of [1024, 256, 1024, 256]) {
+          await prepareDatabase(project, directory, { make: false, memory });
+        }
+      } finally {
+        isDone = true;
+      }
+    };
+    const all = [replacing(), ...asking];
+    // First to the end, or the cleanup would run beside a replacement when an answer fails.
+    await Promise.allSettled(all);
+    await Promise.all(all);
+    expect(answers).toEqual(new Set([256, 1024]));
+  });
+
   test('gets its memory back when the version fails, also after a kill', async (context) => {
     const { expect } = context;
     const more = 'turns unhealthy, with more memory for it, with a database';

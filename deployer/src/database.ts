@@ -93,10 +93,9 @@ export async function databaseAnswers(project: Project): Promise<boolean> {
 
 /** How much memory it has now, in MB, or `undefined` when it is not there. */
 export async function memoryOfDatabase(project: Project): Promise<number | undefined> {
+  // From the answer that finds it: the container can be replaced before a second question.
   const [container] = await databaseContainersOf(project);
-  if (!container) return undefined;
-  const format = ['--format', '{{.HostConfig.Memory}}'];
-  return Number(await docker(['container', 'inspect', ...format, container.id])) / 1024 ** 2;
+  return container?.memory;
 }
 
 /** The container that the database runs in. */
