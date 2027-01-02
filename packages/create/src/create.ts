@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, rmSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { readProject } from '../../platform/src/lib/project.ts';
 import { CheckFailed, needDocker, read, run } from '../../platform/src/lib/run.ts';
 import type { Answers } from './answers.ts';
@@ -43,7 +43,7 @@ export function create(answers: Answers, repo: string | undefined): void {
   mkdirSync(folder);
   try {
     const packages = repo === undefined ? publishedPackages() : copyPackages(repo, folder);
-    writeTemplate(folder, answers, packages);
+    writeTemplate(folder, answers, packages, dirname(folder));
     startRepo(folder, answers.email);
   } catch (error) {
     rmSync(folder, { recursive: true });

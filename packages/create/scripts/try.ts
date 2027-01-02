@@ -8,14 +8,26 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, join, sep } from 'node:path';
+import { chooseColour, colourIn } from '../src/icon.ts';
 import type { Look } from '../src/looks.ts';
 import { isForDatabase, LEFT_BEHIND } from '../src/template.ts';
 
-// Two runs at the same time must not share an image.
-const NAMES = { without: `create-try-${process.pid}`, with: `create-try-${process.pid}-database` };
 const REPO = join(import.meta.dirname, '../../..');
 const TEMPLATE = join(import.meta.dirname, '../template');
 const folder = mkdtempSync(join(tmpdir(), 'create-'));
+
+// Two runs at the same time must not share an image.
+const WITHOUT = `create-try-${process.pid}`;
+const NAMES = { without: WITHOUT, with: nameWithColourOf(WITHOUT) };
+
+/** A name that would get the same icon as the other, if that one was not beside it. */
+function nameWithColourOf(other: string): string {
+  // Nothing is in the folder yet.
+  const colour = (name: string) => chooseColour(name, folder);
+  let turn = 0;
+  while (colour(`${other}-database-${turn}`) !== colour(other)) turn++;
+  return `${other}-database-${turn}`;
+}
 
 // What `pnpm run` adds for this repo would hide what the project itself lacks.
 // Only this repo's folders, because on GitHub pnpm is in a node_modules too.
@@ -57,6 +69,8 @@ try {
   makeProject(command, NAMES.without, false);
   // One with a look of @vyoh/ui, whose fonts have to be found, and with one mode only.
   makeProject(command, NAMES.with, true, 'lantern');
+  const [one, other] = Object.values(NAMES).map(colourOf);
+  assert.notEqual(one, other, 'Two projects beside each other have the same icon.');
 } catch (error) {
   console.error(`\n✗ No good project came out: ${(error as Error).message}`);
   process.exitCode = 1;
@@ -66,6 +80,12 @@ try {
   for (const name of Object.values(NAMES)) {
     spawnSync('docker', ['image', 'rm', '--force', `${name}:uncommitted`], { stdio: 'ignore' });
   }
+}
+
+function colourOf(name: string): number {
+  const colour = colourIn(git(join(folder, name), 'show', 'HEAD:public/favicon.svg'));
+  assert.ok(colour !== undefined, `${name} has no letter in one of the colours as its icon.`);
+  return colour;
 }
 
 /** Makes one with the command, and looks at what is in its first commit. */

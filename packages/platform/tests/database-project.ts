@@ -181,7 +181,8 @@ function leaveOutBrowsers(folder: string): void {
 function writeFiles(folder: string, name: string, packages: Packages): void {
   const text = { name, address: `${name}.vyoh.gg`, description: 'A test.' };
   const answers = { ...text, audience: 'me', database: true, look: 'neutral' } as const;
-  writeTemplate(folder, answers, packages);
+  // Any folder without projects, so that the icon follows from the name alone.
+  writeTemplate(folder, answers, packages, folder);
 }
 
 export function checkoutIn(folder: string, changes: NodeJS.ProcessEnv = {}) {
